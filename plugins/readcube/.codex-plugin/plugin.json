@@ -1,0 +1,26 @@
+{
+  "name": "readcube",
+  "version": "0.1.0",
+  "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
+  "author": {
+    "name": "Michelle Gill",
+    "url": "https://github.com/mlgill"
+  },
+  "repository": "https://github.com/example/private-archive",
+  "keywords": ["readcube", "papers", "doi", "research", "pdf"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "ReadCube",
+    "shortDescription": "Work safely with ReadCube papers and files.",
+    "longDescription": "Inspect ReadCube libraries, retrieve papers and supporting files, and coordinate DOI-first research workflows with explicit verification.",
+    "developerName": "Michelle Gill",
+    "category": "Productivity",
+    "capabilities": ["Library", "Document retrieval", "Research workflows"],
+    "defaultPrompt": [
+      "Inspect my ReadCube setup without changing it.",
+      "Normalize these paper DOIs.",
+      "Help me plan a verified ReadCube export."
+    ]
+  },
+  "mcpServers": "./.mcp.json"
+}

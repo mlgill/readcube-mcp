@@ -1,0 +1,4 @@
+interface:
+  display_name: "ReadCube Research Workflows"
+  short_description: "Coordinate safe ReadCube library and document workflows."
+  default_prompt: "Help me work with ReadCube using DOI-first, verified workflows."
