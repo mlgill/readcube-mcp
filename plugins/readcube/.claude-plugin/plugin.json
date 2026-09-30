@@ -1,0 +1,12 @@
+{
+  "name": "readcube",
+  "displayName": "ReadCube",
+  "version": "0.1.0",
+  "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
+  "author": {
+    "name": "Michelle Gill",
+    "url": "https://github.com/mlgill"
+  },
+  "repository": "https://github.com/example/private-archive",
+  "keywords": ["readcube", "papers", "doi", "research", "pdf"]
+}
