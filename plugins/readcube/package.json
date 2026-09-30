@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Local MCP server for verified ReadCube research workflows.",
   "scripts": {
-    "build": "tsup src/index.ts --format esm --platform node --target node22 --clean",
+    "build": "tsup",
     "check": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts"
   },
