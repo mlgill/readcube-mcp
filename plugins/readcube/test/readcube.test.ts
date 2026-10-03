@@ -38,6 +38,68 @@ async function expectCode(action: Promise<unknown>, code: string) {
   await assert.rejects(action, error => error instanceof ReadCubeError && error.code === code);
 }
 
+test("document roles preserve missing metadata and do not guess from file order", async () => {
+  const paper = fixturePaper("p1", "Paper", "10.1000/p");
+  const files = [
+    { ...paper.files[0], type: "supplement" },
+    { ...paper.files[0], sha256: "a".repeat(64), type: "unknown-role", name: "article.pdf" },
+  ];
+  const { client } = fixture(() => json({ status: "ok", item: { ...paper, files } }, {}));
+  await client.connect("fixture-item", "fixture-vault");
+  const result = await client.listDocuments("library-1", "p1");
+  assert.equal(result.documents[0]?.role, "supplement");
+  assert.equal(result.documents[0]?.isPrimary, true);
+  assert.equal(result.documents[0]?.name, null);
+  assert.equal(result.documents[1]?.role, "unknown");
+  assert.equal(result.documents[1]?.isPrimary, false);
+});
+
+test("annotations preserve highlights, notes and drawing geometry but remove ownership", async () => {
+  const paper = fixturePaper("p1", "Paper", "10.1000/p");
+  const records = [
+    { id: "a1", item_id: "library-1:p1", type: "highlight", sha256, text: "Selected text", note: "My note", has_note: true, page_start: 0,
+      rects: [[1, 2, 3, 4]], user_email: "PRIVATE_EMAIL", user_id: "PRIVATE_ID", createdby: "PRIVATE_OWNER" },
+    { id: "a2", item_id: "library-1:p1", type: "freehand", sha256, paths: [[[1, 2], [3, 4]]], stroke_width: [2], note: null },
+    { id: "a3", item_id: "library-1:p1", type: "note", note: "Unlinked note" },
+    { id: "a4", item_id: "library-1:p1", type: "highlight", sha256: "b".repeat(64), text: "Old file" },
+    { id: "a5", item_id: "library-1:p1", type: "highlight", deleted: true },
+  ];
+  const { client } = fixture(url => json(url.pathname.endsWith("/annotations") ? { status: "ok", annotations: records } : { status: "ok", item: paper }, {}));
+  await client.connect("fixture-item", "fixture-vault");
+  const limited = await client.getAnnotations("library-1", "p1", null, 1);
+  assert.equal(limited.complete, false);
+  assert.equal(limited.matchingCount, 4);
+  assert.equal(limited.returnedCount, 1);
+  assert.equal(limited.sourceCount, 5);
+  const all = await client.getAnnotations("library-1", "p1", null, 10);
+  assert.equal(all.complete, true);
+  assert.equal(all.annotations[0]?.page_start, 0);
+  assert.equal(all.annotations[0]?.note, "My note");
+  assert.deepEqual(all.annotations[1]?.paths, [[[1, 2], [3, 4]]]);
+  assert.equal(all.annotations[2]?.fileInCurrentRecord, null);
+  assert.equal(all.annotations[3]?.fileInCurrentRecord, false);
+  assert.doesNotMatch(JSON.stringify(all), /PRIVATE_|user_email|createdby/);
+  const filtered = await client.getAnnotations("library-1", "p1", sha256.toUpperCase(), 10);
+  assert.equal(filtered.matchingCount, 2);
+  await expectCode(client.getAnnotations("library-1", "p1", "c".repeat(64), 10), "file_not_in_record");
+  await expectCode(client.getAnnotations("library-1", "p1", null, 0), "invalid_annotation_limit");
+});
+
+test("annotation identity, duplicate IDs, schema errors and failed reads never become empty results", async () => {
+  for (const [records, code] of [
+    [[{ id: "a1", item_id: "other-library:p1", type: "note" }], "record_identity_mismatch"],
+    [[{ id: "a1", item_id: "library-1:p1", type: "note" }, { id: "a1", item_id: "library-1:p1", type: "note" }], "duplicate_annotation_id"],
+    [[{ id: "a1", item_id: "library-1:p1", type: "note", note: { private: "SECRET" } }], "unexpected_response_schema"],
+  ] as const) {
+    const { client } = fixture(url => json(url.pathname.endsWith("/annotations") ? { status: "ok", annotations: records } : { status: "ok", item: fixturePaper("p1", "Paper", "10.1000/p") }, {}));
+    await client.connect("fixture-item", "fixture-vault");
+    await expectCode(client.getAnnotations("library-1", "p1", null, 10), code);
+  }
+  const { client } = fixture(url => url.pathname.endsWith("/annotations") ? new Response("private", { status: 403 }) : json({ status: "ok", item: fixturePaper("p1", "Paper", "10.1000/p") }, {}));
+  await client.connect("fixture-item", "fixture-vault");
+  await expectCode(client.getAnnotations("library-1", "p1", null, 10), "permission_denied");
+});
+
 test("authentication is explicit and in-memory; sessions and tokens stay out of results", async () => {
   const { client, calls } = fixture(() => { throw Error("unexpected"); });
   await expectCode(client.listLibraries(), "authentication_required");

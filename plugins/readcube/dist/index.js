@@ -38775,6 +38775,28 @@ var listSchema = external_exports.object({
   deleted: external_exports.boolean(),
   item_ids: external_exports.array(external_exports.string())
 });
+var point = external_exports.tuple([external_exports.number(), external_exports.number()]);
+var annotationSchema = external_exports.object({
+  id: identifier,
+  item_id: external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}:[a-zA-Z0-9_-]{1,128}$/),
+  type: external_exports.string(),
+  sha256: hash2.nullish(),
+  text: external_exports.string().nullish(),
+  note: external_exports.string().nullish(),
+  has_note: external_exports.boolean().nullish(),
+  deleted: external_exports.boolean().optional(),
+  page_start: external_exports.number().int().nonnegative().nullish(),
+  page_end: external_exports.number().int().nonnegative().nullish(),
+  rects: external_exports.array(external_exports.tuple([external_exports.number(), external_exports.number(), external_exports.number(), external_exports.number()])).nullish(),
+  paths: external_exports.array(external_exports.array(point)).nullish(),
+  color_id: external_exports.number().nullish(),
+  stroke_opacity: external_exports.number().nullish(),
+  stroke_width: external_exports.array(external_exports.number()).nullish(),
+  source: external_exports.string().nullish(),
+  renderer: external_exports.string().nullish(),
+  created: external_exports.string().nullish(),
+  modified: external_exports.string().nullish()
+});
 var ReadCubeError = class extends Error {
   constructor(code) {
     super(code);
@@ -38789,6 +38811,7 @@ function parse4(schema, value) {
   if (!result.success) {
     const error61 = new ReadCubeError("unexpected_response_schema");
     const known = /* @__PURE__ */ new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
+    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "color_id", "stroke_opacity", "stroke_width", "source", "renderer"]) known.add(field);
     error61.fields = [...new Set(result.error.issues.map((issue2) => issue2.path.map((part) => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
     throw error61;
   }
@@ -38935,6 +38958,52 @@ var ReadCubeClient = class {
     if (data.item.id !== paperId || data.item.collection_id !== libraryId) throw new ReadCubeError("record_identity_mismatch");
     if (data.item.deleted) throw new ReadCubeError("paper_deleted");
     return data.item;
+  }
+  async listDocuments(libraryId, paperId) {
+    const paper = await this.getPaper(libraryId, paperId);
+    return { libraryId, paperId, title: paper.article.title, documents: paper.files.map((file2) => ({
+      ...file2,
+      isPrimary: paper.primary_file_hash == null ? null : paper.primary_file_hash.toLowerCase() === file2.sha256.toLowerCase(),
+      role: file2.type === "supplement" ? "supplement" : file2.type === "article" ? "article" : "unknown",
+      roleEvidence: "ReadCube file.type; unknown is not inferred from extension or file order"
+    })), scope: "Files attached to this record; not all files available from its publisher" };
+  }
+  async getAnnotations(libraryId, paperId, fileSha256, maxAnnotations) {
+    if (!Number.isSafeInteger(maxAnnotations) || maxAnnotations < 1 || maxAnnotations > 5e3) throw new ReadCubeError("invalid_annotation_limit");
+    if (fileSha256 !== null) parse4(hash2, fileSha256);
+    const paper = await this.getPaper(libraryId, paperId);
+    const hashes = new Set(paper.files.map((file2) => file2.sha256.toLowerCase()));
+    if (fileSha256 !== null && !hashes.has(fileSha256.toLowerCase())) throw new ReadCubeError("file_not_in_record");
+    const data = parse4(
+      external_exports.object({ status: external_exports.literal("ok"), annotations: external_exports.array(annotationSchema) }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/items/${checkedId(paperId)}/annotations`)
+    );
+    const seen = /* @__PURE__ */ new Set();
+    for (const annotation of data.annotations) {
+      if (annotation.item_id !== `${libraryId}:${paperId}`) throw new ReadCubeError("record_identity_mismatch");
+      if (seen.has(annotation.id)) throw new ReadCubeError("duplicate_annotation_id");
+      seen.add(annotation.id);
+    }
+    const active = data.annotations.filter((annotation) => annotation.deleted !== true);
+    const selected = active.filter((annotation) => fileSha256 === null || annotation.sha256?.toLowerCase() === fileSha256.toLowerCase());
+    return {
+      libraryId,
+      paperId,
+      fileSha256,
+      annotations: selected.slice(0, maxAnnotations).map((annotation) => ({
+        ...annotation,
+        fileInCurrentRecord: annotation.sha256 == null ? null : hashes.has(annotation.sha256.toLowerCase())
+      })),
+      returnedCount: Math.min(selected.length, maxAnnotations),
+      matchingCount: selected.length,
+      activeCount: active.length,
+      sourceCount: data.annotations.length,
+      complete: selected.length <= maxAnnotations,
+      pageConvention: "Source page_start/page_end preserved without conversion; not printed page labels",
+      geometryConvention: "Source geometry preserved; no coordinate conversion or PDF rendering performed",
+      scope: "Annotations returned by the ReadCube record endpoint; fileSha256=null includes unlinked annotations",
+      observationTime: (/* @__PURE__ */ new Date()).toISOString()
+    };
   }
   async search(request) {
     checkedId(request.libraryId);
@@ -39127,7 +39196,7 @@ function makeCredentialProvider(runner, environment, platform) {
 var credentialsFromOnePassword = makeCredentialProvider(run, process.env, process.platform);
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.3.0" });
+var server = new McpServer({ name: "readcube", version: "0.4.0" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var sessionQueue = Promise.resolve();
 function withSession(operation) {
@@ -39157,7 +39226,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.3.0",
+        version: "0.4.0",
         mode: "experimental direct ReadCube reads and verified local downloads",
         connected: readcube.connected,
         implemented: [
@@ -39172,10 +39241,12 @@ server.registerTool(
           "list_papers",
           "search_papers",
           "get_paper",
+          "list_documents",
+          "get_annotations",
           "download_document"
         ],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
-        planned: ["annotation retrieval and export", "DOI import", "organization writes", "complete paper-bundle export"]
+        planned: ["annotated PDF and annotation-file export", "DOI import", "organization writes", "complete paper-bundle export"]
       })
     }]
   })
@@ -39267,10 +39338,20 @@ server.registerTool("search_papers", {
   annotations: readAnnotations
 }, async (input2) => withSession(() => readcube.search(input2)));
 server.registerTool("get_paper", {
-  description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials; annotation bodies are not yet included.",
+  description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials. Use get_annotations for annotation bodies.",
   inputSchema: { libraryId: sourceId, paperId: sourceId },
   annotations: readAnnotations
 }, async ({ libraryId, paperId }) => withSession(() => readcube.getPaper(libraryId, paperId)));
+server.registerTool("list_documents", {
+  description: "List files attached to one current paper, preserving names, sizes, hashes and file types. Primary identity comes from the record's primary hash; article/supplement role comes from file.type. Missing roles remain unknown, never inferred from extension or order. Does not discover unattached publisher files.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId },
+  annotations: readAnnotations
+}, async ({ libraryId, paperId }) => withSession(() => readcube.listDocuments(libraryId, paperId)));
+server.registerTool("get_annotations", {
+  description: "Read highlights, notes and freehand geometry for one current paper. Pass fileSha256=null for all files, including unlinked annotations, or an attached file's hash to filter. Supply maxAnnotations explicitly; complete=false means output was truncated, not that annotations are absent. Preserves raw source page/geometry values and excludes account ownership metadata. Does not render an annotated PDF or modify the library.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId, fileSha256: external_exports.string().regex(/^[a-f0-9]{64}$/i).nullable(), maxAnnotations: external_exports.number().int().min(1).max(5e3) },
+  annotations: readAnnotations
+}, async ({ libraryId, paperId, fileSha256, maxAnnotations }) => withSession(() => readcube.getAnnotations(libraryId, paperId, fileSha256, maxAnnotations)));
 server.registerTool("download_document", {
   description: "Download one file selected by SHA-256 from get_paper into an explicit absolute local path. Requires an existing destination directory and explicit maximum bytes; never overwrites. Verifies against ReadCube's exact size and checksum before publishing the file. Signed URLs and session cookies are never returned. PDF parsing/identity checking remains a separate step; annotated exports are not implemented.",
   inputSchema: {

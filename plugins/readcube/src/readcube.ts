@@ -54,6 +54,20 @@ const librarySchema = z.object({
 const listSchema = z.object({
   id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), item_ids: z.array(z.string()),
 });
+// Preserve content and drawing geometry, but exclude account ownership fields.
+// Page/coordinate values are source values, not inferred PDF page labels.
+const point = z.tuple([z.number(), z.number()]);
+const annotationSchema = z.object({
+  id: identifier, item_id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}:[a-zA-Z0-9_-]{1,128}$/), type: z.string(),
+  sha256: hash.nullish(), text: z.string().nullish(), note: z.string().nullish(),
+  has_note: z.boolean().nullish(), deleted: z.boolean().optional(),
+  page_start: z.number().int().nonnegative().nullish(), page_end: z.number().int().nonnegative().nullish(),
+  rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).nullish(),
+  paths: z.array(z.array(point)).nullish(), color_id: z.number().nullish(),
+  stroke_opacity: z.number().nullish(), stroke_width: z.array(z.number()).nullish(),
+  source: z.string().nullish(), renderer: z.string().nullish(),
+  created: z.string().nullish(), modified: z.string().nullish(),
+});
 
 export class ReadCubeError extends Error {
   retryAfterSeconds?: number;
@@ -68,6 +82,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) {
     const error = new ReadCubeError("unexpected_response_schema");
     const known = new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
+    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "color_id", "stroke_opacity", "stroke_width", "source", "renderer"]) known.add(field);
     error.fields = [...new Set(result.error.issues.map(issue => issue.path.map(part => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
     throw error;
   }
@@ -200,6 +215,42 @@ export class ReadCubeClient {
     if (data.item.id !== paperId || data.item.collection_id !== libraryId) throw new ReadCubeError("record_identity_mismatch");
     if (data.item.deleted) throw new ReadCubeError("paper_deleted");
     return data.item;
+  }
+
+  async listDocuments(libraryId: string, paperId: string) {
+    const paper = await this.getPaper(libraryId, paperId);
+    return { libraryId, paperId, title: paper.article.title, documents: paper.files.map(file => ({
+      ...file,
+      isPrimary: paper.primary_file_hash == null ? null : paper.primary_file_hash.toLowerCase() === file.sha256.toLowerCase(),
+      role: file.type === "supplement" ? "supplement" : file.type === "article" ? "article" : "unknown",
+      roleEvidence: "ReadCube file.type; unknown is not inferred from extension or file order",
+    })), scope: "Files attached to this record; not all files available from its publisher" };
+  }
+
+  async getAnnotations(libraryId: string, paperId: string, fileSha256: string | null, maxAnnotations: number) {
+    if (!Number.isSafeInteger(maxAnnotations) || maxAnnotations < 1 || maxAnnotations > 5000) throw new ReadCubeError("invalid_annotation_limit");
+    if (fileSha256 !== null) parse(hash, fileSha256);
+    const paper = await this.getPaper(libraryId, paperId);
+    const hashes = new Set(paper.files.map(file => file.sha256.toLowerCase()));
+    if (fileSha256 !== null && !hashes.has(fileSha256.toLowerCase())) throw new ReadCubeError("file_not_in_record");
+    const data = parse(z.object({ status: z.literal("ok"), annotations: z.array(annotationSchema) }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/items/${checkedId(paperId)}/annotations`));
+    const seen = new Set<string>();
+    for (const annotation of data.annotations) {
+      if (annotation.item_id !== `${libraryId}:${paperId}`) throw new ReadCubeError("record_identity_mismatch");
+      if (seen.has(annotation.id)) throw new ReadCubeError("duplicate_annotation_id");
+      seen.add(annotation.id);
+    }
+    const active = data.annotations.filter(annotation => annotation.deleted !== true);
+    const selected = active.filter(annotation => fileSha256 === null || annotation.sha256?.toLowerCase() === fileSha256.toLowerCase());
+    return { libraryId, paperId, fileSha256, annotations: selected.slice(0, maxAnnotations).map(annotation => ({
+      ...annotation, fileInCurrentRecord: annotation.sha256 == null ? null : hashes.has(annotation.sha256.toLowerCase()),
+    })), returnedCount: Math.min(selected.length, maxAnnotations), matchingCount: selected.length,
+      activeCount: active.length, sourceCount: data.annotations.length, complete: selected.length <= maxAnnotations,
+      pageConvention: "Source page_start/page_end preserved without conversion; not printed page labels",
+      geometryConvention: "Source geometry preserved; no coordinate conversion or PDF rendering performed",
+      scope: "Annotations returned by the ReadCube record endpoint; fileSha256=null includes unlinked annotations",
+      observationTime: new Date().toISOString() };
   }
 
   async search(request: SearchRequest) {

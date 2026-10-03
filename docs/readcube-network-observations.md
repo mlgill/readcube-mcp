@@ -70,3 +70,10 @@ The following were checked through a normal account login using a 1Password cred
 - The observed download host is `d182ef1scqaxcz.cloudfront.net`. The client uses an exact-host allowlist with no cookies or automatic redirect following. New hosts require inspection, not silent widening.
 
 The [unofficial Python client](https://github.com/YusukeKimata-Moo/readcube-papers-skill) supplied the initial login lead; its credential-storage and default-library patterns were not adopted. Current endpoint behavior was verified independently. These service interfaces remain unofficial and may change.
+
+## Annotation and supplemental-file observations, 2026-10-03
+
+- The published web client's `annotations` method uses `GET https://sync.readcube.com/collections/{collection_id}/items/{item_id}/annotations`. Live responses contain `status: ok` and an `annotations` array.
+- Annotation `item_id` uses `{collection_id}:{item_id}`, not a bare item ID. Records include IDs, file SHA-256, type, text, note/has-note fields, source page values, rectangles or freehand paths, styling and timestamps. Ownership fields are present upstream and intentionally excluded by the MCP.
+- Twenty read-only samples returned highlights and freehand marks. Missing and null geometry/note values remain distinct. Annotation pages include zero, but source values are preserved without guessing printed page labels or coordinate conversion.
+- Attached files explicitly marked `type: supplement` use the already verified file-download route. One PDF supplement passed exact size/hash verification and a separate six-page parsing/identity check. This does not establish annotated-PDF export, non-PDF live coverage or completeness of publisher-hosted supplements.

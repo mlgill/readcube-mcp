@@ -8,7 +8,7 @@ import { verifyDownload } from "./documents.js";
 import { ReadCubeClient, ReadCubeError } from "./readcube.js";
 import { credentialsFromOnePassword } from "./credentials.js";
 
-const server = new McpServer({ name: "readcube", version: "0.3.0" });
+const server = new McpServer({ name: "readcube", version: "0.4.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight read. Local helper tools remain independent of this queue.
@@ -40,13 +40,13 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.3.0",
+        version: "0.4.0",
         mode: "experimental direct ReadCube reads and verified local downloads",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "download_document"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
-        planned: ["annotation retrieval and export", "DOI import", "organization writes", "complete paper-bundle export"],
+        planned: ["annotated PDF and annotation-file export", "DOI import", "organization writes", "complete paper-bundle export"],
       }),
     }],
   }),
@@ -146,9 +146,20 @@ server.registerTool("search_papers", {
 }, async (input) => withSession(() => readcube.search(input)));
 
 server.registerTool("get_paper", {
-  description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials; annotation bodies are not yet included.",
+  description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials. Use get_annotations for annotation bodies.",
   inputSchema: { libraryId: sourceId, paperId: sourceId }, annotations: readAnnotations,
 }, async ({ libraryId, paperId }) => withSession(() => readcube.getPaper(libraryId, paperId)));
+
+server.registerTool("list_documents", {
+  description: "List files attached to one current paper, preserving names, sizes, hashes and file types. Primary identity comes from the record's primary hash; article/supplement role comes from file.type. Missing roles remain unknown, never inferred from extension or order. Does not discover unattached publisher files.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId }, annotations: readAnnotations,
+}, async ({ libraryId, paperId }) => withSession(() => readcube.listDocuments(libraryId, paperId)));
+
+server.registerTool("get_annotations", {
+  description: "Read highlights, notes and freehand geometry for one current paper. Pass fileSha256=null for all files, including unlinked annotations, or an attached file's hash to filter. Supply maxAnnotations explicitly; complete=false means output was truncated, not that annotations are absent. Preserves raw source page/geometry values and excludes account ownership metadata. Does not render an annotated PDF or modify the library.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId, fileSha256: z.string().regex(/^[a-f0-9]{64}$/i).nullable(), maxAnnotations: z.number().int().min(1).max(5000) },
+  annotations: readAnnotations,
+}, async ({ libraryId, paperId, fileSha256, maxAnnotations }) => withSession(() => readcube.getAnnotations(libraryId, paperId, fileSha256, maxAnnotations)));
 
 server.registerTool("download_document", {
   description: "Download one file selected by SHA-256 from get_paper into an explicit absolute local path. Requires an existing destination directory and explicit maximum bytes; never overwrites. Verifies against ReadCube's exact size and checksum before publishing the file. Signed URLs and session cookies are never returned. PDF parsing/identity checking remains a separate step; annotated exports are not implemented.",
