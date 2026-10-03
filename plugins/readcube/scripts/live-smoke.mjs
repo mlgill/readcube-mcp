@@ -2,14 +2,15 @@
 // in arguments, raw service responses, or persistent session storage.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { fileURLToPath } from "node:url";
+import { isAbsolute } from "node:path";
 
 const args = process.argv.slice(2);
-if (args.length !== 7) {
-  console.error("Usage: node scripts/live-smoke.mjs <1password-item-id> <1password-vault-id> <library-id> <title-query> <file-sha256> <absolute-destination> <max-bytes>");
+if (args.length !== 8) {
+  console.error("Usage: node scripts/live-smoke.mjs <absolute-server-entrypoint> <1password-item-id> <1password-vault-id> <library-id> <title-query> <file-sha256> <absolute-destination> <max-bytes>");
   process.exit(2);
 }
-const [onePasswordItemId, onePasswordVaultId, libraryId, query, fileSha256, destination, byteLimit] = args;
+const [serverEntrypoint, onePasswordItemId, onePasswordVaultId, libraryId, query, fileSha256, destination, byteLimit] = args;
+if (!isAbsolute(serverEntrypoint)) process.exit(2);
 const maxBytes = Number(byteLimit);
 if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) process.exit(2);
 const client = new Client({ name: "readcube-live-smoke", version: "1.0.0" });
@@ -28,7 +29,7 @@ async function call(name, parameters) {
 }
 try {
   await client.connect(new StdioClientTransport({ command: process.execPath,
-    args: [fileURLToPath(new URL("../dist/index.js", import.meta.url))] }));
+    args: [serverEntrypoint] }));
   const status = await call("get_status", {});
   console.log(JSON.stringify({ version: status.version }));
   const connection = await call("connect_readcube", { onePasswordItemId, onePasswordVaultId });
