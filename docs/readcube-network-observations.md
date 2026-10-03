@@ -51,3 +51,22 @@ A supported local authentication design remains unresolved. Candidate approaches
 3. Observe document retrieval for an explicitly chosen open-access test paper.
 4. Determine how primary, supplemental, and annotated files are represented.
 5. Record only schemas and sanitized endpoint patterns; never persist credentials or signed URLs.
+
+## Desktop assisted verification, 2026-10-01
+
+The current authenticated desktop interface supported a scoped title search, record selection, Files panel, and More > Download for an original open-access PDF. The save action used a signed cloud download URL, not the public `source_url` recorded in August. Its signing/query values are not retained here. The resulting local file parsed as PDF, matched the record title and displayed page count, and rendered correctly on page one.
+
+This establishes a UI-assisted original-download workflow, not a reusable service endpoint or authentication mechanism. Native UI observations did not establish current pagination, complete structured item schemas, or access to annotated/supplemental files. See [the plan](readcube-plan.md) for remaining gates.
+
+## Direct-service observations, 2026-10-03
+
+The following were checked through a normal account login using a 1Password credential retained only in process memory. No browser cookie store was read.
+
+- `POST https://services.readcube.com/authentication/login`: form fields `client`, `api`, `client_version`, `email`, `password`. The successful response has `user` and `auth_token`, plus secure ReadCube-domain cookies. It does not contain `status: ok`. Neither token nor cookies are exposed by the MCP.
+- `GET https://services.readcube.com/collections`: response has `collections`; personal-library `name` can be null. The old sync-host `/collections/` route redirects here.
+- Existing sync-host collection `lists`, `items`, and `items/{item_id}` reads worked. Items pagination accepts `size`, `sort[]=title,asc`, and `scroll_id`. Two pages contained distinct records; full-library completeness is a separate test.
+- Item records contain nullable metadata, including file names/page counts, author lists and star values. Keep absent/null metadata distinguishable from supplied values.
+- The published web bundle's `getFilesWithURLs` method uses `GET /collections/{collection_id}/items/files_with_urls?item_ids[]={item_id}`. This was checked live. Its response maps item IDs to file descriptor arrays with `download_url` plus name, size, SHA-256 and type metadata. The URL is a signed CDN locator, not returned to the assistant.
+- The observed download host is `d182ef1scqaxcz.cloudfront.net`. The client uses an exact-host allowlist with no cookies or automatic redirect following. New hosts require inspection, not silent widening.
+
+The [unofficial Python client](https://github.com/YusukeKimata-Moo/readcube-papers-skill) supplied the initial login lead; its credential-storage and default-library patterns were not adopted. Current endpoint behavior was verified independently. These service interfaces remain unofficial and may change.

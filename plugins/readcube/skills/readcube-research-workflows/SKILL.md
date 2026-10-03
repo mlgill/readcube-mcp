@@ -7,6 +7,20 @@ description: Coordinate ReadCube library, document-retrieval, DOI-import, organi
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
+Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.3.0 adds experimental direct reads and verified downloads through ReadCube's unofficial web services. The current development scope is the ReadCube MCP, not recommendation automation.
+
+## Direct access
+
+- `connect_readcube` takes explicit `onePasswordItemId` and `onePasswordVaultId` references. Prefer a ReadCube login available through the ReadCube vault reader. On macOS the MCP uses the existing `readcube-vault-reader` Keychain entry and isolates its service token to the 1Password child process. Desktop approval is used only when that entry is absent; denied access stops the operation. Never put passwords or tokens in tool arguments, chat, configuration, general shell environment, or files. Do not create credentials or widen vault permissions to work around a failure. Authentication cookies remain inside the MCP process; no browser cookie extraction.
+- Connection returns accessible libraries. Select the intended library explicitly; a personal library's source name can be null. Do not substitute the first returned library for the user's intended scope.
+- `list_lists` returns active list memberships. `list_papers` and `search_papers` take explicit page size and page budget; start with `cursor: null`. If `complete` is false, continue using `nextCursor` with the same library, query, field and page size. Each response contains only that call's matches. Do not claim absence from partial results or merge distinct records sharing a DOI.
+- `get_paper` returns bibliographic fields, identifiers, available user metadata and file descriptors. Missing metadata stays missing. Annotation bodies and metadata writes are not yet implemented.
+- `download_document` takes a file SHA-256 from the current record, an absolute destination in an existing directory, and an explicit byte limit. Choose the file using its metadata; do not assume the first file is the original. It never overwrites and verifies ReadCube's exact file size and hash before publishing the local file. Still check PDF parsing and identity when required.
+- Treat authentication, permission, schema, pagination, rate-limit and unavailable-file errors as failures, not empty results. Reconnect only when authentication needs renewing; do not loop credential prompts or bypass access controls. Unsupported download hosts fail closed.
+- `disconnect_readcube` clears this process's session and cursors; it is not a server-side logout. Restarting the MCP also requires a new connection. Do not schedule unattended access as part of an ordinary read request.
+
+If the installed tools lack a requested capability, or the user wants the UI fallback, read [assisted-access.md](references/assisted-access.md). Label app-assisted operations as such; they do not establish that a direct MCP feature works.
+
 ## Priorities
 
 Prefer capabilities in this order unless the user asks otherwise:
@@ -15,12 +29,13 @@ Prefer capabilities in this order unless the user asks otherwise:
 2. Retrieve original PDFs, annotated PDFs, supplemental files, and figures.
 3. Import records by DOI and repair metadata.
 4. Manage lists, ratings, flags, and explicit interest signals.
-5. Triage recommendations from any source.
-6. Export verified local bundles and synchronize DOI collections.
+5. Export verified local bundles.
+6. Defer recommendation intake and cross-service synchronization until the core MCP is ready and the user asks to resume them.
 
 ## Invariants
 
-- Treat DOI as the canonical cross-system identifier. Normalize it before comparison while retaining the original value in provenance.
+- Use DOI for cross-system matching when present; preserve ReadCube collection/item IDs and other identifiers for records without a DOI. Keep preprint and published versions related, not automatically merged.
+- Normalize identifiers while retaining original values in provenance. `valid` is a syntax result, not proof that a DOI resolves. Do not strip trailing punctuation or invent missing identifiers. Reconcile conflicts against the actual document or authoritative metadata before any repair.
 - Do not read from or write to legacy ReadCube SQLite databases as a source of current library state.
 - Prefer current, structured service data over scraping visible text. Use UI automation when no supported structured path exists.
 - Start new capabilities read-only. Separate previews from mutations and read back every mutation.
@@ -31,6 +46,8 @@ Prefer capabilities in this order unless the user asks otherwise:
 
 Distinguish primary articles from supplemental files using ReadCube metadata, not file extensions. Preserve original supplement names and types, prevent collisions with deterministic numbering, and report inaccessible files.
 
+Use `verify_document_download` after saving a file. Supply exact source byte count and SHA-256 only when independently available; otherwise pass null explicitly. A rounded UI size is not an exact byte count. A locally calculated hash is a baseline, not independent source validation. PDF-header checks do not replace parsing, page count, and document-identity checks.
+
 For complete exports, prefer one directory per DOI-bearing paper. Keep originals, annotated versions, supplements, figures, notes, citation metadata, and a manifest distinguishable. Verify expected and exported file counts and checksums.
 
 ## Recommendations
@@ -40,3 +57,5 @@ Keep recommendation intake source-agnostic. Normalize each recommendation into a
 For scite citation emails, the followed paper is the trigger and the citing paper is the candidate. The trigger commonly already exists in ReadCube; use it as context rather than importing it again. Deduplicate candidates while retaining every recommendation reason.
 
 Use ReadCube lists and explicit ratings as interest signals. Synchronize them to scite collections additively by default; exact-mirror removal is opt-in.
+
+Collection synchronization still requires a user request and a preview. Do not assume membership in a scite collection controls its recommendation system; that behavior has not been verified. Preview candidate recommendations and reasons before importing or changing lists. Treat library membership as a separate fact from relevance and reading status; absence requires a complete search of the stated scope.

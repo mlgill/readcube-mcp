@@ -4,23 +4,49 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { normalizeDois } from "./doi.js";
 import { inspectEnvironment } from "./environment.js";
+import { verifyDownload } from "./documents.js";
+import { ReadCubeClient, ReadCubeError } from "./readcube.js";
+import { credentialsFromOnePassword } from "./credentials.js";
 
-const server = new McpServer({ name: "readcube", version: "0.1.0" });
+const server = new McpServer({ name: "readcube", version: "0.3.0" });
+const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
+// Serialize session operations so reconnect/disconnect cannot mix accounts with
+// an in-flight read. Local helper tools remain independent of this queue.
+let sessionQueue: Promise<unknown> = Promise.resolve();
+function withSession(operation: () => Promise<unknown> | unknown) {
+  const result = sessionQueue.then(async () => {
+    try {
+      return { content: [{ type: "text" as const, text: JSON.stringify(await operation()) }] };
+    } catch (error) {
+      return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({
+        error: error instanceof ReadCubeError ? error.code : "readcube_operation_failed",
+        retryAfterSeconds: error instanceof ReadCubeError ? error.retryAfterSeconds : null,
+        fields: error instanceof ReadCubeError ? error.fields : undefined,
+      }) }] };
+    }
+  });
+  sessionQueue = result.catch(() => {});
+  return result;
+}
 
 server.registerTool(
   "get_status",
   {
     description: "Report implemented and planned ReadCube MCP capabilities without accessing the library.",
     inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: false },
   },
   async () => ({
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.1.0",
-        mode: "read-only foundation",
-        implemented: ["get_status", "normalize_dois", "inspect_local_environment"],
-        planned: ["current library lookup", "document retrieval", "DOI import", "organization", "verified export"],
+        version: "0.3.0",
+        mode: "experimental direct ReadCube reads and verified local downloads",
+        connected: readcube.connected,
+        implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "download_document"],
+        libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
+        planned: ["annotation retrieval and export", "DOI import", "organization writes", "complete paper-bundle export"],
       }),
     }],
   }),
@@ -29,7 +55,8 @@ server.registerTool(
 server.registerTool(
   "normalize_dois",
   {
-    description: "Normalize DOI URLs and labels into canonical lowercase DOI strings and report invalid inputs.",
+    description: "Normalize DOI labels and resolver URLs without stripping suffix punctuation. valid means syntax only, not registered or resolved. ASCII case is folded; URL paths are percent-decoded once.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       dois: z.array(z.string()).min(1).max(500),
     },
@@ -43,12 +70,92 @@ server.registerTool(
   "inspect_local_environment",
   {
     description: "Inspect the local ReadCube installation and legacy storage paths without reading paper contents or changing files.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {},
   },
   async () => ({
     content: [{ type: "text", text: JSON.stringify(await inspectEnvironment()) }],
   }),
 );
+
+server.registerTool(
+  "verify_document_download",
+  {
+    description: "Read a user-selected local download and report its byte count, SHA-256, and optional source comparisons. Does not download, parse PDF content, or prove paper identity. Use null when an exact source size or checksum is unknown, never a rounded UI size.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      path: z.string().min(1),
+      expectedBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable(),
+      expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i).nullable(),
+      expectedType: z.enum(["pdf", "other"]),
+    },
+  },
+  async (input) => {
+    try {
+      return { content: [{ type: "text" as const, text: JSON.stringify(await verifyDownload(input)) }] };
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // Do not emit filesystem exception details or document contents.
+      return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({
+        error: "Could not verify the selected local file.",
+        reason: code === "ENOENT" ? "not_found" : code === "EACCES" ? "permission_denied" : "invalid_or_unreadable_file",
+      }) }] };
+    }
+  },
+);
+
+const sourceId = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+const readAnnotations = { readOnlyHint: true, openWorldHint: true };
+const scanSchema = {
+  libraryId: sourceId,
+  pageSize: z.number().int().min(1).max(100),
+  maxPages: z.number().int().min(1).max(50),
+  cursor: z.string().uuid().nullable(),
+};
+
+server.registerTool("connect_readcube", {
+  description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). Prefers the existing Keychain-backed ReadCube vault reader. Desktop approval is used only when that Keychain entry is absent. Session stays in memory. Does not alter library records.",
+  inputSchema: { onePasswordItemId: z.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: z.string().regex(/^[a-z0-9]{26}$/) },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => readcube.connect(onePasswordItemId, onePasswordVaultId)));
+
+server.registerTool("disconnect_readcube", {
+  description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
+  inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+}, async () => withSession(() => readcube.disconnect()));
+
+server.registerTool("list_libraries", {
+  description: "List the current authenticated ReadCube personal/shared libraries. A null source name is preserved; never select the first library implicitly.",
+  inputSchema: {}, annotations: readAnnotations,
+}, async () => withSession(() => readcube.listLibraries()));
+
+server.registerTool("list_lists", {
+  description: "Read active lists and their item IDs within one explicit ReadCube library.",
+  inputSchema: { libraryId: sourceId }, annotations: readAnnotations,
+}, async ({ libraryId }) => withSession(() => readcube.listLists(libraryId)));
+
+server.registerTool("list_papers", {
+  description: "Read bounded pages of current paper metadata from one library. Pass cursor=null to start and explicit pageSize/maxPages. complete=false means partial; continue with nextCursor and the same library/pageSize. Cursor is single-use and process-local. No absence claims from partial results.",
+  inputSchema: scanSchema, annotations: readAnnotations,
+}, async (input) => withSession(() => readcube.search({ ...input, query: null, field: "title" })));
+
+server.registerTool("search_papers", {
+  description: "Search a current library by title/author substring or exact normalized DOI. Scans live metadata in bounded pages, retaining separate records for duplicate DOIs. Pass cursor=null initially; continue a partial scan with the same query, field, library and pageSize. Returned papers are matches from this call, not previous pages. complete must be true before claiming absence.",
+  inputSchema: { ...scanSchema, query: z.string().min(1).max(1000), field: z.enum(["title", "doi", "authors"]) },
+  annotations: readAnnotations,
+}, async (input) => withSession(() => readcube.search(input)));
+
+server.registerTool("get_paper", {
+  description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials; annotation bodies are not yet included.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId }, annotations: readAnnotations,
+}, async ({ libraryId, paperId }) => withSession(() => readcube.getPaper(libraryId, paperId)));
+
+server.registerTool("download_document", {
+  description: "Download one file selected by SHA-256 from get_paper into an explicit absolute local path. Requires an existing destination directory and explicit maximum bytes; never overwrites. Verifies against ReadCube's exact size and checksum before publishing the file. Signed URLs and session cookies are never returned. PDF parsing/identity checking remains a separate step; annotated exports are not implemented.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId, fileSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+    destination: z.string().min(1), maxBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ libraryId, paperId, fileSha256, destination, maxBytes }) => withSession(() => readcube.download(libraryId, paperId, fileSha256, destination, maxBytes)));
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

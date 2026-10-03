@@ -1,0 +1,309 @@
+import { randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { link, lstat, unlink } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { CookieJar } from "tough-cookie";
+import { z } from "zod";
+import type { CredentialProvider } from "./credentials.js";
+import { normalizeDoi } from "./doi.js";
+import { verifyDownload } from "./documents.js";
+
+const SERVICES = "https://services.readcube.com";
+const SYNC = "https://sync.readcube.com";
+const LOGIN = `${SERVICES}/authentication/login`;
+const JSON_LIMIT_BYTES = 8 * 1024 * 1024;
+const MAX_SEARCH_CURSORS = 20;
+// Observed on the authenticated Files download path. Never allow arbitrary URLs
+// or the whole cloudfront.net namespace, and never send session cookies here.
+const DOWNLOAD_HOSTS = new Set(["d182ef1scqaxcz.cloudfront.net"]);
+const identifier = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+const hash = z.string().regex(/^[a-f0-9]{64}$/i);
+const fileSchema = z.object({
+  name: z.string().nullish(), size: z.number().int().nonnegative(), sha256: hash,
+  type: z.string().nullish(), file_type: z.string().nullish(), pages: z.number().nullish(),
+});
+const paperSchema = z.object({
+  id: identifier, collection_id: identifier, deleted: z.boolean(),
+  article: z.object({
+    title: z.string().nullable().optional(), authors: z.array(z.string()).nullish(),
+    year: z.union([z.number(), z.string(), z.null()]).optional(),
+    journal: z.string().nullable().optional(), journal_abbrev: z.string().nullable().optional(),
+    abstract: z.string().nullable().optional(), volume: z.string().nullable().optional(),
+    issue: z.string().nullable().optional(), pagination: z.string().nullable().optional(),
+    isbn: z.string().nullable().optional(), issn: z.string().nullable().optional(),
+  }),
+  ext_ids: z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
+  user_data: z.object({
+    rating: z.number().nullable().optional(), notes: z.string().nullable().optional(),
+    tags: z.array(z.string()).nullish(), star: z.union([z.boolean(), z.number(), z.null()]).optional(),
+    color: z.union([z.number(), z.string(), z.null()]).optional(), unread: z.boolean().nullish(),
+    has_annotations: z.boolean().nullish(), created: z.union([z.string(), z.number()]).nullish(),
+    modified: z.union([z.string(), z.number()]).nullish(),
+  }),
+  list_ids: z.array(z.string()), files: z.array(fileSchema),
+  primary_file_hash: hash.nullish(), primary_file_type: z.string().nullish(),
+  item_type: z.string().nullish(),
+});
+type Paper = z.infer<typeof paperSchema>;
+const librarySchema = z.object({
+  id: identifier, name: z.string().nullable(), shared: z.boolean(),
+  status: z.string(), description: z.string().nullable().optional(),
+});
+const listSchema = z.object({
+  id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), item_ids: z.array(z.string()),
+});
+
+export class ReadCubeError extends Error {
+  retryAfterSeconds?: number;
+  fields?: string[];
+  constructor(public readonly code: string) {
+    super(code);
+  }
+}
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const error = new ReadCubeError("unexpected_response_schema");
+    const known = new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
+    error.fields = [...new Set(result.error.issues.map(issue => issue.path.map(part => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
+    throw error;
+  }
+  return result.data;
+}
+
+function checkedId(value: string) { return parse(identifier, value); }
+
+async function readJson(response: Response): Promise<unknown> {
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    await response.body?.cancel();
+    throw new ReadCubeError("unexpected_response_type");
+  }
+  if (!response.body) throw new ReadCubeError("empty_response");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.length;
+      if (size > JSON_LIMIT_BYTES) throw new ReadCubeError("response_too_large");
+      chunks.push(part.value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    if (error instanceof ReadCubeError) throw error;
+    throw new ReadCubeError("invalid_json_response");
+  } finally { reader.releaseLock(); }
+}
+
+export type SearchRequest = {
+  libraryId: string; query: string | null; field: "title" | "doi" | "authors";
+  pageSize: number; maxPages: number; cursor: string | null;
+};
+type Scan = {
+  libraryId: string; query: string | null; field: SearchRequest["field"]; pageSize: number;
+  scroll: string | null; total: number | null; seen: Set<string>;
+};
+
+function summary(paper: Paper) {
+  return { id: paper.id, libraryId: paper.collection_id, ...paper.article,
+    abstract: undefined, ext_ids: paper.ext_ids, list_ids: paper.list_ids, fileCount: paper.files.length };
+}
+
+export class ReadCubeClient {
+  #jar = new CookieJar();
+  #connected = false;
+  #scans = new Map<string, Scan>();
+  constructor(private readonly fetcher: typeof fetch, private readonly credentials: CredentialProvider) {}
+
+  get connected() { return this.#connected; }
+  disconnect() {
+    this.#connected = false;
+    this.#jar = new CookieJar();
+    this.#scans.clear();
+    return { connected: false, sessionStorage: "cleared from this process; not a server-side logout" };
+  }
+
+  async #request(url: string, options: RequestInit) {
+    let response: Response;
+    try { response = await this.fetcher(url, { ...options, redirect: "manual" }); }
+    catch { throw new ReadCubeError("network_error"); }
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 401) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+      if (response.status === 403) throw new ReadCubeError("permission_denied");
+      if (response.status === 404) throw new ReadCubeError("not_found");
+      if (response.status === 429) {
+        const retry = response.headers.get("retry-after");
+        const error = new ReadCubeError("rate_limited");
+        if (retry !== null && /^\d+$/.test(retry)) error.retryAfterSeconds = Number(retry);
+        throw error;
+      }
+      throw new ReadCubeError(response.status >= 300 && response.status < 400 ? "unexpected_redirect" : "service_error");
+    }
+    return response;
+  }
+
+  async connect(onePasswordItemId: string, onePasswordVaultId: string) {
+    this.disconnect();
+    try {
+      let credentials;
+      try { credentials = await this.credentials(onePasswordItemId, onePasswordVaultId); }
+      catch { throw new ReadCubeError("credential_access_failed"); }
+      const body = new URLSearchParams({ client: "webapp", api: "", client_version: "", ...credentials });
+      const response = await this.#request(LOGIN, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+      const data = await readJson(response);
+      // Login has no status property. Verify user presence, then a protected read.
+      parse(z.object({ user: z.object({ id: z.union([z.string(), z.number()]) }) }), data);
+      for (const cookie of response.headers.getSetCookie()) await this.#jar.setCookie(cookie, LOGIN);
+      if (!(await this.#jar.getCookieString(`${SERVICES}/collections`))) throw new ReadCubeError("authentication_required");
+      this.#connected = true;
+      const libraries = await this.listLibraries();
+      return { connected: true, experimental: true, sessionStorage: "process memory only", libraries };
+    } catch (error) {
+      this.disconnect();
+      if (error instanceof ReadCubeError) throw error;
+      throw new ReadCubeError("authentication_failed");
+    }
+  }
+
+  async #get(base: typeof SERVICES | typeof SYNC, path: string) {
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const url = base + path;
+    const cookie = await this.#jar.getCookieString(url);
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const response = await this.#request(url, { headers: { Cookie: cookie, Accept: "application/json" } });
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    return readJson(response);
+  }
+
+  async listLibraries() {
+    const data = parse(z.object({ collections: z.array(librarySchema) }), await this.#get(SERVICES, "/collections"));
+    return data.collections;
+  }
+
+  async listLists(libraryId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), lists: z.array(listSchema) }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/lists`));
+    if (data.lists.some(list => list.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
+    return data.lists.filter(list => !list.deleted);
+  }
+
+  async getPaper(libraryId: string, paperId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), item: paperSchema }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/items/${checkedId(paperId)}`));
+    if (data.item.id !== paperId || data.item.collection_id !== libraryId) throw new ReadCubeError("record_identity_mismatch");
+    if (data.item.deleted) throw new ReadCubeError("paper_deleted");
+    return data.item;
+  }
+
+  async search(request: SearchRequest) {
+    checkedId(request.libraryId);
+    if (!Number.isInteger(request.pageSize) || request.pageSize < 1 || request.pageSize > 100 ||
+        !Number.isInteger(request.maxPages) || request.maxPages < 1 || request.maxPages > 50) throw new ReadCubeError("invalid_scan_limits");
+    if (request.query !== null && !request.query.trim()) throw new ReadCubeError("empty_search_query");
+    const doi = request.field === "doi" && request.query !== null ? normalizeDoi(request.query).normalized : null;
+    if (request.field === "doi" && request.query !== null && doi === null) throw new ReadCubeError("invalid_doi");
+    const previous = request.cursor === null ? null : this.#scans.get(request.cursor);
+    if (request.cursor !== null && !previous) throw new ReadCubeError("invalid_or_expired_cursor");
+    if (previous && ["libraryId", "query", "field", "pageSize"].some(key => previous[key as keyof Scan] !== request[key as keyof SearchRequest])) throw new ReadCubeError("cursor_query_mismatch");
+    if (!previous && this.#scans.size >= MAX_SEARCH_CURSORS) throw new ReadCubeError("too_many_open_searches");
+    const scan: Scan = previous ? { ...previous, seen: new Set(previous.seen) } : {
+      libraryId: request.libraryId, query: request.query, field: request.field, pageSize: request.pageSize,
+      scroll: null, total: null, seen: new Set(),
+    };
+    const papers: ReturnType<typeof summary>[] = [];
+    let complete = false;
+    let pagesScanned = 0;
+    for (; pagesScanned < request.maxPages;) {
+      const parameters = new URLSearchParams({ size: String(scan.pageSize), "sort[]": "title,asc" });
+      if (scan.scroll !== null) parameters.set("scroll_id", scan.scroll);
+      const data = parse(z.object({ status: z.literal("ok"), items: z.array(paperSchema), total: z.number().int().nonnegative(), scroll_id: z.string().nullable() }),
+        await this.#get(SYNC, `/collections/${scan.libraryId}/items?${parameters}`));
+      pagesScanned++;
+      if (scan.total !== null && scan.total !== data.total) throw new ReadCubeError("library_changed_during_scan");
+      scan.total = data.total;
+      for (const paper of data.items) {
+        if (paper.collection_id !== scan.libraryId) throw new ReadCubeError("record_identity_mismatch");
+        if (scan.seen.has(paper.id)) throw new ReadCubeError("pagination_repeated_item");
+        scan.seen.add(paper.id);
+        if (paper.deleted) continue;
+        const matches = request.query === null || (request.field === "doi"
+          ? typeof paper.ext_ids.doi === "string" && normalizeDoi(paper.ext_ids.doi).normalized === doi
+          : request.field === "title"
+            ? paper.article.title?.toLowerCase().includes(request.query.toLowerCase()) === true
+            : paper.article.authors?.some(author => author.toLowerCase().includes(request.query!.toLowerCase())) === true);
+        if (matches) papers.push(summary(paper));
+      }
+      if (scan.seen.size > data.total) throw new ReadCubeError("inconsistent_total");
+      complete = scan.seen.size === data.total;
+      if (complete) break;
+      if (data.items.length === 0 || !data.scroll_id) throw new ReadCubeError("incomplete_pagination");
+      scan.scroll = data.scroll_id;
+    }
+    if (request.cursor !== null) this.#scans.delete(request.cursor);
+    const nextCursor = complete ? null : randomUUID();
+    if (nextCursor !== null) this.#scans.set(nextCursor, scan);
+    return { papers, complete, nextCursor, scannedTotal: scan.seen.size, sourceTotal: scan.total, pagesScanned,
+      scope: { libraryId: scan.libraryId, query: scan.query, field: scan.field },
+      matchSemantics: scan.query === null ? "list all active records" : scan.field === "doi" ? "exact normalized DOI" : "case-insensitive substring",
+      observationTime: new Date().toISOString() };
+  }
+
+  async download(libraryId: string, paperId: string, fileSha256: string, destination: string, maxBytes: number) {
+    parse(hash, fileSha256);
+    if (!isAbsolute(destination)) throw new ReadCubeError("absolute_destination_required");
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new ReadCubeError("invalid_download_limit");
+    try {
+      await lstat(destination);
+      throw new ReadCubeError("destination_exists");
+    } catch (error) {
+      if (error instanceof ReadCubeError) throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new ReadCubeError("destination_unavailable");
+    }
+    const paper = await this.getPaper(libraryId, paperId);
+    const source = paper.files.find(file => file.sha256.toLowerCase() === fileSha256.toLowerCase());
+    if (!source) throw new ReadCubeError("file_not_in_record");
+    if (source.size > maxBytes) throw new ReadCubeError("download_exceeds_limit");
+    const query = new URLSearchParams({ "item_ids[]": paperId });
+    const data = parse(z.record(identifier, z.array(fileSchema.extend({ download_url: z.string().optional() }))),
+      await this.#get(SYNC, `/collections/${libraryId}/items/files_with_urls?${query}`));
+    const file = data[paperId]?.find(file => file.sha256.toLowerCase() === fileSha256.toLowerCase());
+    if (!file?.download_url) throw new ReadCubeError("download_unavailable");
+    if (file.size !== source.size) throw new ReadCubeError("file_metadata_changed");
+    let url: URL;
+    try { url = new URL(file.download_url); } catch { throw new ReadCubeError("invalid_download_url"); }
+    if (url.protocol !== "https:" || !DOWNLOAD_HOSTS.has(url.hostname) || url.port || url.username || url.password) throw new ReadCubeError("unapproved_download_host");
+    const response = await this.#request(url.toString(), { method: "GET" });
+    if (!response.body) throw new ReadCubeError("empty_download");
+    const temporary = join(dirname(destination), `.readcube-${randomUUID()}.part`);
+    let received = 0;
+    let ownsTemporary = false;
+    try {
+      const output = createWriteStream(temporary, { flags: "wx", mode: 0o600 });
+      output.once("open", () => { ownsTemporary = true; });
+      await pipeline(Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
+        new Transform({ transform(chunk: Buffer, _encoding, callback) {
+          received += chunk.length;
+          callback(received > maxBytes || received > source.size ? new ReadCubeError("download_exceeds_limit") : null, chunk);
+        } }), output);
+      const verification = await verifyDownload({ path: temporary, expectedBytes: source.size,
+        expectedSha256: source.sha256, expectedType: source.file_type?.toLowerCase() === "pdf" ? "pdf" : "other" });
+      if (!verification.passedAvailableChecks) throw new ReadCubeError("download_integrity_failed");
+      // Atomic no-clobber publication; rename would overwrite an existing file.
+      await link(temporary, destination);
+      return { ...verification, path: destination, libraryId, paperId,
+        originalName: source.name, fileType: source.file_type,
+        isPrimary: paper.primary_file_hash == null ? null : paper.primary_file_hash.toLowerCase() === source.sha256.toLowerCase() };
+    } catch (error) {
+      if (error instanceof ReadCubeError) throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      throw new ReadCubeError(code === "EEXIST" ? "destination_exists" : "download_or_file_write_failed");
+    } finally { if (ownsTemporary) await unlink(temporary).catch(() => {}); }
+  }
+}
