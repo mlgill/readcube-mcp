@@ -11,6 +11,34 @@ const marks: Annotation[] = [base,
   { ...base, id: "ink", type: "freehand", renderer: "pspdfios", paths: [[[40, 60], [100, 110]], [[80, 80], [90, 90]]] },
   { ...base, id: "note", type: "note", position: [160, 180] },
 ];
+
+test("pdfjs highlights retain bottom-left PDF rectangles and zero-based pages", async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage([300, 500]);
+  const page = doc.addPage([300, 500]);
+  page.drawText("Synthetic line one", { x: 40, y: 80, size: 12 });
+  page.drawText("Synthetic line two", { x: 40, y: 65, size: 12 });
+  const mark: Annotation = { ...base, renderer: "pdfjs", page_start: 1, page_end: 1,
+    rects: [[40, 77, 100, 16], [40, 62, 100, 16]] };
+  const result = await renderAnnotations(await doc.save(), [mark], RENDER_STYLE);
+  assert.deepEqual(result.rendered, ["highlight"]);
+  assert.deepEqual(result.skipped, []);
+  const reread = await PDFDocument.load(result.bytes);
+  assert.equal(reread.getPage(0).node.Annots(), undefined);
+  const native = reread.context.lookup(reread.getPage(1).node.Annots()!.asArray()[0]!, PDFDict);
+  assert.deepEqual(numbers(native, "Rect"), [40, 62, 140, 93]);
+  assert.deepEqual(numbers(native, "QuadPoints"), [40, 93, 140, 93, 40, 77, 140, 77, 40, 78, 140, 78, 40, 62, 140, 62]);
+});
+
+test("pdfjs evidence covers highlights only and does not relax geometry validation", async () => {
+  const result = await renderAnnotations(await fixture(0, false), [
+    { ...marks[1]!, renderer: "pdfjs" }, { ...marks[2]!, renderer: "pdfjs" },
+    { ...base, id: "outside", renderer: "pdfjs", rects: [[500, 80, 10, 16]] },
+    { ...base, id: "multipage", renderer: "pdfjs", page_end: 1 },
+  ], RENDER_STYLE);
+  assert.deepEqual(result.rendered, []);
+  assert.deepEqual(result.skipped.map(mark => mark.reason), ["unverified_coordinate_renderer", "unverified_coordinate_renderer", "missing_or_out_of_bounds_rectangles", "multi_page_geometry_unsupported"]);
+});
 function numbers(dict: PDFDict, key: string): number[] {
   return dict.lookup(PDFName.of(key), PDFArray).asArray().map(value => (value as PDFNumber).asNumber());
 }
