@@ -43057,7 +43057,7 @@ function parse4(schema, value) {
   if (!result.success) {
     const error62 = new ReadCubeError("unexpected_response_schema");
     const known = /* @__PURE__ */ new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
-    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer", "custom_metadata", "parent_id"]) known.add(field);
+    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer", "custom_metadata", "parent_id", "result", "object", "saved", "merged"]) known.add(field);
     error62.fields = [...new Set(result.error.issues.map((issue2) => issue2.path.map((part) => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
     throw error62;
   }
@@ -43216,11 +43216,38 @@ var ReadCubeClient = class {
       body: JSON.stringify({ data: [{ type: "item", action: "create", id: paperId, data: item }], include_lists: true })
     });
     for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url2);
+    const raw = await readJson(response);
+    if (typeof raw === "object" && raw !== null && "result" in raw && Array.isArray(raw.result)) {
+      for (const row of raw.result) {
+        if (typeof row !== "object" || row === null) continue;
+        const fields = [];
+        if ("merged" in row && row.merged !== void 0 && row.merged !== null && row.merged !== false) {
+          fields.push("result.[].merged");
+        }
+        if ("saved" in row && row.saved === false) fields.push("result.[].saved");
+        if ("object" in row && typeof row.object === "object" && row.object !== null) {
+          const object3 = row.object;
+          for (const [field, expected] of [["id", paperId], ["collection_id", libraryId], ["type", "item"]]) {
+            if (field in object3 && object3[field] !== expected) fields.push(`result.[].object.${field}`);
+          }
+          if ("deleted" in object3 && object3.deleted === true) fields.push("result.[].object.deleted");
+          if ("ext_ids" in object3 && typeof object3.ext_ids === "object" && object3.ext_ids !== null && "doi" in object3.ext_ids) {
+            const responseDoi = object3.ext_ids.doi;
+            if (typeof responseDoi !== "string" || normalizeDoi(responseDoi).normalized !== doi) fields.push("result.[].object.ext_ids.doi");
+          }
+        }
+        if (fields.length) {
+          const conflict = new ReadCubeError("import_response_identity_mismatch");
+          conflict.fields = fields;
+          throw conflict;
+        }
+      }
+    }
     const data = parse4(external_exports.object({ result: external_exports.array(external_exports.object({
       saved: external_exports.boolean(),
-      merged: external_exports.boolean().optional(),
+      merged: external_exports.boolean().nullish(),
       object: paperSchema.extend({ type: external_exports.literal("item") }).nullish()
-    })) }), await readJson(response));
+    })) }), raw);
     const saved = data.result[0];
     if (data.result.length !== 1 || !saved?.saved || saved.merged === true || !saved.object || saved.object.id !== paperId || saved.object.collection_id !== libraryId || saved.object.deleted || typeof saved.object.ext_ids.doi !== "string" || normalizeDoi(saved.object.ext_ids.doi).normalized !== doi) {
       throw new ReadCubeError("import_response_identity_mismatch");
@@ -59648,7 +59675,7 @@ var OrganizationPlans = class {
 };
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.6.1" });
+var server = new McpServer({ name: "readcube", version: "0.6.2" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -59680,7 +59707,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.6.1",
+        version: "0.6.2",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
@@ -59707,9 +59734,9 @@ server.registerTool(
         ],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
-          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "one approved DOI create independently reconciled after response-schema failure", "approved additive membership/tag edits, rating set/clear and author repair"],
-          syntheticOnly: ["automated DOI-create response reconciliation", "title/journal repair", "rotated/cropped source-page extension"],
-          pending: ["DOI-create response-schema discrepancy", "user recommendation-quality evaluation", "source-exact annotation styling"]
+          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair"],
+          syntheticOnly: ["merged:null validator fix and batch continuation", "title/journal repair", "rotated/cropped source-page extension"],
+          pending: ["live server import acceptance after merged:null validator fix", "user recommendation-quality evaluation", "source-exact annotation styling"]
         },
         planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"]
       })

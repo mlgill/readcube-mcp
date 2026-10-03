@@ -86,7 +86,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) {
     const error = new ReadCubeError("unexpected_response_schema");
     const known = new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
-    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer", "custom_metadata", "parent_id"]) known.add(field);
+    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer", "custom_metadata", "parent_id", "result", "object", "saved", "merged"]) known.add(field);
     error.fields = [...new Set(result.error.issues.map(issue => issue.path.map(part => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
     throw error;
   }
@@ -225,8 +225,37 @@ export class ReadCubeClient {
       headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ data: [{ type: "item", action: "create", id: paperId, data: item }], include_lists: true }) });
     for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    const raw: unknown = await readJson(response);
+    // Contradictory acknowledgements must block recovery even when another
+    // field is malformed. Safety decisions never depend on diagnostic paths.
+    if (typeof raw === "object" && raw !== null && "result" in raw && Array.isArray(raw.result)) {
+      for (const row of raw.result) {
+        if (typeof row !== "object" || row === null) continue;
+        const fields: string[] = [];
+        if ("merged" in row && row.merged !== undefined && row.merged !== null && row.merged !== false) {
+          fields.push("result.[].merged");
+        }
+        if ("saved" in row && row.saved === false) fields.push("result.[].saved");
+        if ("object" in row && typeof row.object === "object" && row.object !== null) {
+          const object = row.object;
+          for (const [field, expected] of [["id", paperId], ["collection_id", libraryId], ["type", "item"]] as const) {
+            if (field in object && object[field as keyof typeof object] !== expected) fields.push(`result.[].object.${field}`);
+          }
+          if ("deleted" in object && object.deleted === true) fields.push("result.[].object.deleted");
+          if ("ext_ids" in object && typeof object.ext_ids === "object" && object.ext_ids !== null && "doi" in object.ext_ids) {
+            const responseDoi = object.ext_ids.doi;
+            if (typeof responseDoi !== "string" || normalizeDoi(responseDoi).normalized !== doi) fields.push("result.[].object.ext_ids.doi");
+          }
+        }
+        if (fields.length) {
+          const conflict = new ReadCubeError("import_response_identity_mismatch");
+          conflict.fields = fields;
+          throw conflict;
+        }
+      }
+    }
     const data = parse(z.object({ result: z.array(z.object({ saved: z.boolean(),
-      merged: z.boolean().optional(), object: paperSchema.extend({ type: z.literal("item") }).nullish() })) }), await readJson(response));
+      merged: z.boolean().nullish(), object: paperSchema.extend({ type: z.literal("item") }).nullish() })) }), raw);
     const saved = data.result[0];
     if (data.result.length !== 1 || !saved?.saved || saved.merged === true || !saved.object ||
         saved.object.id !== paperId || saved.object.collection_id !== libraryId || saved.object.deleted ||

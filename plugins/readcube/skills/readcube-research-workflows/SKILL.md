@@ -7,7 +7,7 @@ description: Coordinate ReadCube library, document-retrieval, DOI-import, organi
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
-Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.6.1 adds conservative DOI-create response reconciliation to the preview/confirmation workflows and read-only recommendation reconciliation in 0.6.0. Write implementation and synthetic tests do not establish successful live writes. Recommendation quality and scheduling remain separate acceptance gates.
+Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.6.2 accepts the observed `merged: null` no-merge DOI-create response, retaining conservative exact-record readback and failure reconciliation. Unsupported merge values remain uncertain. Write implementation and synthetic tests do not establish successful live writes. Recommendation quality and scheduling remain separate acceptance gates.
 
 ## Direct access
 
@@ -60,7 +60,7 @@ Check `status`, source stability, file counts and `problems`; never call a parti
 
 Use `preview_doi_import` with the explicit library, input DOIs and scan budget. It requires a complete scan, preserves duplicate record identities, and returns normalized inputs, existing records and a process-local plan token. Syntax validation does not establish DOI registration or metadata accuracy.
 
-Call `confirm_doi_import` only after the user authorizes the exact preview. It rechecks for duplicates before each creation and verifies the returned record ID and DOI. It does not merge records, add lists or download files. A removed existing record is not recreated under its old preview. Concurrent external changes can race the check; no server-side atomicity is claimed.
+Call `confirm_doi_import` only after the user authorizes the exact preview. It rechecks for duplicates before each creation and verifies the returned record ID and DOI. The observed response's `merged: null` means no merge; `true` or unsupported merge value types remain uncertain and cannot recover merely because the record exists. It does not merge records, add lists or download files. A removed existing record is not recreated under its old preview. Concurrent external changes can race the check; no server-side atomicity is claimed.
 
 Keep the receipt, including attempted IDs and sanitized reasons. After any create dispatch, the workflow reads the exact attempted record once. A transport, HTTP or schema failure can be recovered only by matching active library/record identity and normalized DOI; the receipt retains `writeFailureReason` and labels that recovery. Explicit merge, unsaved-result or response-identity conflicts remain uncertain even if the diagnostic read matches. Failed write responses stop remaining creates even when recovered. An uncertain readback blocks automatic retries in that process. Repeating a consumed token returns its receipt; reconnect invalidates plans. After a process restart, inspect attempted IDs and the complete selected library before proposing a new import. Never treat a lost response as proof that nothing was created.
 
