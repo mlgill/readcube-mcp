@@ -4,7 +4,7 @@ import { ReadCubeError, type ReadCubeClient } from "./readcube.js";
 
 type ScanOptions = { pageSize: number; maxPages: number };
 type Candidate = { doi: string; existingPaperIds: string[]; uncertain: boolean };
-type Outcome = { doi: string; status: "imported" | "already_present" | "uncertain" | "not_attempted"; paperIds: string[]; reason: string };
+type Outcome = { doi: string; status: "imported" | "already_present" | "uncertain" | "not_attempted"; paperIds: string[]; reason: string; writeFailureReason?: string | null };
 type Result = { libraryId: string; outcomes: Outcome[]; retryPolicy: string };
 type Plan = { libraryId: string; candidates: Candidate[]; options: ScanOptions; generation: number; used: boolean; result?: Result };
 
@@ -78,15 +78,32 @@ export class DoiImporter {
       const paperId = randomUUID();
       // Record uncertainty before dispatch, including response/schema/readback failures.
       this.#uncertain.add(key);
+      let writeFailureReason: string | null = null;
       try {
         await this.client.createDoiRecord(plan.libraryId, paperId, candidate.doi);
-        const paper = await this.client.getPaper(plan.libraryId, paperId);
-        if (typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== candidate.doi) throw new ReadCubeError("import_doi_readback_mismatch");
-        this.#uncertain.delete(key);
-        outcomes.push({ doi: candidate.doi, status: "imported", paperIds: [paperId], reason: "exact_id_and_doi_readback_verified" });
       } catch (error) {
-        outcomes.push({ doi: candidate.doi, status: "uncertain", paperIds: [paperId],
-          reason: error instanceof ReadCubeError ? error.code : "create_or_readback_failed" });
+        writeFailureReason = error instanceof ReadCubeError ? error.code : "create_failed";
+      }
+      // Independently read the exact attempted ID once even when the write
+      // response is lost or rejected by the existing schema. Never repeat POST.
+      try {
+        if (plan.generation !== this.client.sessionGeneration) throw new ReadCubeError("import_session_changed");
+        const paper = await this.client.getPaper(plan.libraryId, paperId);
+        if (plan.generation !== this.client.sessionGeneration) throw new ReadCubeError("import_session_changed");
+        if (paper.id !== paperId || paper.collection_id !== plan.libraryId || paper.deleted) throw new ReadCubeError("import_record_readback_mismatch");
+        if (typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== candidate.doi) throw new ReadCubeError("import_doi_readback_mismatch");
+        // Explicit merge, unsaved or response-identity conflicts contradict the
+        // create contract; a matching diagnostic read cannot erase that evidence.
+        if (writeFailureReason === "import_response_identity_mismatch") throw new ReadCubeError("import_response_identity_mismatch");
+        this.#uncertain.delete(key);
+        outcomes.push({ doi: candidate.doi, status: "imported", paperIds: [paperId], writeFailureReason,
+          reason: writeFailureReason === null ? "exact_id_and_doi_readback_verified" : "exact_id_and_doi_readback_verified_after_write_failure" });
+        // A changed write contract warrants inspection before further dispatch,
+        // even when the exact record can be recovered by its independent read.
+        if (writeFailureReason !== null) stopped = true;
+      } catch (error) {
+        outcomes.push({ doi: candidate.doi, status: "uncertain", paperIds: [paperId], writeFailureReason,
+          reason: error instanceof ReadCubeError ? error.code : "readback_failed" });
         stopped = true;
       }
     }

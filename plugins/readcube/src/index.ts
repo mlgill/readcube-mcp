@@ -13,7 +13,7 @@ import { DoiImporter } from "./import.js";
 import { candidateSchema, previewCurrentRecommendations } from "./recommendations.js";
 import { OrganizationPlans, organizationActionSchema } from "./organization.js";
 
-const server = new McpServer({ name: "readcube", version: "0.6.0" });
+const server = new McpServer({ name: "readcube", version: "0.6.1" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
@@ -47,16 +47,16 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.6.0",
+        version: "0.6.1",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
           "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
-          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback"],
-          syntheticOnly: ["DOI creation", "list membership/tag/rating edits", "title/authors/journal repair", "rotated/cropped source-page extension"],
-          pending: ["user recommendation-quality evaluation", "source-exact annotation styling"],
+          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "one approved DOI create independently reconciled after response-schema failure", "approved additive membership/tag edits, rating set/clear and author repair"],
+          syntheticOnly: ["automated DOI-create response reconciliation", "title/journal repair", "rotated/cropped source-page extension"],
+          pending: ["DOI-create response-schema discrepancy", "user recommendation-quality evaluation", "source-exact annotation styling"],
         },
         planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"],
       }),
@@ -143,7 +143,7 @@ server.registerTool("preview_doi_import", {
 }, async ({ libraryId, dois, pageSize, maxPages }) => withSession(() => doiImporter.preview(libraryId, dois, { pageSize, maxPages })));
 
 server.registerTool("confirm_doi_import", {
-  description: "Import an explicitly approved preview token, rechecking all library records before each create, then verifying the exact created ID and DOI. Stops on uncertain outcomes and never automatically retries. No merges, list edits or file downloads. Repeated tokens return their original receipt; preserve receipts across process restarts.",
+  description: "Import an explicitly approved preview token, rechecking all library records before each create, then reading the exact attempted record once. Transport/HTTP/schema failures can recover only through active exact-ID/library/DOI readback; receipts retain the sanitized write failure. Explicit merged/unsaved/response-identity conflicts remain uncertain. Stops remaining creates after any failed write response or uncertain readback; never retries POST. No merges, list edits or file downloads. Repeated tokens return their original receipt; preserve receipts across process restarts.",
   inputSchema: { planToken: z.string().uuid(), approved: z.literal(true) },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 }, async ({ planToken, approved }) => withSession(() => doiImporter.confirm(planToken, approved)));

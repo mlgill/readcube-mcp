@@ -59317,18 +59317,35 @@ var DoiImporter = class {
       }
       const paperId = randomUUID2();
       this.#uncertain.add(key);
+      let writeFailureReason = null;
       try {
         await this.client.createDoiRecord(plan.libraryId, paperId, candidate.doi);
+      } catch (error62) {
+        writeFailureReason = error62 instanceof ReadCubeError ? error62.code : "create_failed";
+      }
+      try {
+        if (plan.generation !== this.client.sessionGeneration) throw new ReadCubeError("import_session_changed");
         const paper = await this.client.getPaper(plan.libraryId, paperId);
+        if (plan.generation !== this.client.sessionGeneration) throw new ReadCubeError("import_session_changed");
+        if (paper.id !== paperId || paper.collection_id !== plan.libraryId || paper.deleted) throw new ReadCubeError("import_record_readback_mismatch");
         if (typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== candidate.doi) throw new ReadCubeError("import_doi_readback_mismatch");
+        if (writeFailureReason === "import_response_identity_mismatch") throw new ReadCubeError("import_response_identity_mismatch");
         this.#uncertain.delete(key);
-        outcomes.push({ doi: candidate.doi, status: "imported", paperIds: [paperId], reason: "exact_id_and_doi_readback_verified" });
+        outcomes.push({
+          doi: candidate.doi,
+          status: "imported",
+          paperIds: [paperId],
+          writeFailureReason,
+          reason: writeFailureReason === null ? "exact_id_and_doi_readback_verified" : "exact_id_and_doi_readback_verified_after_write_failure"
+        });
+        if (writeFailureReason !== null) stopped = true;
       } catch (error62) {
         outcomes.push({
           doi: candidate.doi,
           status: "uncertain",
           paperIds: [paperId],
-          reason: error62 instanceof ReadCubeError ? error62.code : "create_or_readback_failed"
+          writeFailureReason,
+          reason: error62 instanceof ReadCubeError ? error62.code : "readback_failed"
         });
         stopped = true;
       }
@@ -59631,7 +59648,7 @@ var OrganizationPlans = class {
 };
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.6.0" });
+var server = new McpServer({ name: "readcube", version: "0.6.1" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -59663,7 +59680,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.6.0",
+        version: "0.6.1",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
@@ -59690,9 +59707,9 @@ server.registerTool(
         ],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
-          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback"],
-          syntheticOnly: ["DOI creation", "list membership/tag/rating edits", "title/authors/journal repair", "rotated/cropped source-page extension"],
-          pending: ["user recommendation-quality evaluation", "source-exact annotation styling"]
+          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "one approved DOI create independently reconciled after response-schema failure", "approved additive membership/tag edits, rating set/clear and author repair"],
+          syntheticOnly: ["automated DOI-create response reconciliation", "title/journal repair", "rotated/cropped source-page extension"],
+          pending: ["DOI-create response-schema discrepancy", "user recommendation-quality evaluation", "source-exact annotation styling"]
         },
         planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"]
       })
@@ -59775,7 +59792,7 @@ server.registerTool("preview_doi_import", {
   annotations: readAnnotations
 }, async ({ libraryId, dois, pageSize, maxPages }) => withSession(() => doiImporter.preview(libraryId, dois, { pageSize, maxPages })));
 server.registerTool("confirm_doi_import", {
-  description: "Import an explicitly approved preview token, rechecking all library records before each create, then verifying the exact created ID and DOI. Stops on uncertain outcomes and never automatically retries. No merges, list edits or file downloads. Repeated tokens return their original receipt; preserve receipts across process restarts.",
+  description: "Import an explicitly approved preview token, rechecking all library records before each create, then reading the exact attempted record once. Transport/HTTP/schema failures can recover only through active exact-ID/library/DOI readback; receipts retain the sanitized write failure. Explicit merged/unsaved/response-identity conflicts remain uncertain. Stops remaining creates after any failed write response or uncertain readback; never retries POST. No merges, list edits or file downloads. Repeated tokens return their original receipt; preserve receipts across process restarts.",
   inputSchema: { planToken: external_exports.string().uuid(), approved: external_exports.literal(true) },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
 }, async ({ planToken, approved }) => withSession(() => doiImporter.confirm(planToken, approved)));
