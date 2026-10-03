@@ -10,6 +10,7 @@ import { credentialsFromOnePassword } from "./credentials.js";
 import { exportPaperBundle } from "./export.js";
 import { RENDER_STYLE } from "./render.js";
 import { DoiImporter } from "./import.js";
+import { candidateSchema, previewCurrentRecommendations } from "./recommendations.js";
 
 const server = new McpServer({ name: "readcube", version: "0.5.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
@@ -48,7 +49,7 @@ server.registerTool(
         mode: "experimental direct ReadCube reads and verified local downloads",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         planned: ["additional PDF geometry and source-style support", "organization writes", "publisher-file discovery and figure extraction"],
       }),
@@ -138,6 +139,13 @@ server.registerTool("confirm_doi_import", {
   inputSchema: { planToken: z.string().uuid(), approved: z.literal(true) },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 }, async ({ planToken, approved }) => withSession(() => doiImporter.confirm(planToken, approved)));
+
+server.registerTool("preview_recommendations", {
+  description: "Read-only preview of supplied email/RSS/scite/web candidate observations against one explicit interest list. Two complete library scans check identifier and membership stability; pageSize/maxPages apply per scan. Keeps candidate and trigger DOI distinct, preserves every source reason, and retains unresolved items. Saved is not liked/read; trigger-list matches are context, not a relevance score. Does not fetch sources, import, rank, sync, or schedule anything.",
+  inputSchema: { libraryId: sourceId, interestListId: sourceId, candidates: z.array(candidateSchema).min(1).max(500),
+    pageSize: scanSchema.pageSize, maxPages: scanSchema.maxPages },
+  annotations: readAnnotations,
+}, async input => withSession(() => previewCurrentRecommendations(readcube, input)));
 
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
