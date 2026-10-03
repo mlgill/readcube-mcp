@@ -16,14 +16,15 @@ test("standalone bundle exposes truthful status and read-only verification over 
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 14);
+    assert.equal(tools.tools.length, 15);
     for (const name of ["get_paper", "search_papers", "list_papers", "list_lists", "list_libraries", "get_annotations", "list_documents"]) {
       assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
     }
     assert.equal(tools.tools.find(tool => tool.name === "download_document")?.annotations?.readOnlyHint, false);
+    assert.equal(tools.tools.find(tool => tool.name === "export_paper_bundle")?.annotations?.readOnlyHint, false);
     const status = await client.callTool({ name: "get_status", arguments: {} });
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.4\.0/);
+    assert.match(statusText, /0\.5\.0/);
     assert.match(statusText, /Unofficial ReadCube web services/);
     const unauthenticated = await client.callTool({ name: "list_libraries", arguments: {} });
     assert.equal(unauthenticated.isError, true);

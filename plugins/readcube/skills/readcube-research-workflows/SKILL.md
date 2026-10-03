@@ -7,7 +7,7 @@ description: Coordinate ReadCube library, document-retrieval, DOI-import, organi
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
-Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.4.0 includes experimental direct reads, annotation retrieval, document inventory and verified downloads through ReadCube's unofficial web services. The current development scope is the ReadCube MCP, not recommendation automation.
+Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.5.0 includes experimental direct reads, annotation retrieval, document inventory, verified downloads and paper-bundle export with supported annotated PDFs. The current development scope is the ReadCube MCP, not recommendation automation.
 
 ## Direct access
 
@@ -51,6 +51,10 @@ Distinguish primary articles from supplemental files using ReadCube metadata, no
 Use `verify_document_download` after saving a file. Supply exact source byte count and SHA-256 only when independently available; otherwise pass null explicitly. A rounded UI size is not an exact byte count. A locally calculated hash is a baseline, not independent source validation. PDF-header checks do not replace parsing, page count, and document-identity checks.
 
 For complete exports, prefer one directory per DOI-bearing paper. Keep originals, annotated versions, supplements, figures, notes, citation metadata, and a manifest distinguishable. Verify expected and exported file counts and checksums.
+
+Use `export_paper_bundle` for the current attached-file bundle. Supply a new absolute directory and explicit per-file/total download limits, annotation limit, `includeAnnotatedPdfs`, and `renderStyle: "normalized-yellow-highlights-red-ink"`. Derived files need additional disk space beyond the download budget. It saves originals, projected paper/annotation metadata, annotation text, supported annotated copies and a checksum manifest. Original names remain in the manifest even if local names require sanitizing/numbering.
+
+Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports verified PDF-space highlight, freehand and note geometry on unrotated, uncropped, zero-origin pages. Yellow highlights/red ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
 
 ## Recommendations
 

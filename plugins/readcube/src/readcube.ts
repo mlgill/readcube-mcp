@@ -64,6 +64,7 @@ const annotationSchema = z.object({
   page_start: z.number().int().nonnegative().nullish(), page_end: z.number().int().nonnegative().nullish(),
   rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).nullish(),
   paths: z.array(z.array(point)).nullish(), color_id: z.number().nullish(),
+  position: point.nullish(),
   stroke_opacity: z.number().nullish(), stroke_width: z.array(z.number()).nullish(),
   source: z.string().nullish(), renderer: z.string().nullish(),
   created: z.string().nullish(), modified: z.string().nullish(),
@@ -82,7 +83,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) {
     const error = new ReadCubeError("unexpected_response_schema");
     const known = new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
-    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "color_id", "stroke_opacity", "stroke_width", "source", "renderer"]) known.add(field);
+    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer"]) known.add(field);
     error.fields = [...new Set(result.error.issues.map(issue => issue.path.map(part => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
     throw error;
   }

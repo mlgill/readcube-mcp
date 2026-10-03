@@ -7,8 +7,10 @@ import { inspectEnvironment } from "./environment.js";
 import { verifyDownload } from "./documents.js";
 import { ReadCubeClient, ReadCubeError } from "./readcube.js";
 import { credentialsFromOnePassword } from "./credentials.js";
+import { exportPaperBundle } from "./export.js";
+import { RENDER_STYLE } from "./render.js";
 
-const server = new McpServer({ name: "readcube", version: "0.4.0" });
+const server = new McpServer({ name: "readcube", version: "0.5.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight read. Local helper tools remain independent of this queue.
@@ -40,13 +42,13 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.4.0",
+        version: "0.5.0",
         mode: "experimental direct ReadCube reads and verified local downloads",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
-        planned: ["annotated PDF and annotation-file export", "DOI import", "organization writes", "complete paper-bundle export"],
+        planned: ["additional PDF geometry and source-style support", "DOI import", "organization writes", "publisher-file discovery and figure extraction"],
       }),
     }],
   }),
@@ -162,11 +164,20 @@ server.registerTool("get_annotations", {
 }, async ({ libraryId, paperId, fileSha256, maxAnnotations }) => withSession(() => readcube.getAnnotations(libraryId, paperId, fileSha256, maxAnnotations)));
 
 server.registerTool("download_document", {
-  description: "Download one file selected by SHA-256 from get_paper into an explicit absolute local path. Requires an existing destination directory and explicit maximum bytes; never overwrites. Verifies against ReadCube's exact size and checksum before publishing the file. Signed URLs and session cookies are never returned. PDF parsing/identity checking remains a separate step; annotated exports are not implemented.",
+  description: "Download one original file selected by SHA-256 from get_paper into an explicit absolute local path. Requires an existing destination directory and explicit maximum bytes; never overwrites. Verifies against ReadCube's exact size and checksum before publishing the file. Signed URLs and session cookies are never returned. PDF parsing/identity checking remains separate; use export_paper_bundle for supported annotated copies.",
   inputSchema: { libraryId: sourceId, paperId: sourceId, fileSha256: z.string().regex(/^[a-f0-9]{64}$/i),
     destination: z.string().min(1), maxBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 }, async ({ libraryId, paperId, fileSha256, destination, maxBytes }) => withSession(() => readcube.download(libraryId, paperId, fileSha256, destination, maxBytes)));
+
+server.registerTool("export_paper_bundle", {
+  description: "Export all attached files for one paper, metadata, annotation JSON/text, and optionally annotated PDF copies to a NEW absolute directory. Never overwrites or changes the library. Supply explicit per-file/total download byte limits and annotation limit. Rendering uses normalized yellow highlights/red ink, not exact source styling, and only verified geometry. Unsupported marks and any failures produce status=partial with reasons in manifest.json; never call such a bundle complete. Original bytes and exported checksums are verified. Scope excludes unattached publisher files and extracted figures.",
+  inputSchema: { libraryId: sourceId, paperId: sourceId, destination: z.string().min(1),
+    maxFileBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    maxTotalDownloadBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+    maxAnnotations: z.number().int().min(1).max(5000), includeAnnotatedPdfs: z.boolean(), renderStyle: z.literal(RENDER_STYLE) },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async input => withSession(() => exportPaperBundle(readcube, input)));
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
