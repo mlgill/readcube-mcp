@@ -165,6 +165,32 @@ test("missing metadata stays missing and record identity is verified", async () 
   await expectCode(client.getPaper("library-1", "p2"), "record_identity_mismatch");
 });
 
+test("paper reads preserve missing/null/object custom metadata and searches accept each shape", async () => {
+  const records = [
+    fixturePaper("missing", "Missing", "10.1000/missing"),
+    { ...fixturePaper("null", "Null", "10.1000/null"), custom_metadata: null },
+    { ...fixturePaper("object", "Object", "10.1000/object"), custom_metadata: { publisher: "Example", keywords: ["alpha", "beta"], nested: { source: "explicit" } } },
+  ];
+  const { client } = fixture(url => url.pathname.endsWith("/items")
+    ? json({ status: "ok", items: records, total: records.length, scroll_id: null }, {})
+    : json({ status: "ok", item: records.find(record => record.id === url.pathname.split("/").at(-1)) }, {}));
+  await client.connect("fixture-item", "fixture-vault");
+  for (const record of records) {
+    const actual = await client.getPaper("library-1", record.id);
+    assert.equal(Object.hasOwn(actual, "custom_metadata"), Object.hasOwn(record, "custom_metadata"));
+    assert.deepEqual(actual.custom_metadata, "custom_metadata" in record ? record.custom_metadata : undefined);
+  }
+  const scan = await client.search({ libraryId: "library-1", query: null, field: "title", pageSize: 100, maxPages: 1, cursor: null });
+  assert.equal(scan.complete, true);
+  assert.equal(scan.papers.length, 3);
+  for (const record of records) {
+    const actual = scan.papers.find(paper => paper.id === record.id)!;
+    assert.equal(actual.id, record.id);
+    // The compact search projection intentionally excludes custom metadata.
+    assert.equal(Object.hasOwn(actual, "custom_metadata"), false);
+  }
+});
+
 test("HTTP failures are explicit, redacted, and not automatically retried", async () => {
   for (const [status, code] of [[401, "authentication_required"], [403, "permission_denied"], [404, "not_found"], [429, "rate_limited"], [500, "service_error"], [302, "unexpected_redirect"]] as const) {
     const { client, calls } = fixture(() => new Response("PRIVATE_ERROR_BODY", { status, headers: { "retry-after": "60", location: "https://untrusted.invalid" } }));

@@ -16,10 +16,13 @@ test("standalone bundle exposes truthful status and read-only verification over 
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 18);
+    assert.equal(tools.tools.length, 20);
     assert.equal(tools.tools.find(tool => tool.name === "preview_recommendations")?.annotations?.readOnlyHint, true);
     assert.equal(tools.tools.find(tool => tool.name === "preview_doi_import")?.annotations?.readOnlyHint, true);
     assert.equal(tools.tools.find(tool => tool.name === "confirm_doi_import")?.annotations?.readOnlyHint, false);
+    assert.equal(tools.tools.find(tool => tool.name === "preview_organization_change")?.annotations?.readOnlyHint, true);
+    assert.equal(tools.tools.find(tool => tool.name === "confirm_organization_change")?.annotations?.readOnlyHint, false);
+    assert.equal(tools.tools.find(tool => tool.name === "patch_paper"), undefined);
     for (const name of ["get_paper", "search_papers", "list_papers", "list_lists", "list_libraries", "get_annotations", "list_documents"]) {
       assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
     }

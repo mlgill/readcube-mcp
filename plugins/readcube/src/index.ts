@@ -11,10 +11,12 @@ import { exportPaperBundle } from "./export.js";
 import { RENDER_STYLE } from "./render.js";
 import { DoiImporter } from "./import.js";
 import { candidateSchema, previewCurrentRecommendations } from "./recommendations.js";
+import { OrganizationPlans, organizationActionSchema } from "./organization.js";
 
 const server = new McpServer({ name: "readcube", version: "0.5.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
+const organization = new OrganizationPlans(readcube);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight read. Local helper tools remain independent of this queue.
 let sessionQueue: Promise<unknown> = Promise.resolve();
@@ -49,9 +51,9 @@ server.registerTool(
         mode: "experimental direct ReadCube reads and verified local downloads",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
-        planned: ["additional PDF geometry and source-style support", "organization writes", "publisher-file discovery and figure extraction"],
+        planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"],
       }),
     }],
   }),
@@ -124,6 +126,7 @@ server.registerTool("connect_readcube", {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 }, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => {
   doiImporter.clearPlans();
+  organization.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 
@@ -150,7 +153,18 @@ server.registerTool("preview_recommendations", {
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
   inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-}, async () => withSession(() => { doiImporter.clearPlans(); return readcube.disconnect(); }));
+}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); return readcube.disconnect(); }));
+
+server.registerTool("preview_organization_change", {
+  description: "Preview one explicit action: create a top-level list, add selected records to a list, add tags, set/clear a rating, or repair title/authors/journal using stated evidence. Reads current preconditions and returns a session-bound token; no library writes. Membership comes from selected paper.list_ids; shallow list item_ids is not total membership evidence. No deletion, tag replacement or identifier/custom-field/date repair.",
+  inputSchema: { libraryId: sourceId, action: organizationActionSchema }, annotations: readAnnotations,
+}, async ({ libraryId, action }) => withSession(() => organization.preview(libraryId, action)));
+
+server.registerTool("confirm_organization_change", {
+  description: "Apply an approved organization preview token once. Requires confirmation=apply, rechecks preview state, and independently verifies exact resulting fields and preserved projected metadata. Lost responses are reconciled by a read; list creation requires the exact returned ID. Consumed tokens return cached receipts without dispatch. Uncertain targets stay blocked in this process. Preserve receipts and inspect exact records before any manual retry after restart. No deletes or identifier/custom-field/date repair.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("apply") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => organization.confirm(planToken, confirmation)));
 
 server.registerTool("list_libraries", {
   description: "List the current authenticated ReadCube personal/shared libraries. A null source name is preserved; never select the first library implicitly.",

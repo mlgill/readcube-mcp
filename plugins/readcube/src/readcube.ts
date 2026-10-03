@@ -8,6 +8,7 @@ import { CookieJar } from "tough-cookie";
 import { z } from "zod";
 import type { CredentialProvider } from "./credentials.js";
 import { normalizeDoi } from "./doi.js";
+import { metadataRepairFieldsSchema, type MetadataRepairFields } from "./organization-schema.js";
 import { verifyDownload } from "./documents.js";
 
 const SERVICES = "https://services.readcube.com";
@@ -45,6 +46,7 @@ const paperSchema = z.object({
   list_ids: z.array(z.string()), files: z.array(fileSchema),
   primary_file_hash: hash.nullish(), primary_file_type: z.string().nullish(),
   item_type: z.string().nullish(),
+  custom_metadata: z.record(z.string(), z.unknown()).nullish(),
 });
 type Paper = z.infer<typeof paperSchema>;
 const librarySchema = z.object({
@@ -53,6 +55,7 @@ const librarySchema = z.object({
 });
 const listSchema = z.object({
   id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), item_ids: z.array(z.string()),
+  parent_id: identifier.nullish(),
 });
 // Preserve content and drawing geometry, but exclude account ownership fields.
 // Page/coordinate values are source values, not inferred PDF page labels.
@@ -83,7 +86,7 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   if (!result.success) {
     const error = new ReadCubeError("unexpected_response_schema");
     const known = new Set(["user", "id", "collections", "name", "shared", "status", "description", "lists", "items", "item", "total", "scroll_id", "collection_id", "deleted", "article", "authors", "title", "year", "journal", "journal_abbrev", "abstract", "volume", "issue", "pagination", "isbn", "issn", "ext_ids", "user_data", "rating", "notes", "tags", "star", "color", "unread", "has_annotations", "created", "modified", "list_ids", "files", "size", "sha256", "type", "file_type", "pages", "primary_file_hash", "primary_file_type", "item_type", "item_ids", "download_url"]);
-    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer"]) known.add(field);
+    for (const field of ["annotations", "item_id", "text", "note", "has_note", "page_start", "page_end", "rects", "paths", "position", "color_id", "stroke_opacity", "stroke_width", "source", "renderer", "custom_metadata", "parent_id"]) known.add(field);
     error.fields = [...new Set(result.error.issues.map(issue => issue.path.map(part => typeof part === "number" ? "[]" : known.has(String(part)) ? String(part) : "?").join(".")))].slice(0, 10);
     throw error;
   }
@@ -238,6 +241,57 @@ export class ReadCubeClient {
       await this.#get(SYNC, `/collections/${checkedId(libraryId)}/lists`));
     if (data.lists.some(list => list.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
     return data.lists.filter(list => !list.deleted);
+  }
+
+  // Narrow organization transports matching the published web client. They are
+  // exposed only through session-bound preview/confirm plans, never a raw tool.
+  async #organizationWrite(path: string, method: "POST" | "PATCH", body: unknown) {
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const url = SYNC + path;
+    const cookie = await this.#jar.getCookieString(url);
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const response = await this.#request(url, { method,
+      headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    // Exact outcomes are established by independent reads, including failures.
+    const data = await readJson(response);
+    parse(z.object({ status: z.literal("ok") }), data);
+    return data;
+  }
+
+  async createOrganizationList(libraryId: string, name: string) {
+    checkedId(libraryId);
+    if (typeof name !== "string" || !name.trim() || name.length > 200 || name !== name.trim()) throw new ReadCubeError("invalid_organization_action");
+    const data = parse(z.object({ status: z.literal("ok"), list: listSchema }),
+      await this.#organizationWrite(`/collections/${libraryId}/lists`, "POST", { list: { collection_id: libraryId, name, parent_id: null } }));
+    if (data.list.collection_id !== libraryId || data.list.deleted || data.list.name !== name || data.list.parent_id !== null) throw new ReadCubeError("organization_list_response_identity_mismatch");
+    return { listId: data.list.id };
+  }
+
+  async addOrganizationListItems(libraryId: string, listId: string, paperIds: string[]) {
+    checkedId(libraryId); checkedId(listId);
+    if (!Array.isArray(paperIds) || paperIds.length < 1 || paperIds.length > 100) throw new ReadCubeError("invalid_organization_action");
+    for (const paperId of paperIds) checkedId(paperId);
+    return this.#organizationWrite(`/collections/${libraryId}/lists/${listId}/add_items`, "POST", { item_ids: paperIds });
+  }
+
+  async addOrganizationTags(libraryId: string, paperId: string, tags: string[]) {
+    checkedId(libraryId); checkedId(paperId);
+    if (!Array.isArray(tags) || tags.length < 1 || tags.length > 100 || tags.some(tag => typeof tag !== "string" || !tag.trim() || tag.length > 200 || tag !== tag.trim())) throw new ReadCubeError("invalid_organization_action");
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}/add_tags`, "POST", { tags });
+  }
+
+  async setOrganizationRating(libraryId: string, paperId: string, rating: number | null) {
+    checkedId(libraryId); checkedId(paperId);
+    if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) throw new ReadCubeError("invalid_organization_action");
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: { user_data: { rating } } });
+  }
+
+  async repairOrganizationMetadata(libraryId: string, paperId: string, fields: MetadataRepairFields) {
+    checkedId(libraryId); checkedId(paperId);
+    const parsed = metadataRepairFieldsSchema.safeParse(fields);
+    if (!parsed.success) throw new ReadCubeError("invalid_metadata_repair");
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: { article: parsed.data } });
   }
 
   async getPaper(libraryId: string, paperId: string) {
