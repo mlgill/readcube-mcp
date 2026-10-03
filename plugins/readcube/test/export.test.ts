@@ -49,7 +49,7 @@ test("unverified coordinate systems and invalid geometry are reported, never sil
   assert.equal(result.skipped.length, 5);
   const rotated = await PDFDocument.load(bytes);
   rotated.getPage(0).setRotation(degrees(90));
-  assert.equal((await renderAnnotations(await rotated.save(), [a], RENDER_STYLE)).skipped[0]?.reason, "rotated_page_unverified");
+  assert.deepEqual((await renderAnnotations(await rotated.save(), [a], RENDER_STYLE)).rendered, ["a"]);
 });
 
 async function fixture() {
