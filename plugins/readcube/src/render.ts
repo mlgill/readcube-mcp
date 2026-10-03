@@ -15,7 +15,10 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
   const rendered: string[] = [];
   for (const annotation of annotations) {
     const skip = (reason: string) => { skipped.push({ id: annotation.id, reason }); };
-    if (annotation.renderer !== "html5" && annotation.renderer !== "pspdfios") { skip("unverified_coordinate_renderer"); continue; }
+    // pdfjs highlight rectangles have independently matched PDF text bounds.
+    // That evidence does not establish pdfjs note positions or ink paths.
+    const verifiedPdfjsHighlight = annotation.renderer === "pdfjs" && annotation.type === "highlight";
+    if (annotation.renderer !== "html5" && annotation.renderer !== "pspdfios" && !verifiedPdfjsHighlight) { skip("unverified_coordinate_renderer"); continue; }
     if (annotation.page_start == null || !Number.isInteger(annotation.page_start) || !pages[annotation.page_start]) { skip("missing_or_invalid_page"); continue; }
     if (annotation.page_end != null && annotation.page_end !== annotation.page_start) { skip("multi_page_geometry_unsupported"); continue; }
     const page = pages[annotation.page_start]!;
