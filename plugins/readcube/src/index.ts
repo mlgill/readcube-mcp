@@ -9,9 +9,11 @@ import { ReadCubeClient, ReadCubeError } from "./readcube.js";
 import { credentialsFromOnePassword } from "./credentials.js";
 import { exportPaperBundle } from "./export.js";
 import { RENDER_STYLE } from "./render.js";
+import { DoiImporter } from "./import.js";
 
 const server = new McpServer({ name: "readcube", version: "0.5.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
+const doiImporter = new DoiImporter(readcube);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight read. Local helper tools remain independent of this queue.
 let sessionQueue: Promise<unknown> = Promise.resolve();
@@ -46,9 +48,9 @@ server.registerTool(
         mode: "experimental direct ReadCube reads and verified local downloads",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
-        planned: ["additional PDF geometry and source-style support", "DOI import", "organization writes", "publisher-file discovery and figure extraction"],
+        planned: ["additional PDF geometry and source-style support", "organization writes", "publisher-file discovery and figure extraction"],
       }),
     }],
   }),
@@ -119,12 +121,28 @@ server.registerTool("connect_readcube", {
   description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). Prefers the existing Keychain-backed ReadCube vault reader. Desktop approval is used only when that Keychain entry is absent. Session stays in memory. Does not alter library records.",
   inputSchema: { onePasswordItemId: z.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: z.string().regex(/^[a-z0-9]{26}$/) },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-}, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => readcube.connect(onePasswordItemId, onePasswordVaultId)));
+}, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => {
+  doiImporter.clearPlans();
+  return readcube.connect(onePasswordItemId, onePasswordVaultId);
+}));
+
+server.registerTool("preview_doi_import", {
+  description: "Preview exact normalized DOI imports after a complete scan of the selected library. No writes. Fails when the explicit scan budget cannot cover the whole library. DOI syntax does not prove resolution. Approval is required before confirming the returned process-local token.",
+  inputSchema: { libraryId: sourceId, dois: z.array(z.string()).min(1).max(100),
+    pageSize: scanSchema.pageSize, maxPages: scanSchema.maxPages },
+  annotations: readAnnotations,
+}, async ({ libraryId, dois, pageSize, maxPages }) => withSession(() => doiImporter.preview(libraryId, dois, { pageSize, maxPages })));
+
+server.registerTool("confirm_doi_import", {
+  description: "Import an explicitly approved preview token, rechecking all library records before each create, then verifying the exact created ID and DOI. Stops on uncertain outcomes and never automatically retries. No merges, list edits or file downloads. Repeated tokens return their original receipt; preserve receipts across process restarts.",
+  inputSchema: { planToken: z.string().uuid(), approved: z.literal(true) },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+}, async ({ planToken, approved }) => withSession(() => doiImporter.confirm(planToken, approved)));
 
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
   inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-}, async () => withSession(() => readcube.disconnect()));
+}, async () => withSession(() => { doiImporter.clearPlans(); return readcube.disconnect(); }));
 
 server.registerTool("list_libraries", {
   description: "List the current authenticated ReadCube personal/shared libraries. A null source name is preserved; never select the first library implicitly.",

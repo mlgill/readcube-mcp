@@ -134,11 +134,14 @@ function summary(paper: Paper) {
 export class ReadCubeClient {
   #jar = new CookieJar();
   #connected = false;
+  #sessionGeneration = 0;
   #scans = new Map<string, Scan>();
   constructor(private readonly fetcher: typeof fetch, private readonly credentials: CredentialProvider) {}
 
   get connected() { return this.#connected; }
+  get sessionGeneration() { return this.#sessionGeneration; }
   disconnect() {
+    this.#sessionGeneration++;
     this.#connected = false;
     this.#jar = new CookieJar();
     this.#scans.clear();
@@ -201,6 +204,33 @@ export class ReadCubeClient {
   async listLibraries() {
     const data = parse(z.object({ collections: z.array(librarySchema) }), await this.#get(SERVICES, "/collections"));
     return data.collections;
+  }
+
+  discardSearch(cursor: string | null) { if (cursor !== null) this.#scans.delete(cursor); }
+
+  // Published web client dataItem.bulkPost contract (chunk-2M5BD7G4.js).
+  // Internal transport primitive; only the preview/confirm workflow exposes it.
+  async createDoiRecord(libraryId: string, paperId: string, doi: string) {
+    checkedId(libraryId); checkedId(paperId);
+    if (normalizeDoi(doi).normalized !== doi) throw new ReadCubeError("invalid_doi");
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const url = `${SYNC}/collections/${libraryId}/bulk`;
+    const cookie = await this.#jar.getCookieString(url);
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const item = { id: paperId, ext_ids: { doi }, resolve: true, resolve_files: false, merge: false };
+    const response = await this.#request(url, { method: "POST",
+      headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ data: [{ type: "item", action: "create", id: paperId, data: item }], include_lists: true }) });
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    const data = parse(z.object({ result: z.array(z.object({ saved: z.boolean(),
+      merged: z.boolean().optional(), object: paperSchema.extend({ type: z.literal("item") }).nullish() })) }), await readJson(response));
+    const saved = data.result[0];
+    if (data.result.length !== 1 || !saved?.saved || saved.merged === true || !saved.object ||
+        saved.object.id !== paperId || saved.object.collection_id !== libraryId || saved.object.deleted ||
+        typeof saved.object.ext_ids.doi !== "string" || normalizeDoi(saved.object.ext_ids.doi).normalized !== doi) {
+      throw new ReadCubeError("import_response_identity_mismatch");
+    }
+    return { paperId };
   }
 
   async listLists(libraryId: string) {
