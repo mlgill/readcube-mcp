@@ -13,12 +13,12 @@ import { DoiImporter } from "./import.js";
 import { candidateSchema, previewCurrentRecommendations } from "./recommendations.js";
 import { OrganizationPlans, organizationActionSchema } from "./organization.js";
 
-const server = new McpServer({ name: "readcube", version: "0.5.0" });
+const server = new McpServer({ name: "readcube", version: "0.6.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
-// an in-flight read. Local helper tools remain independent of this queue.
+// an in-flight operation. Local helper tools remain independent of this queue.
 let sessionQueue: Promise<unknown> = Promise.resolve();
 function withSession(operation: () => Promise<unknown> | unknown) {
   const result = sessionQueue.then(async () => {
@@ -47,12 +47,17 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.5.0",
-        mode: "experimental direct ReadCube reads and verified local downloads",
+        version: "0.6.0",
+        mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
           "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change"],
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
+        releaseVerification: {
+          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback"],
+          syntheticOnly: ["DOI creation", "list membership/tag/rating edits", "title/authors/journal repair", "rotated/cropped source-page extension"],
+          pending: ["user recommendation-quality evaluation", "source-exact annotation styling"],
+        },
         planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"],
       }),
     }],
@@ -172,7 +177,7 @@ server.registerTool("list_libraries", {
 }, async () => withSession(() => readcube.listLibraries()));
 
 server.registerTool("list_lists", {
-  description: "Read active lists and their item IDs within one explicit ReadCube library.",
+  description: "Read active list metadata within one explicit ReadCube library. item_ids may be empty even for populated lists; use current paper.list_ids to verify selected membership or a complete paper scan to enumerate all members.",
   inputSchema: { libraryId: sourceId }, annotations: readAnnotations,
 }, async ({ libraryId }) => withSession(() => readcube.listLists(libraryId)));
 

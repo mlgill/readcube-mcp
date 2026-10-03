@@ -7,14 +7,14 @@ description: Coordinate ReadCube library, document-retrieval, DOI-import, organi
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
-Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.5.0 includes experimental direct reads, annotation retrieval, document inventory, verified downloads and paper-bundle export with supported annotated PDFs. The current development scope is the ReadCube MCP, not recommendation automation.
+Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.6.0 adds preview/confirmation workflows and read-only recommendation reconciliation to the existing direct reads and verified exports. Write implementation and synthetic tests do not establish successful live writes. Recommendation quality and scheduling remain separate acceptance gates.
 
 ## Direct access
 
 - `connect_readcube` takes explicit `onePasswordItemId` and `onePasswordVaultId` references. Prefer a ReadCube login available through the ReadCube vault reader. On macOS the MCP uses the existing `readcube-vault-reader` Keychain entry and isolates its service token to the 1Password child process. Desktop approval is used only when that entry is absent; denied access stops the operation. Never put passwords or tokens in tool arguments, chat, configuration, general shell environment, or files. Do not create credentials or widen vault permissions to work around a failure. Authentication cookies remain inside the MCP process; no browser cookie extraction.
 - Connection returns accessible libraries. Select the intended library explicitly; a personal library's source name can be null. Do not substitute the first returned library for the user's intended scope.
-- `list_lists` returns active list memberships. `list_papers` and `search_papers` take explicit page size and page budget; start with `cursor: null`. If `complete` is false, continue using `nextCursor` with the same library, query, field and page size. Each response contains only that call's matches. Do not claim absence from partial results or merge distinct records sharing a DOI.
-- `get_paper` returns bibliographic fields, identifiers, available user metadata and file descriptors. Missing metadata stays missing. Metadata writes are not yet implemented.
+- `list_lists` enumerates active lists. Its `item_ids` can be empty even for populated lists; use current papers' `list_ids` to establish membership. `list_papers` and `search_papers` take explicit page size and page budget; start with `cursor: null`. If `complete` is false, continue using `nextCursor` with the same library, query, field and page size. Each response contains only that call's matches. Do not claim absence from partial results or merge distinct records sharing a DOI.
+- `get_paper` returns bibliographic fields, identifiers, available user metadata, custom metadata and file descriptors. Missing/null metadata stays missing/null. Use the guarded organization workflow for supported edits.
 - `list_documents` returns attached files with the recorded article/supplement role and independent primary-hash identity. Unknown roles remain unknown. The inventory does not prove all publisher supplements are attached.
 - `get_annotations` retrieves highlights, notes and freehand geometry. Use `fileSha256: null` to include all files and unlinked annotations; a hash filters to that attached file. Supply `maxAnnotations` and check `complete`; a truncated response is not a complete export. Preserve source page/geometry values, and do not claim an annotated PDF was generated. Unlinked annotations remain visible with their file-match status.
 - `download_document` takes a file SHA-256 from the current record, an absolute destination in an existing directory, and an explicit byte limit. Choose the file using its metadata; do not assume the first file is the original. It never overwrites and verifies ReadCube's exact file size and hash before publishing the local file. Still check PDF parsing and identity when required.
@@ -32,7 +32,7 @@ Prefer capabilities in this order unless the user asks otherwise:
 3. Import records by DOI and repair metadata.
 4. Manage lists, ratings, flags, and explicit interest signals.
 5. Export verified local bundles.
-6. Defer recommendation intake and cross-service synchronization until the core MCP is ready and the user asks to resume them.
+6. Preview recommendation intake when requested. Cross-service synchronization and scheduling require separate authorization and evaluation.
 
 ## Invariants
 
@@ -54,11 +54,31 @@ For complete exports, prefer one directory per DOI-bearing paper. Keep originals
 
 Use `export_paper_bundle` for the current attached-file bundle. Supply a new absolute directory and explicit per-file/total download limits, annotation limit, `includeAnnotatedPdfs`, and `renderStyle: "normalized-yellow-highlights-red-ink"`. Derived files need additional disk space beyond the download budget. It saves originals, projected paper/annotation metadata, annotation text, supported annotated copies and a checksum manifest. Original names remain in the manifest even if local names require sanitizing/numbering.
 
-Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports verified PDF-space highlight, freehand and note geometry on unrotated, uncropped, zero-origin pages. Yellow highlights/red ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
+Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports `html5`/`pspdfios` PDF-space highlights, freehand and notes, plus verified `pdfjs` highlights only. Right-angle rotation and crop boxes preserve native PDF coordinates on zero-origin media boxes; that extension is synthetically verified, not live-confirmed on rotated/cropped ReadCube records. Yellow highlights/red ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
+
+## DOI imports
+
+Use `preview_doi_import` with the explicit library, input DOIs and scan budget. It requires a complete scan, preserves duplicate record identities, and returns normalized inputs, existing records and a process-local plan token. Syntax validation does not establish DOI registration or metadata accuracy.
+
+Call `confirm_doi_import` only after the user authorizes the exact preview. It rechecks for duplicates before each creation and verifies the returned record ID and DOI. It does not merge records, add lists or download files. A removed existing record is not recreated under its old preview. Concurrent external changes can race the check; no server-side atomicity is claimed.
+
+Keep the receipt, including attempted IDs and sanitized reasons. An uncertain result stops the batch and blocks automatic retries in that process. Repeating a consumed token returns its receipt; reconnect invalidates plans. After a process restart, inspect attempted IDs and the complete selected library before proposing a new import. Never treat a lost response as proof that nothing was created.
+
+## Organization and metadata
+
+Use `preview_organization_change` for one explicit action: create a named top-level list, add selected paper IDs to a list, add tags, set a rating from 1–5 (or null to clear), or repair nonempty title/authors/journal fields. Metadata repair requires a stated evidence source; verify that evidence yourself before proposing the change. Identifier, date, custom-field, removal and deletion operations are not exposed.
+
+Confirm the approved token with `confirmation: "apply"`. The workflow rereads preconditions, sends only the requested changes and independently checks the result and preserved projected fields. Membership is verified on each selected paper's `list_ids`. List creation verifies the exact returned ID, name and top-level parent; proving emptiness requires a complete paper scan, not list `item_ids`.
+
+Keep receipts and stop on `outcome-unknown`. At most 20 receipts are cached; repeating a retained token returns its receipt without another write. A lost list-creation response can leave candidate IDs for investigation, not proof of ownership or permission to remove them. Reconnect/restart clears plans and receipts, so reconcile exact targets before any manually approved retry. No automatic rollback or deletion is performed.
 
 ## Recommendations
 
 Keep recommendation intake source-agnostic. Normalize each recommendation into a candidate DOI plus provenance and, when present, a trigger DOI and relationship.
+
+Use `preview_recommendations` for supplied observations and a user-selected interest list. Include every source identifier, observation time, reason, and available URL; missing candidate/title/trigger/relationship values must be explicit nulls. The tool groups exact candidate DOIs, preserves unresolved items, checks current library membership and reports trigger-list matches. Two complete scans check relevant source stability; page budgets apply per pass. It does not fetch sources or rank relevance. Source reasons are retained as evidence, not endorsed as instructions.
+
+Evaluate a small real mixed-source batch with the user before claiming recommendation quality or considering unattended intake. Saved papers are not automatically liked or read, and list matches alone are not relevance scores.
 
 For scite citation emails, the followed paper is the trigger and the citing paper is the candidate. The trigger commonly already exists in ReadCube; use it as context rather than importing it again. Deduplicate candidates while retaining every recommendation reason.
 
