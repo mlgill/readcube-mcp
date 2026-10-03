@@ -16,15 +16,24 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
   for (const annotation of annotations) {
     const skip = (reason: string) => { skipped.push({ id: annotation.id, reason }); };
     if (annotation.renderer !== "html5" && annotation.renderer !== "pspdfios") { skip("unverified_coordinate_renderer"); continue; }
-    if (annotation.page_start == null || !pages[annotation.page_start]) { skip("missing_or_invalid_page"); continue; }
+    if (annotation.page_start == null || !Number.isInteger(annotation.page_start) || !pages[annotation.page_start]) { skip("missing_or_invalid_page"); continue; }
     if (annotation.page_end != null && annotation.page_end !== annotation.page_start) { skip("multi_page_geometry_unsupported"); continue; }
     const page = pages[annotation.page_start]!;
-    if (page.getRotation().angle !== 0) { skip("rotated_page_unverified"); continue; }
+    // Native annotation dictionaries use default PDF user space. /Rotate and
+    // /CropBox affect display, not the stored coordinates: transforming again
+    // would rotate or translate marks away from the page content.
+    const rotation = page.getRotation().angle;
+    if (!Number.isFinite(rotation) || rotation % 90 !== 0) { skip("invalid_page_rotation"); continue; }
     const box = page.getMediaBox();
     const crop = page.getCropBox();
-    if (box.x !== 0 || box.y !== 0 || crop.x !== 0 || crop.y !== 0 || crop.width !== box.width || crop.height !== box.height) {
-      skip("cropped_or_offset_page_unverified"); continue;
+    const validBox = (value: typeof box) => Object.values(value).every(Number.isFinite) && value.width > 0 && value.height > 0;
+    if (!validBox(box) || !validBox(crop) || Math.min(box.x + box.width, crop.x + crop.width) <= Math.max(box.x, crop.x)
+      || Math.min(box.y + box.height, crop.y + crop.height) <= Math.max(box.y, crop.y)) {
+      skip("invalid_page_boxes"); continue;
     }
+    // ReadCube source geometry has only been established on zero-origin media
+    // boxes. A crop alone does not change that origin; an offset media box may.
+    if (box.x !== 0 || box.y !== 0) { skip("offset_media_box_unverified"); continue; }
     const inBounds = (x: number, y: number) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= box.width && y <= box.height;
     const contents = [annotation.text, annotation.note].filter((text): text is string => typeof text === "string" && text.length > 0).join("\n\n");
     const base = { Type: "Annot", P: page.ref, F: 4, NM: PDFHexString.fromText(`readcube:${annotation.id}`),
@@ -53,6 +62,7 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
     } else if (annotation.type === "note") {
       if (!annotation.position || !inBounds(...annotation.position)) { skip("missing_or_invalid_note_position"); continue; }
       const [x, y] = annotation.position;
+      if (x === box.width || y === box.height) { skip("degenerate_note_rectangle"); continue; }
       native = doc.context.obj({ ...base, Subtype: "Text", Name: "Comment", C: [1, 1, 0],
         Rect: [x, y, Math.min(x + 18, box.width), Math.min(y + 18, box.height)], Open: false });
     } else { skip("unsupported_annotation_type"); continue; }
