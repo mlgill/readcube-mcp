@@ -62,6 +62,11 @@ const listSchema = z.object({
   id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), item_ids: z.array(z.string()),
   parent_id: identifier.nullish(),
 });
+export const smartListSchema = z.object({
+  id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), query: z.string(),
+  sort: z.array(z.string()).nullish(), search_mode: z.string().nullish(),
+  created: z.string().nullish(), modified: z.string().nullish(), incomplete: z.boolean().nullish(),
+});
 // Preserve content and drawing geometry, but exclude account ownership fields.
 // Page/coordinate values are source values, not inferred PDF page labels.
 const point = z.tuple([z.number(), z.number()]);
@@ -310,6 +315,53 @@ export class ReadCubeClient {
     return data.lists.filter(list => !list.deleted);
   }
 
+  async listSmartLists(libraryId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), smartlists: z.array(smartListSchema), total: z.number().int().nonnegative().optional() }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/smartlists`));
+    if (data.total !== undefined && data.total !== data.smartlists.length) throw new ReadCubeError("incomplete_smart_list_inventory");
+    if (data.smartlists.some(list => list.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
+    if (new Set(data.smartlists.map(list => list.id)).size !== data.smartlists.length) throw new ReadCubeError("duplicate_smart_list_id");
+    return data.smartlists.filter(list => !list.deleted);
+  }
+
+  async getSmartList(libraryId: string, smartListId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), smartlist: smartListSchema }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/smartlists/${checkedId(smartListId)}`));
+    if (data.smartlist.collection_id !== libraryId || data.smartlist.id !== smartListId || data.smartlist.deleted) throw new ReadCubeError("record_identity_mismatch");
+    return data.smartlist;
+  }
+
+  /** Server evaluates its native query language; never approximate it locally. */
+  async queryLibrary(request: { libraryId: string; query: string; searchMode: string | null; sort: string[]; pageSize: number; maxPages: number }) {
+    checkedId(request.libraryId);
+    if (!request.query.trim() || request.query.length > 16000) throw new ReadCubeError("invalid_library_query");
+    if (!Number.isInteger(request.pageSize) || request.pageSize < 1 || request.pageSize > 100 ||
+        !Number.isInteger(request.maxPages) || request.maxPages < 1 || request.maxPages > 50 ||
+        !request.sort.length || request.sort.some(value => !/^[a-z_]+,(asc|desc)$/.test(value))) throw new ReadCubeError("invalid_scan_limits");
+    const papers: Paper[] = [], seen = new Set<string>();
+    let scroll: string | null = null, total: number | null = null;
+    for (let page = 0; page < request.maxPages; page++) {
+      const params = new URLSearchParams({ query: request.query, size: String(request.pageSize) });
+      for (const value of request.sort) params.append("sort[]", value);
+      if (request.searchMode !== null) params.set("search_mode", request.searchMode);
+      if (scroll !== null) params.set("scroll_id", scroll);
+      const data = parse(z.object({ status: z.literal("ok"), items: z.array(paperSchema), total: z.number().int().nonnegative(), scroll_id: z.string().nullable() }),
+        await this.#get(SYNC, `/collections/${request.libraryId}/items?${params}`));
+      if (total !== null && total !== data.total) throw new ReadCubeError("query_changed_during_scan");
+      total = data.total;
+      for (const paper of data.items) {
+        if (paper.collection_id !== request.libraryId || paper.deleted) throw new ReadCubeError("record_identity_mismatch");
+        if (seen.has(paper.id)) throw new ReadCubeError("pagination_repeated_item");
+        seen.add(paper.id); papers.push(paper);
+      }
+      if (seen.size > total) throw new ReadCubeError("inconsistent_total");
+      if (seen.size === total) return { papers, complete: true, total, pagesScanned: page + 1, observationTime: new Date().toISOString() };
+      if (!data.items.length || !data.scroll_id) throw new ReadCubeError("incomplete_pagination");
+      scroll = data.scroll_id;
+    }
+    return { papers, complete: false, total, pagesScanned: request.maxPages, observationTime: new Date().toISOString() };
+  }
+
   // Narrow organization transports matching the published web client. They are
   // exposed only through session-bound preview/confirm plans, never a raw tool.
   async #organizationWrite(path: string, method: "POST" | "PATCH", body: unknown) {
@@ -333,6 +385,16 @@ export class ReadCubeClient {
       await this.#organizationWrite(`/collections/${libraryId}/lists`, "POST", { list: { collection_id: libraryId, name, parent_id: null } }));
     if (data.list.collection_id !== libraryId || data.list.deleted || data.list.name !== name || data.list.parent_id !== null) throw new ReadCubeError("organization_list_response_identity_mismatch");
     return { listId: data.list.id };
+  }
+
+  async createSmartList(libraryId: string, input: { name: string; query: string; sort: string[]; searchMode: string | null }) {
+    checkedId(libraryId);
+    const smartlist = { collection_id: libraryId, name: input.name, query: input.query, sort: input.sort,
+      ...(input.searchMode === null ? {} : { search_mode: input.searchMode }) };
+    const data = parse(z.object({ status: z.literal("ok"), smartlist: smartListSchema }),
+      await this.#organizationWrite(`/collections/${libraryId}/smartlists`, "POST", { smartlist }));
+    if (data.smartlist.collection_id !== libraryId || data.smartlist.deleted) throw new ReadCubeError("smart_list_response_identity_mismatch");
+    return data.smartlist;
   }
 
   async addOrganizationListItems(libraryId: string, listId: string, paperIds: string[]) {

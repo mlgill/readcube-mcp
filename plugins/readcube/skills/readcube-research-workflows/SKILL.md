@@ -81,6 +81,8 @@ Preserve the full private receipt, including nested import/organization outcomes
 
 ## Library and local text search
 
+For smart-list definitions, native query syntax, creation or current members, read [smart-lists.md](references/smart-lists.md). Smart lists are separate from ordinary lists and are not represented by paper `list_ids`.
+
 Use `search_library` for combined list, tag, author, year, journal, rating, read-state and file/annotation filters. Supply every unused filter explicitly as null or an empty list. Filters are ANDed, including all supplied list/tag values. Two bounded full-record scans must agree. Check `complete`, `scanComplete`, `unknownRecordIds` and `resultsTruncated`; missing metadata is not a negative match, and partial results do not prove absence. Ordinary title/DOI lookup remains available through `search_papers`.
 
 Prefer `build_current_text_index` with explicit selected record IDs and local attached-PDF hash/path bindings. It reads each selected current record twice, checks stability, and builds a private index in a new directory with explicit installed `pdftotext` and byte/page limits. Missing notes/type projections and unavailable PDFs remain coverage gaps. The index contains private PDF text, notes and paths; confirm storage and scope before broad indexing. `build_local_text_index` remains available for caller-supplied snapshots but does not independently verify their service freshness. Never use the legacy database as current state.

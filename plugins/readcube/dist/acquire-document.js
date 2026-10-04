@@ -40317,6 +40317,18 @@ var listSchema = external_exports.object({
   item_ids: external_exports.array(external_exports.string()),
   parent_id: identifier.nullish()
 });
+var smartListSchema = external_exports.object({
+  id: identifier,
+  collection_id: identifier,
+  name: external_exports.string(),
+  deleted: external_exports.boolean(),
+  query: external_exports.string(),
+  sort: external_exports.array(external_exports.string()).nullish(),
+  search_mode: external_exports.string().nullish(),
+  created: external_exports.string().nullish(),
+  modified: external_exports.string().nullish(),
+  incomplete: external_exports.boolean().nullish()
+});
 var point = external_exports.tuple([external_exports.number(), external_exports.number()]);
 var annotationSchema = external_exports.object({
   id: identifier,

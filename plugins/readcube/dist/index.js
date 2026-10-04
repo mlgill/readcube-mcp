@@ -2231,10 +2231,10 @@ var require_resolve = __commonJS({
       }
       return count;
     }
-    function getFullPath(resolver, id9 = "", normalize) {
+    function getFullPath(resolver, id10 = "", normalize) {
       if (normalize !== false)
-        id9 = normalizeId(id9);
-      const p = resolver.parse(id9);
+        id10 = normalizeId(id10);
+      const p = resolver.parse(id10);
       return _getFullPath(resolver, p);
     }
     exports.getFullPath = getFullPath;
@@ -2244,13 +2244,13 @@ var require_resolve = __commonJS({
     }
     exports._getFullPath = _getFullPath;
     var TRAILING_SLASH_HASH = /#\/?$/;
-    function normalizeId(id9) {
-      return id9 ? id9.replace(TRAILING_SLASH_HASH, "") : "";
+    function normalizeId(id10) {
+      return id10 ? id10.replace(TRAILING_SLASH_HASH, "") : "";
     }
     exports.normalizeId = normalizeId;
-    function resolveUrl(resolver, baseId, id9) {
-      id9 = normalizeId(id9);
-      return resolver.resolve(baseId, id9);
+    function resolveUrl(resolver, baseId, id10) {
+      id10 = normalizeId(id10);
+      return resolver.resolve(baseId, id10);
     }
     exports.resolveUrl = resolveUrl;
     var ANCHOR = /^[a-z_][-a-z0-9._]*$/i;
@@ -3020,8 +3020,8 @@ var require_compile = __commonJS({
       if (Object.keys(root.schema).length > 0 && refPath === baseId) {
         return getJsonPointer.call(this, p, root);
       }
-      const id9 = (0, resolve_1.normalizeId)(refPath);
-      const schOrRef = this.refs[id9] || this.schemas[id9];
+      const id10 = (0, resolve_1.normalizeId)(refPath);
+      const schOrRef = this.refs[id10] || this.schemas[id10];
       if (typeof schOrRef == "string") {
         const sch = resolveSchema.call(this, root, schOrRef);
         if (typeof (sch === null || sch === void 0 ? void 0 : sch.schema) !== "object")
@@ -3032,7 +3032,7 @@ var require_compile = __commonJS({
         return;
       if (!schOrRef.validate)
         compileSchema.call(this, schOrRef);
-      if (id9 === (0, resolve_1.normalizeId)(ref)) {
+      if (id10 === (0, resolve_1.normalizeId)(ref)) {
         const { schema } = schOrRef;
         const { schemaId } = this.opts;
         const schId = schema[schemaId];
@@ -4459,15 +4459,15 @@ var require_core = __commonJS({
             this.addSchema(sch, void 0, _meta, _validateSchema);
           return this;
         }
-        let id9;
+        let id10;
         if (typeof schema === "object") {
           const { schemaId } = this.opts;
-          id9 = schema[schemaId];
-          if (id9 !== void 0 && typeof id9 != "string") {
+          id10 = schema[schemaId];
+          if (id10 !== void 0 && typeof id10 != "string") {
             throw new Error(`schema ${schemaId} must be string`);
           }
         }
-        key3 = (0, resolve_1.normalizeId)(key3 || id9);
+        key3 = (0, resolve_1.normalizeId)(key3 || id10);
         this._checkUnique(key3);
         this.schemas[key3] = this._addSchema(schema, _meta, key3, _validateSchema, true);
         return this;
@@ -4546,11 +4546,11 @@ var require_core = __commonJS({
           case "object": {
             const cacheKey = schemaKeyRef;
             this._cache.delete(cacheKey);
-            let id9 = schemaKeyRef[this.opts.schemaId];
-            if (id9) {
-              id9 = (0, resolve_1.normalizeId)(id9);
-              delete this.schemas[id9];
-              delete this.refs[id9];
+            let id10 = schemaKeyRef[this.opts.schemaId];
+            if (id10) {
+              id10 = (0, resolve_1.normalizeId)(id10);
+              delete this.schemas[id10];
+              delete this.refs[id10];
             }
             return this;
           }
@@ -4657,10 +4657,10 @@ var require_core = __commonJS({
         }
       }
       _addSchema(schema, meta3, baseId, validateSchema = this.opts.validateSchema, addSchema = this.opts.addUsedSchema) {
-        let id9;
+        let id10;
         const { schemaId } = this.opts;
         if (typeof schema == "object") {
-          id9 = schema[schemaId];
+          id10 = schema[schemaId];
         } else {
           if (this.opts.jtd)
             throw new Error("schema must be object");
@@ -4670,7 +4670,7 @@ var require_core = __commonJS({
         let sch = this._cache.get(schema);
         if (sch !== void 0)
           return sch;
-        baseId = (0, resolve_1.normalizeId)(id9 || baseId);
+        baseId = (0, resolve_1.normalizeId)(id10 || baseId);
         const localRefs = resolve_1.getSchemaRefs.call(this, schema, baseId);
         sch = new compile_1.SchemaEnv({ schema, schemaId, meta: meta3, baseId, localRefs });
         this._cache.set(sch.schema, sch);
@@ -4683,9 +4683,9 @@ var require_core = __commonJS({
           this.validateSchema(schema, true);
         return sch;
       }
-      _checkUnique(id9) {
-        if (this.schemas[id9] || this.refs[id9]) {
-          throw new Error(`schema with key or id "${id9}" already exists`);
+      _checkUnique(id10) {
+        if (this.schemas[id10] || this.refs[id10]) {
+          throw new Error(`schema with key or id "${id10}" already exists`);
         }
       }
       _compileSchemaEnv(sch) {
@@ -18596,9 +18596,9 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id9, k) => `
-          for (let i = 0; i < ${id9}.issues.length; i++) {
-            const iss = ${id9}.issues[i];
+    const prefixStr = (id10, k) => `
+          for (let i = 0; i < ${id10}.issues.length; i++) {
+            const iss = ${id10}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
           }`;
@@ -18612,34 +18612,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key3 of normalized.allKeys) {
       if (key3 === "__proto__")
         continue;
-      const id9 = ids[key3];
+      const id10 = ids[key3];
       const k = typeof key3 === "symbol" ? `syms[${syms.indexOf(key3)}]` : esc(key3);
       const isPresent = `${k} in input`;
       const schema = shape[key3];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
-      doc.write(`const ${id9} = ${parseStr(k)};`);
+      doc.write(`const ${id10} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id9}_present` : `${id9}.value !== undefined || ${id9}_present`;
+        const assign = optin === "optional" ? `${id10}_present` : `${id10}.value !== undefined || ${id10}_present`;
         doc.write(`
-        const ${id9}_present = ${isPresent};
-        if (!${id9}.issues.length || ${id9}_present) {
-          if (${id9}.issues.length) {${prefixStr(id9, k)}
+        const ${id10}_present = ${isPresent};
+        if (!${id10}.issues.length || ${id10}_present) {
+          if (${id10}.issues.length) {${prefixStr(id10, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id9}.value;
+            newResult[${k}] = ${id10}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id9}_present = ${isPresent};
-        if (${id9}.issues.length) {${prefixStr(id9, k)}
+        const ${id10}_present = ${isPresent};
+        if (${id10}.issues.length) {${prefixStr(id10, k)}
         }
-        if (!${id9}_present && !${id9}.issues.length) {
+        if (!${id10}_present && !${id10}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -18648,22 +18648,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           });
         }
 
-        if (${id9}_present) {
-          newResult[${k}] = ${id9}.value;
+        if (${id10}_present) {
+          newResult[${k}] = ${id10}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id9}.issues.length) {${prefixStr(id9, k)}
+        if (${id10}.issues.length) {${prefixStr(id10, k)}
         }
 
-        if (${id9}.value === undefined) {
+        if (${id10}.value === undefined) {
           if (${isPresent}) {
             newResult[${k}] = undefined;
           }
         } else {
-          newResult[${k}] = ${id9}.value;
+          newResult[${k}] = ${id10}.value;
         }
 
       `);
@@ -30268,26 +30268,26 @@ function extractDefs(ctx, schema) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id9 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id9) {
-      const existing = idToSchema.get(id9);
+    const id10 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id10) {
+      const existing = idToSchema.get(id10);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id9}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id10}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id9, entry[0]);
+      idToSchema.set(id10, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id10) => id10);
+      const uriGenerator = ctx.external.uri ?? ((id11) => id11);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id9 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id9;
-      return { defId: id9, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id9)}` };
+      const id10 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id10;
+      return { defId: id10, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id10)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -30335,8 +30335,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id9 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id9) {
+    const id10 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id10) {
       extractToDef(entry);
       continue;
     }
@@ -30570,10 +30570,10 @@ function finalize(ctx, schema) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id9 = ctx.external.registry.get(schema)?.id;
-    if (!id9)
+    const id10 = ctx.external.registry.get(schema)?.id;
+    if (!id10)
       throw new Error("Schema is missing an `id` property");
-    result.$id = ctx.external.uri(id9);
+    result.$id = ctx.external.uri(id10);
   }
   assignProps(result, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
@@ -31088,7 +31088,7 @@ function stringifyKeyNames(bySchema, json3, visited) {
   const values2 = json3.enum ?? (json3.const !== void 0 ? [json3.const] : void 0);
   if (!numericType && !values2?.some((v) => typeof v === "number"))
     return json3;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id9, ...rest } = json3;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id10, ...rest } = json3;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -38377,7 +38377,7 @@ var ExperimentalServerTasks = class {
       if (hasPreviousToolUse) {
         const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
         const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id9) => toolResultIds.has(id9))) {
+        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id10) => toolResultIds.has(id10))) {
           throw new Error("ids of tool_result blocks and tool_use blocks from previous message do not match");
         }
       }
@@ -38802,7 +38802,7 @@ var Server = class extends Protocol {
       if (hasPreviousToolUse) {
         const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
         const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id9) => toolResultIds.has(id9))) {
+        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id10) => toolResultIds.has(id10))) {
           throw new Error("ids of tool_result blocks and tool_use blocks from previous message do not match");
         }
       }
@@ -43060,6 +43060,18 @@ var listSchema = external_exports.object({
   item_ids: external_exports.array(external_exports.string()),
   parent_id: identifier.nullish()
 });
+var smartListSchema = external_exports.object({
+  id: identifier,
+  collection_id: identifier,
+  name: external_exports.string(),
+  deleted: external_exports.boolean(),
+  query: external_exports.string(),
+  sort: external_exports.array(external_exports.string()).nullish(),
+  search_mode: external_exports.string().nullish(),
+  created: external_exports.string().nullish(),
+  modified: external_exports.string().nullish(),
+  incomplete: external_exports.boolean().nullish()
+});
 var point = external_exports.tuple([external_exports.number(), external_exports.number()]);
 var annotationSchema = external_exports.object({
   id: identifier,
@@ -43336,6 +43348,55 @@ var ReadCubeClient = class {
     if (data.lists.some((list) => list.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
     return data.lists.filter((list) => !list.deleted);
   }
+  async listSmartLists(libraryId) {
+    const data = parse4(
+      external_exports.object({ status: external_exports.literal("ok"), smartlists: external_exports.array(smartListSchema), total: external_exports.number().int().nonnegative().optional() }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/smartlists`)
+    );
+    if (data.total !== void 0 && data.total !== data.smartlists.length) throw new ReadCubeError("incomplete_smart_list_inventory");
+    if (data.smartlists.some((list) => list.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
+    if (new Set(data.smartlists.map((list) => list.id)).size !== data.smartlists.length) throw new ReadCubeError("duplicate_smart_list_id");
+    return data.smartlists.filter((list) => !list.deleted);
+  }
+  async getSmartList(libraryId, smartListId) {
+    const data = parse4(
+      external_exports.object({ status: external_exports.literal("ok"), smartlist: smartListSchema }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/smartlists/${checkedId(smartListId)}`)
+    );
+    if (data.smartlist.collection_id !== libraryId || data.smartlist.id !== smartListId || data.smartlist.deleted) throw new ReadCubeError("record_identity_mismatch");
+    return data.smartlist;
+  }
+  /** Server evaluates its native query language; never approximate it locally. */
+  async queryLibrary(request) {
+    checkedId(request.libraryId);
+    if (!request.query.trim() || request.query.length > 16e3) throw new ReadCubeError("invalid_library_query");
+    if (!Number.isInteger(request.pageSize) || request.pageSize < 1 || request.pageSize > 100 || !Number.isInteger(request.maxPages) || request.maxPages < 1 || request.maxPages > 50 || !request.sort.length || request.sort.some((value) => !/^[a-z_]+,(asc|desc)$/.test(value))) throw new ReadCubeError("invalid_scan_limits");
+    const papers = [], seen = /* @__PURE__ */ new Set();
+    let scroll = null, total = null;
+    for (let page = 0; page < request.maxPages; page++) {
+      const params = new URLSearchParams({ query: request.query, size: String(request.pageSize) });
+      for (const value of request.sort) params.append("sort[]", value);
+      if (request.searchMode !== null) params.set("search_mode", request.searchMode);
+      if (scroll !== null) params.set("scroll_id", scroll);
+      const data = parse4(
+        external_exports.object({ status: external_exports.literal("ok"), items: external_exports.array(paperSchema), total: external_exports.number().int().nonnegative(), scroll_id: external_exports.string().nullable() }),
+        await this.#get(SYNC, `/collections/${request.libraryId}/items?${params}`)
+      );
+      if (total !== null && total !== data.total) throw new ReadCubeError("query_changed_during_scan");
+      total = data.total;
+      for (const paper of data.items) {
+        if (paper.collection_id !== request.libraryId || paper.deleted) throw new ReadCubeError("record_identity_mismatch");
+        if (seen.has(paper.id)) throw new ReadCubeError("pagination_repeated_item");
+        seen.add(paper.id);
+        papers.push(paper);
+      }
+      if (seen.size > total) throw new ReadCubeError("inconsistent_total");
+      if (seen.size === total) return { papers, complete: true, total, pagesScanned: page + 1, observationTime: (/* @__PURE__ */ new Date()).toISOString() };
+      if (!data.items.length || !data.scroll_id) throw new ReadCubeError("incomplete_pagination");
+      scroll = data.scroll_id;
+    }
+    return { papers, complete: false, total, pagesScanned: request.maxPages, observationTime: (/* @__PURE__ */ new Date()).toISOString() };
+  }
   // Narrow organization transports matching the published web client. They are
   // exposed only through session-bound preview/confirm plans, never a raw tool.
   async #organizationWrite(path2, method, body) {
@@ -43365,6 +43426,22 @@ var ReadCubeClient = class {
     );
     if (data.list.collection_id !== libraryId || data.list.deleted || data.list.name !== name || data.list.parent_id !== null) throw new ReadCubeError("organization_list_response_identity_mismatch");
     return { listId: data.list.id };
+  }
+  async createSmartList(libraryId, input2) {
+    checkedId(libraryId);
+    const smartlist = {
+      collection_id: libraryId,
+      name: input2.name,
+      query: input2.query,
+      sort: input2.sort,
+      ...input2.searchMode === null ? {} : { search_mode: input2.searchMode }
+    };
+    const data = parse4(
+      external_exports.object({ status: external_exports.literal("ok"), smartlist: smartListSchema }),
+      await this.#organizationWrite(`/collections/${libraryId}/smartlists`, "POST", { smartlist })
+    );
+    if (data.smartlist.collection_id !== libraryId || data.smartlist.deleted) throw new ReadCubeError("smart_list_response_identity_mismatch");
+    return data.smartlist;
   }
   async addOrganizationListItems(libraryId, listId, paperIds2) {
     checkedId(libraryId);
@@ -47706,9 +47783,9 @@ var createCmap = function(glyphs, glyphId) {
   var bfChars = new Array(glyphs.length);
   for (var idx = 0, len = glyphs.length; idx < len; idx++) {
     var glyph = glyphs[idx];
-    var id9 = cmapHexFormat(cmapHexString(glyphId(glyph)));
+    var id10 = cmapHexFormat(cmapHexString(glyphId(glyph)));
     var unicode = cmapHexFormat.apply(void 0, glyph.codePoints.map(cmapCodePointFormat));
-    bfChars[idx] = [id9, unicode];
+    bfChars[idx] = [id10, unicode];
   }
   return fillCmapTemplate(bfChars);
 };
@@ -59369,7 +59446,7 @@ async function renderAnnotations(source, annotations, style) {
       if (name instanceof PDFHexString_default) found.add(name.decodeText());
     }
   }
-  if (rendered.some((id9) => !found.has(`readcube:${id9}`))) throw new Error("rendered_annotations_missing");
+  if (rendered.some((id10) => !found.has(`readcube:${id10}`))) throw new Error("rendered_annotations_missing");
   return {
     bytes: bytes2,
     pageCount: pages.length,
@@ -59754,7 +59831,7 @@ function previewRecommendations(observations, evidence2) {
         observations: group.observations.map((observation) => {
           const trigger = observation.triggerDoi === null ? null : normalizeDoi(observation.triggerDoi).normalized;
           const triggerRecords = trigger === null ? [] : recordsByDoi.get(trigger) ?? [];
-          const interestMatches = triggerRecords.filter((id9) => interestIds.has(id9));
+          const interestMatches = triggerRecords.filter((id10) => interestIds.has(id10));
           return {
             ...observation,
             normalizedTriggerDoi: trigger,
@@ -59802,8 +59879,8 @@ function expectedSnapshot(action, before) {
   if (action.kind === "reparent-list") expected2.lists.find((list) => list.id === action.listId).parent_id = action.parentId;
   for (const paper of expected2.papers) {
     if (action.kind === "add-list-items") paper.list_ids = unique([...paper.list_ids, action.listId]);
-    if (action.kind === "remove-list-items") paper.list_ids = paper.list_ids.filter((id9) => id9 !== action.listId);
-    if (action.kind === "move-list-items") paper.list_ids = unique([...paper.list_ids.filter((id9) => !action.sourceListIds.includes(id9)), action.destinationListId]);
+    if (action.kind === "remove-list-items") paper.list_ids = paper.list_ids.filter((id10) => id10 !== action.listId);
+    if (action.kind === "move-list-items") paper.list_ids = unique([...paper.list_ids.filter((id10) => !action.sourceListIds.includes(id10)), action.destinationListId]);
     if (action.kind === "add-tags") paper.user_data.tags = unique([...Array.isArray(paper.user_data.tags) ? paper.user_data.tags : [], ...action.tags]);
     if (action.kind === "remove-tags" && Array.isArray(paper.user_data.tags)) paper.user_data.tags = paper.user_data.tags.filter((tag) => !action.tags.includes(tag));
     if (action.kind === "rename-tag" && Array.isArray(paper.user_data.tags)) paper.user_data.tags = unique(paper.user_data.tags.map((tag) => tag === action.tag ? action.renameTo : tag));
@@ -59855,7 +59932,7 @@ var OrganizationPlans = class {
       if (!this.source.reparentOrganizationList) throw new ReadCubeError("organization_action_unavailable");
     }
     if (action.kind === "repair-record-fields" && !this.source.repairOrganizationRecordFields) throw new ReadCubeError("organization_action_unavailable");
-    if (action.kind === "move-list-items" && [action.destinationListId, ...action.sourceListIds].some((id9) => !lists.some((list) => list.id === id9))) throw new ReadCubeError("organization_list_not_found");
+    if (action.kind === "move-list-items" && [action.destinationListId, ...action.sourceListIds].some((id10) => !lists.some((list) => list.id === id10))) throw new ReadCubeError("organization_list_not_found");
     if (action.kind === "move-list-items" && action.sourceListIds.includes(action.destinationListId)) throw new ReadCubeError("organization_destination_is_source");
     const papers = [];
     for (const paperId of paperIds(action)) {
@@ -59928,22 +60005,22 @@ var OrganizationPlans = class {
         const lists = await this.source.listLists(libraryId);
         if (!same(comparableLists(lists), comparableLists(before.lists))) throw new ReadCubeError("organization_precondition_changed");
       }
-      let failure3 = null;
+      let failure4 = null;
       if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("organization_session_changed");
       attempted.add(paper.id);
       try {
         await write();
       } catch (error62) {
-        failure3 = error62 instanceof ReadCubeError ? error62.code : "organization_write_failed";
+        failure4 = error62 instanceof ReadCubeError ? error62.code : "organization_write_failed";
       }
       try {
         const after = await this.source.getPaper(libraryId, paper.id);
         if (plan.generation !== this.source.sessionGeneration || !same(comparablePaper(after), comparablePaper(expected2))) throw new ReadCubeError("organization_readback_mismatch");
-        steps.push({ paperId: paper.id, stage, status: "verified", writeFailureReason: failure3 });
-        if (failure3 !== null) throw new ReadCubeError(failure3);
+        steps.push({ paperId: paper.id, stage, status: "verified", writeFailureReason: failure4 });
+        if (failure4 !== null) throw new ReadCubeError(failure4);
         return after;
       } catch (error62) {
-        if (!steps.some((step) => step.paperId === paper.id && step.stage === stage)) steps.push({ paperId: paper.id, stage, status: "outcome-unknown", writeFailureReason: failure3 });
+        if (!steps.some((step) => step.paperId === paper.id && step.stage === stage)) steps.push({ paperId: paper.id, stage, status: "outcome-unknown", writeFailureReason: failure4 });
         throw error62;
       }
     };
@@ -59988,7 +60065,7 @@ var OrganizationPlans = class {
             for (const listId of sources) {
               if (!paper.list_ids.includes(listId)) continue;
               const expected2 = structuredClone(paper);
-              expected2.list_ids = expected2.list_ids.filter((id9) => id9 !== listId);
+              expected2.list_ids = expected2.list_ids.filter((id10) => id10 !== listId);
               paper = await runStep(paper, `remove-source:${listId}`, expected2, () => this.source.removeOrganizationListItems(libraryId, listId, [paper.id]));
             }
           }
@@ -60128,7 +60205,7 @@ async function reconcileOrganizationReceipt(source, rawReceipt) {
   if (usesLists(receipt.action) && (receipt.before.lists === null || receipt.before.lists.some((list2) => list2.collection_id !== receipt.libraryId || list2.deleted))) throw new ReadCubeError("invalid_organization_receipt");
   if (receipt.before.lists !== null && new Set(receipt.before.lists.map((list2) => list2.id)).size !== receipt.before.lists.length) throw new ReadCubeError("invalid_organization_receipt");
   const listIds = "listId" in receipt.action ? [receipt.action.listId] : receipt.action.kind === "move-list-items" ? [receipt.action.destinationListId, ...receipt.action.sourceListIds] : [];
-  if (listIds.some((id9) => !receipt.before.lists?.some((list2) => list2.id === id9)) || receipt.action.kind === "move-list-items" && receipt.action.sourceListIds.includes(receipt.action.destinationListId)) throw new ReadCubeError("invalid_organization_receipt");
+  if (listIds.some((id10) => !receipt.before.lists?.some((list2) => list2.id === id10)) || receipt.action.kind === "move-list-items" && receipt.action.sourceListIds.includes(receipt.action.destinationListId)) throw new ReadCubeError("invalid_organization_receipt");
   const expected2 = expectedSnapshot(receipt.action, receipt.before);
   const generation = source.sessionGeneration;
   const outcomes = [];
@@ -60710,7 +60787,7 @@ async function searchIndex(request, concepts) {
     resultsTruncated: matches.length > input2.maxResults,
     results: matches.slice(0, input2.maxResults),
     staleFiles: stale,
-    removedRecordIds: input2.currentSnapshot.complete ? index.recordIds.filter((id9) => !records.has(id9)) : [],
+    removedRecordIds: input2.currentSnapshot.complete ? index.recordIds.filter((id10) => !records.has(id10)) : [],
     staleNotes,
     unindexedFiles: unindexed,
     unindexedNotesRecordIds: missingNotes,
@@ -61059,16 +61136,16 @@ var AttachmentPlans = class {
       return this.#recover(token, plan, reason(error62));
     }
   }
-  async #recover(token, plan, failure3) {
-    if (plan.contradictory) return this.#receipt(token, plan, "outcome-unknown", "contradictory_server_response_requires_manual_reconciliation", failure3);
-    if (plan.stage === "uploading" && plan.uploadId !== null) return this.#receipt(token, plan, "outcome-unknown", "upload_acknowledgement_lost; resume checks known upload", failure3);
+  async #recover(token, plan, failure4) {
+    if (plan.contradictory) return this.#receipt(token, plan, "outcome-unknown", "contradictory_server_response_requires_manual_reconciliation", failure4);
+    if (plan.stage === "uploading" && plan.uploadId !== null) return this.#receipt(token, plan, "outcome-unknown", "upload_acknowledgement_lost; resume checks known upload", failure4);
     try {
-      return await this.#verify(token, plan, failure3, false);
+      return await this.#verify(token, plan, failure4, false);
     } catch (error62) {
-      return this.#receipt(token, plan, "outcome-unknown", reason(error62), failure3);
+      return this.#receipt(token, plan, "outcome-unknown", reason(error62), failure4);
     }
   }
-  async #verify(token, plan, failure3, allowPromotion) {
+  async #verify(token, plan, failure4, allowPromotion) {
     this.#session(plan);
     let after = await this.source.getPaper(plan.input.libraryId, plan.input.paperId);
     this.#identity(plan.input, after);
@@ -61103,7 +61180,7 @@ var AttachmentPlans = class {
       } catch (error62) {
         promotionFailure = reason(error62);
       }
-      return this.#verify(token, plan, promotionFailure ?? failure3, false);
+      return this.#verify(token, plan, promotionFailure ?? failure4, false);
     }
     if (plan.input.role === "primary" && descriptor.type !== "article") throw new ReadCubeError("attachment_primary_article_role_unverified");
     if (plan.input.role === "primary" && after.primary_file_type !== "pdf") throw new ReadCubeError("attachment_primary_file_type_unverified");
@@ -61119,7 +61196,7 @@ var AttachmentPlans = class {
       plan.stage = "finished";
       this.#locks.delete(key(plan.input, plan.local));
       plan.verifiedPaper = structuredClone(final);
-      return this.#receipt(token, plan, "verified", "exact_saved_descriptor_role_and_download_verified", failure3);
+      return this.#receipt(token, plan, "verified", "exact_saved_descriptor_role_and_download_verified", failure4);
     } finally {
       await rm(directory, { recursive: true });
     }
@@ -61750,8 +61827,8 @@ var ManualRecordPlans = class {
   }
 };
 async function reconcileManualRecordReceipt(source, raw) {
-  const id9 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
-  const parsed = external_exports.object({ libraryId: id9, attemptedPaperId: id9, input: manualRecordSchema, writeFailureReason: external_exports.string().nullable() }).safeParse(raw);
+  const id10 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+  const parsed = external_exports.object({ libraryId: id10, attemptedPaperId: id10, input: manualRecordSchema, writeFailureReason: external_exports.string().nullable() }).safeParse(raw);
   if (!parsed.success) throw new ReadCubeError("invalid_manual_record_receipt");
   const receipt = parsed.data, generation = source.sessionGeneration;
   try {
@@ -61883,8 +61960,8 @@ function inspectSourceHtml(html, sourceUrl2, expectedDoi, maxCandidates) {
   if (expectedDoi !== null && expected2 === null) throw new ReadCubeError("invalid_expected_doi");
   const preprints = [...new Set([...text2(visible).matchAll(/\barxiv\s*:\s*((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)/gi)].map((match) => match[1]))];
   if (source.hostname === "arxiv.org") {
-    const id9 = source.pathname.match(/^\/(?:abs|pdf)\/((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)(?:\.pdf)?$/i)?.[1];
-    if (id9) preprints.push(id9);
+    const id10 = source.pathname.match(/^\/(?:abs|pdf)\/((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)(?:\.pdf)?$/i)?.[1];
+    if (id10) preprints.push(id10);
   }
   const files = [];
   let redactedLinks = 0;
@@ -62843,7 +62920,7 @@ var ReadingPlans = class {
     const noOp = !plan.created && same2(plan.before, plan.expected);
     const historyRule = readRule(plan.action, plan.before);
     this.#uncertain.add(target);
-    let failure3 = null;
+    let failure4 = null;
     if (!noOp) try {
       const action = plan.action;
       if (action.kind === "set-read-state") await this.source.setReadingState(plan.libraryId, action.paperId, action.unread);
@@ -62851,7 +62928,7 @@ var ReadingPlans = class {
       if (action.kind === "edit-annotation-note") await this.source.editReadingAnnotation(plan.libraryId, action.paperId, action.annotationId, action.note, String(plan.before.annotations.find((row) => row.id === action.annotationId).type));
       if (plan.created) await this.source.createReadingNote(plan.libraryId, action.paperId, plan.created);
     } catch (error62) {
-      failure3 = error62 instanceof ReadCubeError ? error62.code : "write_failed";
+      failure4 = error62 instanceof ReadCubeError ? error62.code : "write_failed";
     }
     let after = null;
     let verified = false;
@@ -62881,7 +62958,7 @@ var ReadingPlans = class {
           verified = sameAfter(plan.before, after, expectedAfter);
         }
       } else verified = sameAfter(plan.before, after, expectedState);
-      verified = verified && plan.generation === this.source.sessionGeneration && failure3 !== "reading_response_identity_mismatch";
+      verified = verified && plan.generation === this.source.sessionGeneration && failure4 !== "reading_response_identity_mismatch";
       if (!verified) verificationFailure = "reading_readback_mismatch";
     } catch (error62) {
       verificationFailure = error62 instanceof ReadCubeError ? error62.code : "reading_readback_failed";
@@ -62893,7 +62970,7 @@ var ReadingPlans = class {
       annotationId: plan.created?.id ?? (plan.action.kind === "edit-annotation-note" ? plan.action.annotationId : null),
       attempted: !noOp,
       noOp,
-      writeFailureReason: failure3,
+      writeFailureReason: failure4,
       beforeDigest: digest4(plan.before),
       verificationFailureReason: verificationFailure,
       expectedDigest: verified && after ? digest4(after) : plan.created || !noOp && (annotationId !== null || historyRule !== null) ? null : digest4(plan.expected),
@@ -63284,8 +63361,153 @@ async function extractAnnotationContext(source, value) {
   return result;
 }
 
+// src/smart-lists.ts
+import { randomUUID as randomUUID9 } from "crypto";
+import { isDeepStrictEqual as same3 } from "util";
+var id9 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+var nativeQuerySchema = external_exports.object({
+  libraryId: id9,
+  query: external_exports.string().min(1).max(16e3).refine((s) => s.trim().length > 0),
+  searchMode: external_exports.string().min(1).max(100).nullable(),
+  sort: external_exports.array(external_exports.string().regex(/^[a-z_]+,(asc|desc)$/)).min(1).max(5),
+  pageSize: external_exports.number().int().min(1).max(100),
+  maxPages: external_exports.number().int().min(1).max(50)
+}).strict();
+var smartListCreateSchema = nativeQuerySchema.extend({ name: external_exports.string().min(1).max(200).refine((s) => s === s.trim()) });
+var smartListMembersSchema = external_exports.object({
+  libraryId: id9,
+  smartListId: id9,
+  pageSize: external_exports.number().int().min(1).max(100),
+  maxPages: external_exports.number().int().min(1).max(50),
+  // Explicit fallback affects ordering only, never the saved query or mode.
+  fallbackSort: nativeQuerySchema.shape.sort
+}).strict();
+var identities = (result) => result.papers.map((p) => p.id).sort();
+var listState = (lists) => [...lists].sort((a, b) => a.id.localeCompare(b.id));
+var matchingName = (a, b) => a.toLowerCase() === b.toLowerCase();
+var failure3 = (e) => e instanceof ReadCubeError ? e.code : "smart_list_operation_failed";
+async function queryLibraryStable(source, raw) {
+  const input2 = nativeQuerySchema.parse(raw), generation = source.sessionGeneration;
+  const first = await source.queryLibrary(input2), second = await source.queryLibrary(input2);
+  if (generation !== source.sessionGeneration) throw new ReadCubeError("session_changed");
+  const membershipStable = first.complete && second.complete && same3(identities(first), identities(second));
+  return {
+    ...second,
+    complete: membershipStable,
+    membershipStable,
+    scope: input2,
+    matchSemantics: "ReadCube native server query; two current membership snapshots, not a transaction",
+    firstObservationTime: first.observationTime
+  };
+}
+async function smartListMembers(source, raw) {
+  const input2 = smartListMembersSchema.parse(raw), generation = source.sessionGeneration;
+  const list = await source.getSmartList(input2.libraryId, input2.smartListId);
+  if (list.incomplete === true) throw new ReadCubeError("smart_list_incomplete");
+  const result = await queryLibraryStable(source, {
+    libraryId: input2.libraryId,
+    query: list.query,
+    searchMode: list.search_mode === void 0 ? null : list.search_mode,
+    sort: list.sort == null || list.sort.length === 0 ? input2.fallbackSort : list.sort,
+    pageSize: input2.pageSize,
+    maxPages: input2.maxPages
+  });
+  const after = await source.getSmartList(input2.libraryId, input2.smartListId);
+  if (generation !== source.sessionGeneration || !same3(list, after)) throw new ReadCubeError("smart_list_changed");
+  return { ...result, smartList: list };
+}
+var SmartListPlans = class {
+  constructor(source) {
+    this.source = source;
+  }
+  source;
+  #plans = /* @__PURE__ */ new Map();
+  #receipts = /* @__PURE__ */ new Map();
+  #blocked = /* @__PURE__ */ new Set();
+  clear() {
+    this.#plans.clear();
+    this.#receipts.clear();
+    this.#blocked.clear();
+  }
+  async preview(raw) {
+    const input2 = smartListCreateSchema.parse(raw), generation = this.source.sessionGeneration;
+    const key3 = JSON.stringify([input2.libraryId, input2.name.toLowerCase()]);
+    if (this.#blocked.has(key3)) throw new ReadCubeError("smart_list_outcome_requires_reconciliation");
+    if (this.#plans.size >= 20) throw new ReadCubeError("too_many_smart_list_plans");
+    const before = await this.source.listSmartLists(input2.libraryId);
+    if (before.some((list) => matchingName(list.name, input2.name))) throw new ReadCubeError("smart_list_name_exists");
+    const { name: _name, ...query } = input2;
+    const matches = await queryLibraryStable(this.source, query);
+    if (!matches.complete) throw new ReadCubeError("smart_list_preview_incomplete");
+    if (generation !== this.source.sessionGeneration || !same3(listState(before), listState(await this.source.listSmartLists(input2.libraryId)))) throw new ReadCubeError("smart_lists_changed");
+    const token = randomUUID9();
+    this.#plans.set(token, structuredClone({ input: input2, before, generation, matches }));
+    return {
+      planToken: token,
+      input: input2,
+      matches,
+      requiresConfirmation: true,
+      scope: "Create one smart list. Does not assign tags, move papers, convert ordinary lists, or change existing smart lists."
+    };
+  }
+  async confirm(token, confirmation) {
+    if (confirmation !== "apply") throw new ReadCubeError("confirmation_required");
+    const cached2 = this.#receipts.get(token);
+    if (cached2 && cached2.generation === this.source.sessionGeneration) return structuredClone(cached2.receipt);
+    const plan = this.#plans.get(token);
+    if (!plan || plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("invalid_or_expired_plan");
+    const { input: input2, before } = plan, key3 = JSON.stringify([input2.libraryId, input2.name.toLowerCase()]);
+    if (this.#blocked.has(key3)) throw new ReadCubeError("smart_list_outcome_requires_reconciliation");
+    this.#plans.delete(token);
+    this.#blocked.add(key3);
+    try {
+      const current2 = await this.source.listSmartLists(input2.libraryId);
+      if (!same3(listState(before), listState(current2))) throw new ReadCubeError("smart_lists_changed");
+      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
+    } catch (e) {
+      this.#blocked.delete(key3);
+      throw e;
+    }
+    let returned = null, after = null;
+    let writeFailureReason = null, readFailureReason = null;
+    let candidates = [], preserved = false;
+    try {
+      returned = await this.source.createSmartList(input2.libraryId, input2);
+    } catch (e) {
+      writeFailureReason = failure3(e);
+    }
+    try {
+      const lists = await this.source.listSmartLists(input2.libraryId);
+      candidates = lists.filter((list) => !before.some((old) => old.id === list.id) && matchingName(list.name, input2.name));
+      preserved = before.every((old) => same3(old, lists.find((list) => list.id === old.id)));
+      if (returned !== null) after = await this.source.getSmartList(input2.libraryId, returned.id);
+    } catch (e) {
+      readFailureReason = failure3(e);
+    }
+    const expected2 = (list) => list !== null && list.collection_id === input2.libraryId && !list.deleted && list.name === input2.name && list.query === input2.query && same3(list.sort, input2.sort) && (list.search_mode === void 0 ? null : list.search_mode) === input2.searchMode && list.incomplete !== true;
+    const verified = plan.generation === this.source.sessionGeneration && writeFailureReason === null && readFailureReason === null && expected2(returned) && expected2(after) && returned.id === after.id && !before.some((old) => old.id === returned.id) && candidates.length === 1 && candidates[0].id === returned.id && preserved;
+    const receipt = {
+      status: verified ? "verified" : "outcome-unknown",
+      input: input2,
+      before,
+      returned,
+      after,
+      candidateIds: candidates.map((list) => list.id),
+      preservedExistingSmartLists: preserved,
+      writeFailureReason,
+      readFailureReason,
+      retryAllowed: false,
+      observationTime: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    if (verified) this.#blocked.delete(key3);
+    this.#receipts.set(token, { generation: plan.generation, receipt });
+    if (this.#receipts.size > 20) this.#receipts.delete(this.#receipts.keys().next().value);
+    return structuredClone(receipt);
+  }
+};
+
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.9.2" });
+var server = new McpServer({ name: "readcube", version: "0.10.0" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -63294,6 +63516,7 @@ var acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransp
 var saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
 var manualRecords = new ManualRecordPlans(readcube);
 var readingPlans = new ReadingPlans(readcube);
+var smartPlans = new SmartListPlans(readcube);
 var sourceInspector = new DocumentSourceInspector(publicDnsResolver, publicHttpsTransport);
 var sessionQueue = Promise.resolve();
 function withSession(operation) {
@@ -63323,7 +63546,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.9.2",
+        version: "0.10.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
@@ -63375,11 +63598,17 @@ server.registerTool(
           "extract_annotation_context",
           "preview_reading_change",
           "confirm_reading_change",
-          "reconcile_reading_receipt"
+          "reconcile_reading_receipt",
+          "list_smart_lists",
+          "query_library",
+          "get_smart_list_papers",
+          "preview_smart_list",
+          "confirm_smart_list"
         ],
         attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
+          liveSmartLists: ["source client: scRNA saved-rule reads and two complete 132-record result snapshots", "built MCP: three requested tag-query smart lists created and exact definitions independently verified", "full 2025-record tag scan independently confirms no existing records carry the three requested tags"],
           live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair", "combined filters over 1979 current records", "four bibliography formats with exact count/hash verification", "public acquisition of two repository PDFs with parsing/hash and visual identity checks"],
           livePhase123: ["post-fix DOI import", "DOI-less creation with independently reconciled numeric year", "list rename/nesting and selected membership/tag moves/removals with restoration", "title/journal/date/year/identifier/custom bibliographic metadata patches and exact restoration", "public publisher identity and 24-link supplement inventory", "primary PDF and PDF/XLSX supplement attachment with exact role/hash/redownload verification", "exact ReadCube S3 bucket upload destination", "existing-file primary promotion and exact restoration without reupload", "lost-PUT acknowledgement with restart-assisted exact-state recovery and no retransmission", "combined save with explicit incomplete source coverage", "scoped PDF/record-note phrase and concept-expansion search with current service snapshots"],
           liveReadingAndAnnotations: ["source workflow: two exact current PDFs with 30 extracted physical pages and freshly revalidated cited comparison evidence", "source workflow: checked comparison synthesis with page/record/file provenance and explicit version differences", "source workflow: highlight candidates and separate block context on two current annotated PDFs; ambiguous geometry remains visible", "source workflow: two freehand regions exported and visually checked without inferring drawing intent", "source workflow: dedicated synthetic record note set/clear, note creation and edit/restore, supported first-view/undo-single-view, cached receipts and read-only reconciliation"],
@@ -63447,6 +63676,31 @@ var scanSchema = {
   maxPages: external_exports.number().int().min(1).max(50),
   cursor: external_exports.string().uuid().nullable()
 };
+server.registerTool("list_smart_lists", {
+  description: "Read active smart-list definitions in one explicit library. Smart lists are separate from ordinary lists; their members are native query results, not paper.list_ids.",
+  inputSchema: { libraryId: sourceId },
+  annotations: readAnnotations
+}, async ({ libraryId }) => withSession(() => readcube.listSmartLists(libraryId)));
+server.registerTool("query_library", {
+  description: "Evaluate ReadCube native advanced query syntax directly on the server twice. Supports field queries, Boolean logic, parentheses, ranges and relative dates. Explicit null mode omits the search_mode parameter. Check complete/membershipStable before claiming absence or acting on all matches. No local approximation or mutation.",
+  inputSchema: nativeQuerySchema.shape,
+  annotations: readAnnotations
+}, async (input2) => withSession(() => queryLibraryStable(readcube, input2)));
+server.registerTool("get_smart_list_papers", {
+  description: "Read the exact saved smart-list query and search mode, evaluate twice, and recheck the definition. Returns current matching records; complete requires stable complete membership. fallbackSort is only used when the saved list has no sort. Does not modify the list or tag papers.",
+  inputSchema: smartListMembersSchema.shape,
+  annotations: readAnnotations
+}, async (input2) => withSession(() => smartListMembers(readcube, input2)));
+server.registerTool("preview_smart_list", {
+  description: "Preview creation of one named smart list using any ReadCube native query. Requires explicit sort, search mode (null means provider default), and scan budgets. Rejects duplicate smart-list names and incomplete/unstable query results. Ordinary lists of the same name are not converted or edited. No writes.",
+  inputSchema: smartListCreateSchema.shape,
+  annotations: readAnnotations
+}, async (input2) => withSession(() => smartPlans.preview(input2)));
+server.registerTool("confirm_smart_list", {
+  description: "Create one approved smart-list preview at most once, recheck existing definitions and verify the returned exact ID/name/query/sort/mode plus preservation. Retain receipt. Unknown outcomes must be investigated, never automatically retried; no edit/delete/rollback or tag assignment.",
+  inputSchema: { planToken: external_exports.string().uuid(), confirmation: external_exports.literal("apply") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
+}, async ({ planToken, confirmation }) => withSession(() => smartPlans.confirm(planToken, confirmation)));
 server.registerTool("export_reading_packet", {
   description: "Export evidence for 1\u201310 explicitly selected current records and exact attached PDFs into a new private directory. Requires explicit download/page/text budgets and installed pdftotext. Verifies source identity twice, preserves record notes, and reports unavailable, textless or partial coverage. No synthesis, OCR, external model or library edits.",
   inputSchema: readingPacketSchema.shape,
@@ -63493,6 +63747,7 @@ server.registerTool("connect_readcube", {
   saves.clear();
   manualRecords.clear();
   readingPlans.clear();
+  smartPlans.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 server.registerTool("preview_doi_import", {
@@ -63532,6 +63787,7 @@ server.registerTool("disconnect_readcube", {
   saves.clear();
   manualRecords.clear();
   readingPlans.clear();
+  smartPlans.clear();
   return readcube.disconnect();
 }));
 server.registerTool("preview_manual_record", {

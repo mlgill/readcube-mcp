@@ -86,6 +86,12 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.equal(tools.tools.find(tool => tool.name === "preview_organization_change")?.annotations?.readOnlyHint, true);
     assert.equal(tools.tools.find(tool => tool.name === "confirm_organization_change")?.annotations?.readOnlyHint, false);
     assert.equal(tools.tools.find(tool => tool.name === "patch_paper"), undefined);
+    for (const name of ["list_smart_lists", "query_library", "get_smart_list_papers", "preview_smart_list"]) {
+      assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
+    }
+    assert.equal(tools.tools.find(tool => tool.name === "confirm_smart_list")?.annotations?.readOnlyHint, false);
+    const unauthenticatedSmart = await client.callTool({name:"list_smart_lists",arguments:{libraryId:"library"}});
+    assert.equal(unauthenticatedSmart.isError,true);
     for (const name of ["get_paper", "search_papers", "list_papers", "list_lists", "list_libraries", "get_annotations", "list_documents"]) {
       assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
     }
@@ -114,7 +120,7 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.9\.2/);
+    assert.match(statusText, /0\.10\.0/);
     assert.match(statusText, /Unofficial ReadCube web services/);
     assert.equal(statusData.attachmentUpload.enabled, true);
     assert.equal(statusData.attachmentUpload.reason, null);

@@ -24,8 +24,9 @@ import { buildCurrentTextIndex, buildCurrentTextIndexSchema, searchCurrentTextIn
 import { exportReadingPacket, readingPacketSchema, readReadingEvidence, readReadingEvidenceSchema, exportReadingRegion, readingRegionSchema } from "./reading.js";
 import { ReadingPlans, readingActionSchema, readingReceiptSchema } from "./reading-state.js";
 import { extractAnnotationContext, annotationContextSchema } from "./annotation-context.js";
+import { SmartListPlans, nativeQuerySchema, smartListCreateSchema, smartListMembersSchema, queryLibraryStable, smartListMembers } from "./smart-lists.js";
 
-const server = new McpServer({ name: "readcube", version: "0.9.2" });
+const server = new McpServer({ name: "readcube", version: "0.10.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
@@ -34,6 +35,7 @@ const acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTran
 const saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
 const manualRecords = new ManualRecordPlans(readcube);
 const readingPlans = new ReadingPlans(readcube);
+const smartPlans = new SmartListPlans(readcube);
 const sourceInspector = new DocumentSourceInspector(publicDnsResolver, publicHttpsTransport);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight operation. Local helper tools remain independent of this queue.
@@ -65,15 +67,17 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.9.2",
+        version: "0.10.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
           "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save", "preview_manual_record", "confirm_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "build_current_text_index", "search_current_text_index", "search_current_concept_index",
-          "export_reading_packet", "read_reading_evidence", "export_reading_region", "extract_annotation_context", "preview_reading_change", "confirm_reading_change", "reconcile_reading_receipt"],
+          "export_reading_packet", "read_reading_evidence", "export_reading_region", "extract_annotation_context", "preview_reading_change", "confirm_reading_change", "reconcile_reading_receipt",
+          "list_smart_lists", "query_library", "get_smart_list_papers", "preview_smart_list", "confirm_smart_list"],
         attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
+          liveSmartLists: ["source client: scRNA saved-rule reads and two complete 132-record result snapshots", "built MCP: three requested tag-query smart lists created and exact definitions independently verified", "full 2025-record tag scan independently confirms no existing records carry the three requested tags"],
           live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair", "combined filters over 1979 current records", "four bibliography formats with exact count/hash verification", "public acquisition of two repository PDFs with parsing/hash and visual identity checks"],
           livePhase123: ["post-fix DOI import", "DOI-less creation with independently reconciled numeric year", "list rename/nesting and selected membership/tag moves/removals with restoration", "title/journal/date/year/identifier/custom bibliographic metadata patches and exact restoration", "public publisher identity and 24-link supplement inventory", "primary PDF and PDF/XLSX supplement attachment with exact role/hash/redownload verification", "exact ReadCube S3 bucket upload destination", "existing-file primary promotion and exact restoration without reupload", "lost-PUT acknowledgement with restart-assisted exact-state recovery and no retransmission", "combined save with explicit incomplete source coverage", "scoped PDF/record-note phrase and concept-expansion search with current service snapshots"],
           liveReadingAndAnnotations: ["source workflow: two exact current PDFs with 30 extracted physical pages and freshly revalidated cited comparison evidence", "source workflow: checked comparison synthesis with page/record/file provenance and explicit version differences", "source workflow: highlight candidates and separate block context on two current annotated PDFs; ambiguous geometry remains visible", "source workflow: two freehand regions exported and visually checked without inferring drawing intent", "source workflow: dedicated synthetic record note set/clear, note creation and edit/restore, supported first-view/undo-single-view, cached receipts and read-only reconciliation"],
@@ -147,6 +151,28 @@ const scanSchema = {
   cursor: z.string().uuid().nullable(),
 };
 
+server.registerTool("list_smart_lists", {
+  description: "Read active smart-list definitions in one explicit library. Smart lists are separate from ordinary lists; their members are native query results, not paper.list_ids.",
+  inputSchema: { libraryId: sourceId }, annotations: readAnnotations,
+}, async ({libraryId}) => withSession(() => readcube.listSmartLists(libraryId)));
+server.registerTool("query_library", {
+  description: "Evaluate ReadCube native advanced query syntax directly on the server twice. Supports field queries, Boolean logic, parentheses, ranges and relative dates. Explicit null mode omits the search_mode parameter. Check complete/membershipStable before claiming absence or acting on all matches. No local approximation or mutation.",
+  inputSchema: nativeQuerySchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => queryLibraryStable(readcube, input)));
+server.registerTool("get_smart_list_papers", {
+  description: "Read the exact saved smart-list query and search mode, evaluate twice, and recheck the definition. Returns current matching records; complete requires stable complete membership. fallbackSort is only used when the saved list has no sort. Does not modify the list or tag papers.",
+  inputSchema: smartListMembersSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => smartListMembers(readcube, input)));
+server.registerTool("preview_smart_list", {
+  description: "Preview creation of one named smart list using any ReadCube native query. Requires explicit sort, search mode (null means provider default), and scan budgets. Rejects duplicate smart-list names and incomplete/unstable query results. Ordinary lists of the same name are not converted or edited. No writes.",
+  inputSchema: smartListCreateSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => smartPlans.preview(input)));
+server.registerTool("confirm_smart_list", {
+  description: "Create one approved smart-list preview at most once, recheck existing definitions and verify the returned exact ID/name/query/sort/mode plus preservation. Retain receipt. Unknown outcomes must be investigated, never automatically retried; no edit/delete/rollback or tag assignment.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("apply") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({planToken,confirmation}) => withSession(() => smartPlans.confirm(planToken,confirmation)));
+
 server.registerTool("export_reading_packet", {
   description: "Export evidence for 1–10 explicitly selected current records and exact attached PDFs into a new private directory. Requires explicit download/page/text budgets and installed pdftotext. Verifies source identity twice, preserves record notes, and reports unavailable, textless or partial coverage. No synthesis, OCR, external model or library edits.",
   inputSchema: readingPacketSchema.shape,
@@ -196,6 +222,7 @@ server.registerTool("connect_readcube", {
   saves.clear();
   manualRecords.clear();
   readingPlans.clear();
+  smartPlans.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 
@@ -222,7 +249,7 @@ server.registerTool("preview_recommendations", {
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
   inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); manualRecords.clear(); readingPlans.clear(); return readcube.disconnect(); }));
+}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); manualRecords.clear(); readingPlans.clear(); smartPlans.clear(); return readcube.disconnect(); }));
 
 server.registerTool("preview_manual_record", {
   description: "Preview a DOI-less record with explicit title, authors, year, journal and date after a complete current-library duplicate scan. Missing fields use explicit empty strings/arrays. No identifier resolution, fuzzy adoption, merging, files or library writes. Review inspected source identity first.",
