@@ -27,6 +27,16 @@ test("explicit public acquisition verifies bytes/parser/hash, redacts signed pro
   assert.deepEqual(await f.acquisition.confirm(preview.planToken, "download"), receipt); assert.equal(f.calls(), 1);
 }));
 
+test("DOI-less acquisition requires explicit title and keeps inspected identity wording", () => using(async f => {
+  f.input.document.identity = { doi: null, title: "Inspected DOI-less report", evidence: "Title inspected in supplied document", confirmed: true };
+  const preview = await f.acquisition.preview(f.input);
+  const receipt = await f.acquisition.confirm(preview.planToken, "download");
+  assert.equal(receipt.status, "verified-local");
+  assert.match(receipt.identityVerification, /document identity/);
+  assert.equal(f.calls(), 1);
+  await assert.rejects(f.acquisition.preview({ ...f.input, document: { ...f.input.document, identity: { doi: null, evidence: "Inspected", confirmed: true } } } as any), /invalid_acquisition_input/);
+}));
+
 test("mixed public/private DNS, unsafe redirect and unapproved redirect reject before target fetch", async () => {
   for (const mode of ["dns", "internal", "other-host"] as const) await using(async f => {
     if (mode === "dns") f.controls.addresses.push({ address: "127.0.0.1", family: 4 });

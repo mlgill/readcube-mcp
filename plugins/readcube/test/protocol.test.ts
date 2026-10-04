@@ -46,10 +46,18 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.7\.0/);
+    assert.match(statusText, /0\.8\.0/);
     assert.match(statusText, /Unofficial ReadCube web services/);
-    assert.equal(statusData.attachmentUpload.enabled, false);
-    assert.match(statusData.attachmentUpload.reason, /upload_origin_not_yet_verified/);
+    assert.equal(statusData.attachmentUpload.enabled, true);
+    assert.equal(statusData.attachmentUpload.reason, null);
+    for (const name of ["preview_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "search_current_text_index", "search_current_concept_index"]) assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
+    for (const name of ["confirm_manual_record", "build_current_text_index"]) assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, false);
+    const manual = await client.callTool({ name: "preview_manual_record", arguments: { libraryId: "fixture", record: { article: { title: "Fixture", authors: [], year: "2026", journal: "" }, custom_metadata: { date: "2026" } }, pageSize: 100, maxPages: 1 } });
+    assert.equal(manual.isError, true);
+    assert.match(JSON.stringify(manual), /authentication_required/);
+    const current = await client.callTool({ name: "build_current_text_index", arguments: { libraryId: "fixture", paperIds: ["fixture"], localFiles: [], destination: join(directory, "current-index"), pdftotextPath: process.execPath, maxFileBytes: 1000, maxPagesPerFile: 10, maxTextBytesPerFile: 1000 } });
+    assert.equal(current.isError, true);
+    assert.match(JSON.stringify(current), /authentication_required/);
     const resolved = await client.callTool({ name: "resolve_document_input", arguments: { input: { kind: "doi", doi: "10.1000/Test?part#one" } } });
     assert.notEqual(resolved.isError, true);
     const resolvedData = JSON.parse((resolved.content as Array<{ text: string }>)[0]!.text);

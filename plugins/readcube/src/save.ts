@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { sourceProvenance } from "./source-provenance.js";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AttachmentPlans, inspectAttachmentFile, type AttachmentReceipt, type AttachmentSource, type AttachmentPaper } from "./attachment.js";
+import { AttachmentPlans, attachmentIdentityMatches, inspectAttachmentFile, type AttachmentReceipt, type AttachmentSource, type AttachmentPaper } from "./attachment.js";
 import { attachmentInputSchema } from "./attachment-schema.js";
 import { normalizeDoi } from "./doi.js";
 import type { DoiImporter } from "./import.js";
@@ -11,15 +12,19 @@ import { ReadCubeError } from "./readcube.js";
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 export const saveInputSchema = z.object({
   libraryId: id,
-  record: z.discriminatedUnion("kind", [z.object({ kind: z.literal("existing"), paperId: id, doi: z.string().min(1) }).strict(), z.object({ kind: z.literal("doi"), doi: z.string().min(1), pageSize: z.number().int().min(1).max(100), maxPages: z.number().int().min(1).max(50) }).strict()]),
+  record: z.union([
+    z.object({ kind: z.literal("existing"), paperId: id, doi: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal("existing"), paperId: id, doi: z.null(), title: z.string().trim().min(1).max(2000) }).strict(),
+    z.object({ kind: z.literal("doi"), doi: z.string().min(1), pageSize: z.number().int().min(1).max(100), maxPages: z.number().int().min(1).max(50) }).strict(),
+  ]),
   files: z.array(attachmentInputSchema.omit({ libraryId: true, paperId: true })).max(20),
   primaryAvailability: z.object({ status: z.enum(["selected", "unavailable", "not-requested"]), evidence: z.string().trim().min(1).max(2000).nullable() }).strict(),
   organization: z.object({ listId: id.nullable(), tags: z.array(z.string().trim().min(1).max(200)).max(100) }).strict(),
   sourceCoverage: z.object({ checkedSources: z.array(z.object({ url: z.string().url(), status: z.enum(["checked", "inaccessible", "failed"]), evidence: z.string().trim().min(1).max(2000) }).strict()).max(50), supplements: z.enum(["not-checked", "listed-sources-only", "incomplete"]) }).strict(),
 }).strict();
 type SaveInput = z.infer<typeof saveInputSchema>;
-type SaveReceipt = { planToken: string; libraryId: string; doi: string; paperId: string | null; importReceipt: Awaited<ReturnType<DoiImporter["confirm"]>> | null; status: "blocked" | "pending" | "partial" | "verified" | "outcome-unknown"; reason: string | null; files: AttachmentReceipt[]; requestedFiles: { fileName: string; sha256: string; bytes: number; role: string; version: string }[]; requestedOrganization: SaveInput["organization"]; primaryAvailability: SaveInput["primaryAvailability"]; organization: Awaited<ReturnType<OrganizationPlans["confirm"]>>[]; sourceCoverage: SaveInput["sourceCoverage"]; exhaustivePublisherCoverage: false; rollbackDeletionPerformed: false; retryAllowed: false };
-type Plan = { input: SaveInput; generation: number; doi: string; paperId: string | null; beforePaper: AttachmentPaper | null; expectedPaper: AttachmentPaper | null; beforeList: Omit<Awaited<ReturnType<OrganizationSource["listLists"]>>[number], "item_ids"> | null; importToken: string | null; locals: { bytes: number; sha256: string; pages: number | null }[]; attachmentTokens: string[]; receipt: SaveReceipt | null; blockedReason: string | null; busy: boolean; orgStarted: boolean };
+type SaveReceipt = { planToken: string; libraryId: string; doi: string | null; paperId: string | null; importReceipt: Awaited<ReturnType<DoiImporter["confirm"]>> | null; status: "blocked" | "pending" | "partial" | "verified" | "outcome-unknown"; reason: string | null; files: AttachmentReceipt[]; requestedFiles: { fileName: string; sha256: string; bytes: number; role: string; version: string }[]; requestedOrganization: SaveInput["organization"]; primaryAvailability: SaveInput["primaryAvailability"]; organization: Awaited<ReturnType<OrganizationPlans["confirm"]>>[]; sourceCoverage: SaveInput["sourceCoverage"]; exhaustivePublisherCoverage: false; rollbackDeletionPerformed: false; retryAllowed: false };
+type Plan = { input: SaveInput; generation: number; doi: string | null; paperId: string | null; beforePaper: AttachmentPaper | null; expectedPaper: AttachmentPaper | null; beforeList: Omit<Awaited<ReturnType<OrganizationSource["listLists"]>>[number], "item_ids"> | null; importToken: string | null; locals: { bytes: number; sha256: string; pages: number | null }[]; attachmentTokens: string[]; receipt: SaveReceipt | null; blockedReason: string | null; busy: boolean; orgStarted: boolean };
 const failure = (error: unknown) => error instanceof ReadCubeError ? error.code : "save_workflow_failed";
 
 /** Explicit coordinator over reusable DOI, local-file, attachment and additive
@@ -31,11 +36,18 @@ export class PaperSavePlans {
   clear() { this.#plans.clear(); }
   async preview(value: SaveInput) {
     const parsed = saveInputSchema.safeParse(value); if (!parsed.success) throw new ReadCubeError("invalid_save_input");
-    const input = parsed.data; const doi = normalizeDoi(input.record.doi).normalized;
-    const safeProvenance = (value: string) => { const url = new URL(value); if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) throw new ReadCubeError("save_invalid_provenance_url"); url.search = ""; return url.toString(); };
+    const input = parsed.data;
+    const doi = input.record.doi === null ? null : normalizeDoi(input.record.doi).normalized;
+    if (input.record.doi !== null && doi === null) throw new ReadCubeError("save_invalid_doi");
+    const identity = input.record.doi === null
+      ? { doi: null, title: input.record.title, evidence: "Explicit selected record identity", confirmed: true as const }
+      : { doi: doi!, evidence: "Explicit selected record identity", confirmed: true as const };
+    const safeProvenance = (value: string) => { const url = new URL(value); if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) throw new ReadCubeError("save_invalid_provenance_url"); return sourceProvenance(url).url; };
     for (const file of input.files) if (file.sourceUrl !== null) file.sourceUrl = safeProvenance(file.sourceUrl);
     for (const row of input.sourceCoverage.checkedSources) row.url = safeProvenance(row.url);
-    if (!doi || input.files.some(file => normalizeDoi(file.identity.doi).normalized !== doi)) throw new ReadCubeError("save_file_record_doi_mismatch");
+    if (input.files.some(file => doi === null
+      ? file.identity.doi !== null || !("title" in identity) || file.identity.title.trim().replace(/\s+/g, " ").toLowerCase() !== identity.title.trim().replace(/\s+/g, " ").toLowerCase()
+      : file.identity.doi === null || normalizeDoi(file.identity.doi).normalized !== doi)) throw new ReadCubeError("save_file_record_doi_mismatch");
     if (input.sourceCoverage.supplements === "listed-sources-only" && (!input.sourceCoverage.checkedSources.length || input.sourceCoverage.checkedSources.some(row => row.status !== "checked"))) throw new ReadCubeError("save_incomplete_source_coverage");
     if (input.files.filter(file => file.role === "primary").length > 1) throw new ReadCubeError("save_multiple_primary_files");
     if ((input.primaryAvailability.status === "selected") !== input.files.some(file => file.role === "primary") || input.primaryAvailability.status === "unavailable" && input.primaryAvailability.evidence === null || !input.files.length && input.primaryAvailability.evidence === null) throw new ReadCubeError("save_explicit_primary_availability_required");
@@ -44,14 +56,14 @@ export class PaperSavePlans {
     let beforePaper: AttachmentPaper | null = null;
     let importToken: string | null = null;
     if (input.record.kind === "doi") {
-      const recordPlan = await this.importer.preview(input.libraryId, [doi], { pageSize: input.record.pageSize, maxPages: input.record.maxPages });
+      const recordPlan = await this.importer.preview(input.libraryId, [doi!], { pageSize: input.record.pageSize, maxPages: input.record.maxPages });
       const candidate = recordPlan.candidates[0]!;
       if (candidate.uncertain || candidate.existingPaperIds.length > 1) throw new ReadCubeError("save_record_requires_identity_selection_or_reconciliation");
       importToken = recordPlan.planToken; paperId = candidate.existingPaperIds[0] ?? null;
     }
     if (paperId !== null) {
       const paper = await this.source.getPaper(input.libraryId, paperId);
-      if (paper.id !== paperId || paper.collection_id !== input.libraryId || paper.deleted || typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== doi) throw new ReadCubeError("save_record_identity_mismatch");
+      if (paper.id !== paperId || paper.collection_id !== input.libraryId || paper.deleted || !attachmentIdentityMatches(identity, paper)) throw new ReadCubeError("save_record_identity_mismatch");
       beforePaper = structuredClone(paper);
     }
     let beforeList: Plan["beforeList"] = null;

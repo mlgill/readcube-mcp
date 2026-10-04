@@ -1,6 +1,6 @@
 # Document acquisition, attachment, and save boundaries
 
-This implementation adds reusable source-acquisition, local-file attachment, and save coordinators. It does not establish live upload acceptance, discover every publisher file, bypass access controls, or claim workbook semantic parsing.
+This implementation supplies reusable source acquisition, local-file attachment and save coordinators. Scoped live attachment acceptance is recorded below; it does not discover every publisher file, bypass access controls or claim workbook semantic parsing.
 
 ## Published contract evidence
 
@@ -10,7 +10,7 @@ The current public ReadCube web application was inspected without authentication
 - [Service and raw uploader implementation](https://app.readcube.com/chunk-2M5BD7G4.js): `addFile` posts to `/collections/{library}/items/{item}/add_file`; `uploadsPending` reads `/collections/{library}/items/uploads_pending`. The uploader sends the raw file by PUT with `Accept: application/json` and PDF or octet-stream content type, completing on HTTP 200. The browser's cookie behavior is not copied to outbound signed uploads.
 - [File panel](https://app.readcube.com/chunk-EDOA2YMD.js): `setPrimary(file)` calls `dataItem.setPrimary(collectionId,itemId,{hash:file.sha256})`. The service posts this body to `/items/{item}/set_primary`. Attaching a PDF is not the same as making it primary.
 
-No exact upload origin was found in the recursively referenced public application bundles or its restrictive frame-only CSP. Consequently the production upload-host allowlist is deliberately empty: both preview/confirmation and the transport block before initiating a reservation. Download CDN authorization is not upload authorization. An approved instrumented target test must establish the exact signed upload origin before enabling it; the same test must check actual attachment/finalization/promotion response shapes and descriptor role changes.
+Public bundles did not establish an upload origin, so 0.7.0 kept initiation disabled. Authorized scoped live tests subsequently observed signed uploads to exactly `https://s3.amazonaws.com/sync.objects.readcube.com/<key>`. Version 0.8.0 enables only this host and bucket-path prefix with a nonempty key, HTTPS and no credentials, port or fragment in the URL. No cookie/authorization header is forwarded and no redirect is followed. Other S3 buckets and lookalike prefixes fail closed. Download CDN authorization is not upload authorization.
 
 ## Acquisition
 
@@ -18,11 +18,11 @@ No exact upload origin was found in the recursively referenced public applicatio
 
 Publisher/open-repository discovery remains an inspected-source workflow: supply the exact candidate URL, explicit approved origins, byte/redirect budgets, DOI/version evidence, and the checked/inaccessible/failed source inventory. `DocumentAcquisitions` downloads that selected source without ReadCube cookies or other credentials. Every redirect is manually checked; all DNS answers must be public, and a checked address is pinned to the TLS socket to prevent DNS rebinding. Local/internal destinations, IP-literal hosts, login/HTML responses, wrong PDF media types, oversized bytes, invalid PDFs, and expected hash/size mismatches fail closed. Files publish atomically without overwriting an existing path.
 
-PDFs receive structural parsing, not automatic paper-identity extraction. ZIPs receive bounded local/central-directory, decompression, size and CRC checks; unsupported encrypted/multipart/ZIP64 archives fail. XLSX additionally requires workbook container entries, but workbook XML/relationships semantics are not parsed. Caller-confirmed identity/version evidence remains clearly separate from these format checks. Query-bearing download URLs remain private; public provenance and persisted attachment source URLs omit queries.
+PDF acquisition receives structural parsing; the separate source inspector extracts candidate identity evidence for explicit confirmation. ZIPs receive bounded local/central-directory, decompression, size and CRC checks; unsupported encrypted/multipart/ZIP64 archives fail. XLSX additionally requires workbook container entries, but workbook XML/relationships semantics are not parsed. Caller-confirmed identity/version evidence remains separate from format checks. Signed/unknown queries remain private; public provenance retains only known public PLOS identifier/type query parameters.
 
 ## Attachment and role verification
 
-`AttachmentPlans.preview` binds the exact active record/DOI, local bytes/hash, version, role, session, and current primary. Replacing an existing different primary requires the explicit `replace-exact-previewed` policy and approval of that displayed hash. Existing equal content is not reuploaded or renamed: its saved original filename is reported.
+`AttachmentPlans.preview` binds the exact active record/library and DOI or explicit DOI-less matching title, local bytes/hash, version, role, session and current primary. Replacing an existing different primary requires the explicit `replace-exact-previewed` policy and approval of that displayed hash. Existing equal content is not reuploaded or renamed: its saved original filename is reported.
 
 Confirmation rereads the record and local bytes. An approved upload has distinct initiation, immutable bytes upload, one pending-state read, hash finalization, descriptor verification, optional primary promotion, and independent saved-file redownload equivalence. Supplements must retain the original primary hash/type and have the known `supplement` descriptor role. A primary must have the selected primary hash, PDF primary type and `article` role. Unknown role labels are not inferred from extension, file order, or `primary:false`.
 
@@ -39,3 +39,11 @@ An unavailable primary requires explicit evidence and may save the record and av
 ## Validation status
 
 Synthetic tests cover normal and interrupted uploads, pending resume without replay, identity/schema contradictions, descriptor/role damage, exact hash dedup with original-name preservation, changed local/record/session preconditions, archive marker forgery and CRC inconsistency, public DNS/redirect rejection, DOI punctuation/dot-segment preservation, multi-file save ledgers, unavailable primary, and retained uncertain import/nested organization receipts. These tests are not live upload/provider acceptance.
+
+Authorized live tests separately verified two existing intake records' primary PDFs, a newly imported open-access paper's primary/PDF/XLSX supplements, and supplied synthetic DOI-less PDFs. Saved descriptor roles, primary state and redownloaded exact sizes/hashes agreed. The publisher lists 24 supplements; only two were selected for this test, so the combined save correctly remains partial for source coverage. The inaccessible ACM publisher also remains explicit, despite a verified repository PDF.
+
+Some initial attachment acknowledgements failed the old full-record response parser. Exact subsequent record/role/byte readback verified those writes; receipts retained the failure and dependent steps required explicit resume. POST attachment acknowledgements now validate status and exact item identity without requiring the full GET projection; raw contradictory identity/merge evidence remains a hard failure, and full GET plus redownload verification is unchanged. Sparse acknowledgement coverage is regression-tested; it is not a claim about a specific missing field in an uncaptured response.
+
+On the DOI-less synthetic fixture, existing-file primary promotion and restoration both verified with two `set_primary` requests and no reupload. The old primary was demoted to supplement and restored afterward; all other projected metadata and file bytes remained unchanged. Private test IDs, signed URLs, local files and receipts are excluded from the repository.
+
+A deliberate lost acknowledgement after one successful PUT produced an uncertain receipt with the exact known upload ID. After the first process ended, a separate explicit reconciliation read found the same hash completed and the record unchanged. It finalized the original request once, then verified the new supplement by exact descriptor/role, preserved original primary/metadata and redownloaded bytes. Totals were one initiation, one PUT and one finalization, with zero retransmissions. This is restart-assisted exact-state recovery, not a live proof of the process-local resume API; the latter retains synthetic fault coverage.

@@ -12,8 +12,8 @@ export const currentTextSnapshotSchema = z.object({
     path: z.string().refine(isAbsolute) }).strict()).max(500),
 }).strict();
 type Paper = { id: string; collection_id: string; deleted: boolean;
-  article: { title?: string | null }; user_data: { notes?: string | null };
-  files: { sha256: string; size: number; file_type?: string | null }[] };
+  article: { title?: string | null | undefined }; user_data: { notes?: string | null | undefined };
+  files: { sha256: string; size: number; file_type?: string | null | undefined }[] };
 type Source = { readonly sessionGeneration: number; getPaper(libraryId: string, paperId: string): Promise<Paper> };
 
 /** Two current reads of a small explicitly selected scope; no library-wide

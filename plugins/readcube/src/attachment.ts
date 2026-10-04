@@ -9,6 +9,7 @@ import { inflateRawSync } from "node:zlib";
 import { normalizeDoi } from "./doi.js";
 import { ReadCubeError } from "./readcube.js";
 import { attachmentInputSchema, type AttachmentInput } from "./attachment-schema.js";
+import { sourceProvenance } from "./source-provenance.js";
 export { attachmentInputSchema, type AttachmentInput } from "./attachment-schema.js";
 
 export type AttachmentFile = { name?: string | null | undefined; size: number; sha256: string; file_type?: string | null | undefined; type?: string | null | undefined; pages?: number | null | undefined };
@@ -27,15 +28,24 @@ export type AttachmentSource = {
   download(libraryId: string, paperId: string, sha256: string, destination: string, maxBytes: number): Promise<{ bytes: number; sha256: string; passedAvailableChecks: boolean }>;
 };
 type Local = { bytes: number; sha256: string; pages: number | null };
-export type AttachmentReceipt = { planToken: string; libraryId: string; paperId: string; doi: string; uploadId: string | null; fileName: string; savedFileName: string | null; sha256: string; bytes: number; role: AttachmentInput["role"]; version: AttachmentInput["version"]; status: "blocked" | "pending" | "verified" | "outcome-unknown"; stage: string; reason: string | null; writeFailureReason: string | null; retryAllowed: false; downloadEquivalent: boolean; identityVerification: "caller-confirmed evidence; not independently extracted"; sourceUrl: string | null; beforeDescriptors: AttachmentFile[]; beforePrimaryHash: string | null; beforePrimaryType: string | null; verifiedDescriptors: AttachmentFile[] | null; verifiedPrimaryHash: string | null; verifiedPrimaryType: string | null };
+export type AttachmentReceipt = { planToken: string; libraryId: string; paperId: string; doi: string | null; uploadId: string | null; fileName: string; savedFileName: string | null; sha256: string; bytes: number; role: AttachmentInput["role"]; version: AttachmentInput["version"]; status: "blocked" | "pending" | "verified" | "outcome-unknown"; stage: string; reason: string | null; writeFailureReason: string | null; retryAllowed: false; downloadEquivalent: boolean; identityVerification: "caller-confirmed evidence; not independently extracted"; sourceUrl: string | null; beforeDescriptors: AttachmentFile[]; beforePrimaryHash: string | null; beforePrimaryType: string | null; verifiedDescriptors: AttachmentFile[] | null; verifiedPrimaryHash: string | null; verifiedPrimaryType: string | null };
 type Plan = { input: AttachmentInput; generation: number; before: AttachmentPaper; verifiedPaper: AttachmentPaper | null; local: Local; stage: "preview" | "initiating" | "uploading" | "pending" | "finalizing" | "promoting" | "verifying" | "finished"; uploadId: string | null; receipt: AttachmentReceipt | null; busy: boolean; contradictory: boolean };
 const reason = (error: unknown) => error instanceof ReadCubeError ? error.code : "attachment_operation_failed";
 const key = (input: AttachmentInput, local: Local) => JSON.stringify([input.libraryId, input.paperId, local.sha256]);
+export function attachmentIdentityMatches(identity: AttachmentInput["identity"], paper: AttachmentPaper) {
+  if (identity.doi !== null) {
+    const expected = normalizeDoi(identity.doi).normalized;
+    return expected !== null && typeof paper.ext_ids.doi === "string" && normalizeDoi(paper.ext_ids.doi).normalized === expected;
+  }
+  if (paper.ext_ids.doi != null || typeof paper.article !== "object" || paper.article === null || !("title" in paper.article) || typeof paper.article.title !== "string") return false;
+  const title = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  return title(paper.article.title) === title(identity.title);
+}
 function sourceUrl(value: string | null) {
   if (value === null) return null;
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) throw new ReadCubeError("invalid_attachment_source_url");
-  url.search = ""; return url.toString();
+  return sourceProvenance(url).url;
 }
 function comparable(paper: AttachmentPaper) {
   const result = structuredClone(paper);
@@ -134,9 +144,12 @@ export class AttachmentPlans {
     const parsed = attachmentInputSchema.safeParse(value);
     if (!parsed.success) throw new ReadCubeError("invalid_attachment_input");
     const input = parsed.data; input.sourceUrl = sourceUrl(input.sourceUrl);
-    const doi = normalizeDoi(input.identity.doi).normalized;
-    if (doi === null || input.role === "primary" && (input.mediaType !== "pdf" || input.version === "supplement") || input.role === "supplement" && input.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
-    input.identity.doi = doi;
+    if (input.identity.doi !== null) {
+      const doi = normalizeDoi(input.identity.doi).normalized;
+      if (doi === null) throw new ReadCubeError("invalid_attachment_identity_or_role");
+      input.identity.doi = doi;
+    }
+    if (input.role === "primary" && (input.mediaType !== "pdf" || input.version === "supplement") || input.role === "supplement" && input.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
     const generation = this.source.sessionGeneration;
     const before = await this.source.getPaper(input.libraryId, input.paperId);
     this.#identity(input, before);
@@ -157,7 +170,7 @@ export class AttachmentPlans {
       requiresConfirmation: true, identityVerification: "caller-confirmed evidence; not independently extracted", formatValidation: "PDF structural parsing; ZIP directory/decompression/CRC integrity; XLSX container markers only, not workbook semantic parsing", supplementCoverage: "one explicitly selected file, not all publisher supplements" };
   }
   #identity(input: AttachmentInput, paper: AttachmentPaper) {
-    if (paper.id !== input.paperId || paper.collection_id !== input.libraryId || paper.deleted || typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== input.identity.doi) throw new ReadCubeError("attachment_record_identity_mismatch");
+    if (paper.id !== input.paperId || paper.collection_id !== input.libraryId || paper.deleted || !attachmentIdentityMatches(input.identity, paper)) throw new ReadCubeError("attachment_record_identity_mismatch");
   }
   #receipt(token: string, plan: Plan, status: AttachmentReceipt["status"], receiptReason: string | null, writeFailureReason: string | null): AttachmentReceipt {
     const { input, local } = plan;

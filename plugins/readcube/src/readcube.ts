@@ -21,10 +21,9 @@ const MAX_SEARCH_CURSORS = 20;
 // Observed on the authenticated Files download path. Never allow arbitrary URLs
 // or the whole cloudfront.net namespace, and never send session cookies here.
 const DOWNLOAD_HOSTS = new Set(["d182ef1scqaxcz.cloudfront.net"]);
-// The public client proves signed PUT semantics, not any upload origin. Keep
-// this empty until an exact service-provided origin has approved live evidence.
-// Download CDN authorization does not authorize sending local files there.
-const UPLOAD_HOSTS = new Set<string>();
+// Observed on an authorized unique-file upload and exact saved-byte readback.
+// S3 is a shared host: authorize only ReadCube's exact path-style bucket.
+const UPLOAD_DESTINATIONS = new Map([["s3.amazonaws.com", "/sync.objects.readcube.com/"]]);
 const identifier = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/i);
 const fileSchema = z.object({
@@ -108,7 +107,11 @@ export function parseFileAttachmentReply(raw: unknown, libraryId: string, paperI
     const item = raw.item;
     if ("id" in item && item.id !== paperId || "collection_id" in item && item.collection_id !== libraryId || "deleted" in item && item.deleted !== false || "type" in item && item.type !== "item") throw new ReadCubeError("attachment_response_identity_mismatch");
   }
-  const reply = parse(z.object({ item: paperSchema.nullish(), upload_id: identifier.nullish(), upload_url: z.string().url().nullish() }), raw);
+  // add_file acknowledges identity but does not promise the full GET metadata
+  // projection. The workflow independently GETs and verifies all saved fields.
+  const reply = parse(z.object({ status: z.literal("ok"), item: z.object({ id: identifier, collection_id: identifier,
+    deleted: z.literal(false).optional(), type: z.literal("item").optional() }).nullish(),
+    upload_id: identifier.nullish(), upload_url: z.string().url().nullish() }), raw);
   if (reply.item) {
     if (reply.item.id !== paperId || reply.item.collection_id !== libraryId || reply.item.deleted || reply.upload_id || reply.upload_url) throw new ReadCubeError("attachment_response_identity_mismatch");
     return { kind: "attached" };
@@ -390,7 +393,7 @@ export class ReadCubeClient {
   }
 
   attachmentUploadCapability() {
-    return { enabled: UPLOAD_HOSTS.size > 0, reason: UPLOAD_HOSTS.size > 0 ? null : "upload_origin_not_yet_verified; live attachment initiation disabled" };
+    return { enabled: true, reason: null };
   }
 
   // Published chunk-T34E3OLF.js createUpload + chunk-2M5BD7G4.js addFile.
@@ -415,7 +418,8 @@ export class ReadCubeClient {
   #uploadUrl(value: string) {
     let url: URL;
     try { url = new URL(value); } catch { throw new ReadCubeError("invalid_upload_url"); }
-    if (url.protocol !== "https:" || !UPLOAD_HOSTS.has(url.hostname) || url.port || url.username || url.password || url.hash) throw new ReadCubeError("unapproved_upload_host");
+    const prefix = UPLOAD_DESTINATIONS.get(url.hostname);
+    if (url.protocol !== "https:" || !prefix || !url.pathname.startsWith(prefix) || url.pathname.length === prefix.length || url.port || url.username || url.password || url.hash) throw new ReadCubeError("unapproved_upload_host");
     return url;
   }
 

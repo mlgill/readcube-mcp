@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { AttachmentPlans, inspectAttachmentFile, type AttachmentInput, type AttachmentPaper, type AttachmentSource, type PendingUpload } from "../src/attachment.js";
+import { AttachmentPlans, attachmentIdentityMatches, inspectAttachmentFile, type AttachmentInput, type AttachmentPaper, type AttachmentSource, type PendingUpload } from "../src/attachment.js";
 import { ReadCubeClient, ReadCubeError, parseFileAttachmentReply } from "../src/readcube.js";
 
 async function fixture() {
@@ -150,17 +150,52 @@ test("PDF header is insufficient: HTML, truncated PDF, wrong record DOI and over
   await assert.rejects(f.plans.preview(f.input), /attachment_record_identity_mismatch/);
 }));
 
-test("production transport has no guessed upload origins and rejects hostile URLs before network calls", async () => {
+test("production transport permits only the observed exact ReadCube bucket and rejects hostile destinations", async () => {
   let requests = 0;
   const client = new ReadCubeClient(async () => { requests++; throw Error("must not dispatch"); }, async () => { throw Error("must not authenticate"); });
-  assert.equal(client.attachmentUploadCapability().enabled, false);
-  for (const url of ["http://localhost/private", "https://evil.example/signed", "https://d182ef1scqaxcz.cloudfront.net/file", "https://user:pass@sync.readcube.com/file"]) await assert.rejects(client.uploadAttachmentBytes(url, new Uint8Array([1]), "application/octet-stream"), /unapproved_upload_host/);
+  assert.equal(client.attachmentUploadCapability().enabled, true);
+  for (const url of ["http://localhost/private", "https://evil.example/signed", "https://d182ef1scqaxcz.cloudfront.net/file", "https://user:pass@sync.readcube.com/file", "https://s3.amazonaws.com/other-bucket/file", "https://s3.amazonaws.com/sync.objects.readcube.com.evil/file", "https://s3.amazonaws.com/sync.objects.readcube.com/../other/file", "https://s3.amazonaws.com/sync.objects.readcube.com/"]) await assert.rejects(client.uploadAttachmentBytes(url, new Uint8Array([1]), "application/octet-stream"), /unapproved_upload_host/);
   assert.equal(requests, 0);
+  const allowed = new ReadCubeClient(async (_url, options) => {
+    assert.equal(options?.method, "PUT"); assert.equal(options?.redirect, "manual");
+    assert.equal(new Headers(options?.headers).has("Cookie"), false);
+    assert.equal(new Headers(options?.headers).has("Authorization"), false);
+    return new Response(null, { status: 200 });
+  }, async () => { throw Error("must not authenticate"); });
+  await allowed.uploadAttachmentBytes("https://s3.amazonaws.com/sync.objects.readcube.com/synthetic-key?signature=test", new Uint8Array([1]), "application/octet-stream");
+});
+
+test("DOI-less attachment binds exact selected record title and never credits invalid DOI equality", () => using(async f => {
+  f.getPaper().ext_ids = {};
+  const identity = { doi: null, title: "Synthetic", evidence: "Inspected supplied synthetic document", confirmed: true as const };
+  const preview = await f.plans.preview({ ...f.input, identity });
+  assert.equal((await f.plans.confirm(preview.planToken, "attach")).status, "verified");
+  await assert.rejects(f.plans.preview({ ...f.input, identity: { ...identity, title: "Another paper" } }), /attachment_record_identity_mismatch/);
+  f.getPaper().ext_ids.doi = "bad";
+  assert.equal(attachmentIdentityMatches({ doi: "also-bad", evidence: "test", confirmed: true }, f.getPaper()), false);
+  await assert.rejects(f.plans.preview({ ...f.input, identity }), /attachment_record_identity_mismatch/);
+}));
+
+test("DOI-less title or DOI changes after preview stop attachment without writes", async () => {
+  for (const mode of ["title", "doi"] as const) await using(async f => {
+    f.getPaper().ext_ids = {};
+    const preview = await f.plans.preview({ ...f.input, identity: { doi: null, title: "Synthetic", evidence: "Inspected source", confirmed: true } });
+    if (mode === "title") f.getPaper().article = { title: "Changed" };
+    else f.getPaper().ext_ids.doi = "10.1000/new";
+    await assert.rejects(f.plans.confirm(preview.planToken, "attach"), /attachment_record_identity_mismatch/);
+    assert.equal(f.calls.initiate, 0);
+  });
 });
 
 test("raw contradictory file response identity cannot be masked by malformed paper metadata", () => {
   for (const overrides of [{ id: "other" }, { collection_id: "other" }, { deleted: true }, { type: "other" }]) assert.throws(() => parseFileAttachmentReply({ item: { id: "paper", collection_id: "library", deleted: false, article: "PRIVATE_MALFORMED", ...overrides } }, "library", "paper"), /attachment_response_identity_mismatch/);
   for (const merged of [true, "true", 0, [], {}]) assert.throws(() => parseFileAttachmentReply({ merged, item: { article: "PRIVATE_MALFORMED" } }, "library", "paper"), /attachment_response_identity_mismatch/);
+});
+
+test("attachment acknowledgement validates identity independently from the full GET projection", () => {
+  assert.deepEqual(parseFileAttachmentReply({ status: "ok", item: { id: "paper", collection_id: "library" } }, "library", "paper"), { kind: "attached" });
+  assert.throws(() => parseFileAttachmentReply({ status: "ok", item: { id: "paper" } }, "library", "paper"), /unexpected_response_schema/);
+  assert.throws(() => parseFileAttachmentReply({ status: "error", item: { id: "paper", collection_id: "library" } }, "library", "paper"), /unexpected_response_schema/);
 });
 
 test("extra descriptors and unproved supplement/primary-type role changes cannot be credited", async () => {

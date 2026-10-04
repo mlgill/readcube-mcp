@@ -13,6 +13,9 @@ export const attachmentInputSchema = z.object({
   mediaType: z.enum(["pdf", "xlsx", "zip", "csv", "text"]),
   version: z.enum(["version-of-record", "accepted-manuscript", "preprint", "supplement", "unknown"]),
   sourceUrl: z.string().url().nullable(),
-  identity: z.object({ doi: z.string().min(1), evidence: z.string().trim().min(1).max(2000), confirmed: z.literal(true) }).strict(),
+  identity: z.union([
+    z.object({ doi: z.string().min(1), evidence: z.string().trim().min(1).max(2000), confirmed: z.literal(true) }).strict(),
+    z.object({ doi: z.null(), title: z.string().trim().min(1).max(2000), evidence: z.string().trim().min(1).max(2000), confirmed: z.literal(true) }).strict(),
+  ]),
 }).strict();
 export type AttachmentInput = z.infer<typeof attachmentInputSchema>;

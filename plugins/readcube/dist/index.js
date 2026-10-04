@@ -406,11 +406,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants4) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants3);
+          this.rhs = optimizeExpr(this.rhs, names, constants4);
         return this;
       }
       get names() {
@@ -427,10 +427,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants4) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants3);
+        this.rhs = optimizeExpr(this.rhs, names, constants4);
         return this;
       }
       get names() {
@@ -491,8 +491,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants3) {
-        this.code = optimizeExpr(this.code, names, constants3);
+      optimizeNames(names, constants4) {
+        this.code = optimizeExpr(this.code, names, constants4);
         return this;
       }
       get names() {
@@ -521,12 +521,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants4) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants3))
+          if (n.optimizeNames(names, constants4))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -579,12 +579,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants4) {
         var _a3;
-        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants3);
-        if (!(super.optimizeNames(names, constants3) || this.else))
+        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants4);
+        if (!(super.optimizeNames(names, constants4) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants3);
+        this.condition = optimizeExpr(this.condition, names, constants4);
         return this;
       }
       get names() {
@@ -607,10 +607,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants3) {
-        if (!super.optimizeNames(names, constants3))
+      optimizeNames(names, constants4) {
+        if (!super.optimizeNames(names, constants4))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants3);
+        this.iteration = optimizeExpr(this.iteration, names, constants4);
         return this;
       }
       get names() {
@@ -646,10 +646,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants3) {
-        if (!super.optimizeNames(names, constants3))
+      optimizeNames(names, constants4) {
+        if (!super.optimizeNames(names, constants4))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants3);
+        this.iterable = optimizeExpr(this.iterable, names, constants4);
         return this;
       }
       get names() {
@@ -691,11 +691,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants4) {
         var _a3, _b;
-        super.optimizeNames(names, constants3);
-        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants3);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants3);
+        super.optimizeNames(names, constants4);
+        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants4);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants4);
         return this;
       }
       get names() {
@@ -996,7 +996,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants3) {
+    function optimizeExpr(expr, names, constants4) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1011,14 +1011,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants3[n.str];
+        const c = constants4[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants3[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants4[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -2231,10 +2231,10 @@ var require_resolve = __commonJS({
       }
       return count;
     }
-    function getFullPath(resolver, id5 = "", normalize) {
+    function getFullPath(resolver, id6 = "", normalize) {
       if (normalize !== false)
-        id5 = normalizeId(id5);
-      const p = resolver.parse(id5);
+        id6 = normalizeId(id6);
+      const p = resolver.parse(id6);
       return _getFullPath(resolver, p);
     }
     exports.getFullPath = getFullPath;
@@ -2244,13 +2244,13 @@ var require_resolve = __commonJS({
     }
     exports._getFullPath = _getFullPath;
     var TRAILING_SLASH_HASH = /#\/?$/;
-    function normalizeId(id5) {
-      return id5 ? id5.replace(TRAILING_SLASH_HASH, "") : "";
+    function normalizeId(id6) {
+      return id6 ? id6.replace(TRAILING_SLASH_HASH, "") : "";
     }
     exports.normalizeId = normalizeId;
-    function resolveUrl(resolver, baseId, id5) {
-      id5 = normalizeId(id5);
-      return resolver.resolve(baseId, id5);
+    function resolveUrl(resolver, baseId, id6) {
+      id6 = normalizeId(id6);
+      return resolver.resolve(baseId, id6);
     }
     exports.resolveUrl = resolveUrl;
     var ANCHOR = /^[a-z_][-a-z0-9._]*$/i;
@@ -3020,8 +3020,8 @@ var require_compile = __commonJS({
       if (Object.keys(root.schema).length > 0 && refPath === baseId) {
         return getJsonPointer.call(this, p, root);
       }
-      const id5 = (0, resolve_1.normalizeId)(refPath);
-      const schOrRef = this.refs[id5] || this.schemas[id5];
+      const id6 = (0, resolve_1.normalizeId)(refPath);
+      const schOrRef = this.refs[id6] || this.schemas[id6];
       if (typeof schOrRef == "string") {
         const sch = resolveSchema.call(this, root, schOrRef);
         if (typeof (sch === null || sch === void 0 ? void 0 : sch.schema) !== "object")
@@ -3032,7 +3032,7 @@ var require_compile = __commonJS({
         return;
       if (!schOrRef.validate)
         compileSchema.call(this, schOrRef);
-      if (id5 === (0, resolve_1.normalizeId)(ref)) {
+      if (id6 === (0, resolve_1.normalizeId)(ref)) {
         const { schema } = schOrRef;
         const { schemaId } = this.opts;
         const schId = schema[schemaId];
@@ -4459,15 +4459,15 @@ var require_core = __commonJS({
             this.addSchema(sch, void 0, _meta, _validateSchema);
           return this;
         }
-        let id5;
+        let id6;
         if (typeof schema === "object") {
           const { schemaId } = this.opts;
-          id5 = schema[schemaId];
-          if (id5 !== void 0 && typeof id5 != "string") {
+          id6 = schema[schemaId];
+          if (id6 !== void 0 && typeof id6 != "string") {
             throw new Error(`schema ${schemaId} must be string`);
           }
         }
-        key2 = (0, resolve_1.normalizeId)(key2 || id5);
+        key2 = (0, resolve_1.normalizeId)(key2 || id6);
         this._checkUnique(key2);
         this.schemas[key2] = this._addSchema(schema, _meta, key2, _validateSchema, true);
         return this;
@@ -4546,11 +4546,11 @@ var require_core = __commonJS({
           case "object": {
             const cacheKey = schemaKeyRef;
             this._cache.delete(cacheKey);
-            let id5 = schemaKeyRef[this.opts.schemaId];
-            if (id5) {
-              id5 = (0, resolve_1.normalizeId)(id5);
-              delete this.schemas[id5];
-              delete this.refs[id5];
+            let id6 = schemaKeyRef[this.opts.schemaId];
+            if (id6) {
+              id6 = (0, resolve_1.normalizeId)(id6);
+              delete this.schemas[id6];
+              delete this.refs[id6];
             }
             return this;
           }
@@ -4621,7 +4621,7 @@ var require_core = __commonJS({
       errorsText(errors = this.errors, { separator = ", ", dataVar = "data" } = {}) {
         if (!errors || errors.length === 0)
           return "No errors";
-        return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text, msg) => text + separator + msg);
+        return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text3, msg) => text3 + separator + msg);
       }
       $dataMetaSchema(metaSchema, keywordsJsonPointers) {
         const rules = this.RULES.all;
@@ -4657,10 +4657,10 @@ var require_core = __commonJS({
         }
       }
       _addSchema(schema, meta3, baseId, validateSchema = this.opts.validateSchema, addSchema = this.opts.addUsedSchema) {
-        let id5;
+        let id6;
         const { schemaId } = this.opts;
         if (typeof schema == "object") {
-          id5 = schema[schemaId];
+          id6 = schema[schemaId];
         } else {
           if (this.opts.jtd)
             throw new Error("schema must be object");
@@ -4670,7 +4670,7 @@ var require_core = __commonJS({
         let sch = this._cache.get(schema);
         if (sch !== void 0)
           return sch;
-        baseId = (0, resolve_1.normalizeId)(id5 || baseId);
+        baseId = (0, resolve_1.normalizeId)(id6 || baseId);
         const localRefs = resolve_1.getSchemaRefs.call(this, schema, baseId);
         sch = new compile_1.SchemaEnv({ schema, schemaId, meta: meta3, baseId, localRefs });
         this._cache.set(sch.schema, sch);
@@ -4683,9 +4683,9 @@ var require_core = __commonJS({
           this.validateSchema(schema, true);
         return sch;
       }
-      _checkUnique(id5) {
-        if (this.schemas[id5] || this.refs[id5]) {
-          throw new Error(`schema with key or id "${id5}" already exists`);
+      _checkUnique(id6) {
+        if (this.schemas[id6] || this.refs[id6]) {
+          throw new Error(`schema with key or id "${id6}" already exists`);
         }
       }
       _compileSchemaEnv(sch) {
@@ -11411,9 +11411,9 @@ var require_pako = __commonJS({
     var assign = require_common().assign;
     var deflate = require_deflate2();
     var inflate = require_inflate2();
-    var constants3 = require_constants();
+    var constants4 = require_constants();
     var pako5 = {};
-    assign(pako5, deflate, inflate, constants3);
+    assign(pako5, deflate, inflate, constants4);
     module.exports = pako5;
   }
 });
@@ -18596,9 +18596,9 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id5, k) => `
-          for (let i = 0; i < ${id5}.issues.length; i++) {
-            const iss = ${id5}.issues[i];
+    const prefixStr = (id6, k) => `
+          for (let i = 0; i < ${id6}.issues.length; i++) {
+            const iss = ${id6}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
           }`;
@@ -18612,34 +18612,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key2 of normalized.allKeys) {
       if (key2 === "__proto__")
         continue;
-      const id5 = ids[key2];
+      const id6 = ids[key2];
       const k = typeof key2 === "symbol" ? `syms[${syms.indexOf(key2)}]` : esc(key2);
       const isPresent = `${k} in input`;
       const schema = shape[key2];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
-      doc.write(`const ${id5} = ${parseStr(k)};`);
+      doc.write(`const ${id6} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id5}_present` : `${id5}.value !== undefined || ${id5}_present`;
+        const assign = optin === "optional" ? `${id6}_present` : `${id6}.value !== undefined || ${id6}_present`;
         doc.write(`
-        const ${id5}_present = ${isPresent};
-        if (!${id5}.issues.length || ${id5}_present) {
-          if (${id5}.issues.length) {${prefixStr(id5, k)}
+        const ${id6}_present = ${isPresent};
+        if (!${id6}.issues.length || ${id6}_present) {
+          if (${id6}.issues.length) {${prefixStr(id6, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id5}.value;
+            newResult[${k}] = ${id6}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id5}_present = ${isPresent};
-        if (${id5}.issues.length) {${prefixStr(id5, k)}
+        const ${id6}_present = ${isPresent};
+        if (${id6}.issues.length) {${prefixStr(id6, k)}
         }
-        if (!${id5}_present && !${id5}.issues.length) {
+        if (!${id6}_present && !${id6}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -18648,22 +18648,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           });
         }
 
-        if (${id5}_present) {
-          newResult[${k}] = ${id5}.value;
+        if (${id6}_present) {
+          newResult[${k}] = ${id6}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id5}.issues.length) {${prefixStr(id5, k)}
+        if (${id6}.issues.length) {${prefixStr(id6, k)}
         }
         
-        if (${id5}.value === undefined) {
+        if (${id6}.value === undefined) {
           if (${isPresent}) {
             newResult[${k}] = undefined;
           }
         } else {
-          newResult[${k}] = ${id5}.value;
+          newResult[${k}] = ${id6}.value;
         }
 
       `);
@@ -24138,8 +24138,8 @@ function ko_default() {
 }
 
 // node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text) => {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+var capitalizeFirstCharacter = (text3) => {
+  return text3.charAt(0).toUpperCase() + text3.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -30268,26 +30268,26 @@ function extractDefs(ctx, schema) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id5 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id5) {
-      const existing = idToSchema.get(id5);
+    const id6 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id6) {
+      const existing = idToSchema.get(id6);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id5}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id6}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id5, entry[0]);
+      idToSchema.set(id6, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id6) => id6);
+      const uriGenerator = ctx.external.uri ?? ((id7) => id7);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id5 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id5;
-      return { defId: id5, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id5)}` };
+      const id6 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id6;
+      return { defId: id6, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id6)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -30335,8 +30335,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id5 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id5) {
+    const id6 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id6) {
       extractToDef(entry);
       continue;
     }
@@ -30570,10 +30570,10 @@ function finalize(ctx, schema) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id5 = ctx.external.registry.get(schema)?.id;
-    if (!id5)
+    const id6 = ctx.external.registry.get(schema)?.id;
+    if (!id6)
       throw new Error("Schema is missing an `id` property");
-    result.$id = ctx.external.uri(id5);
+    result.$id = ctx.external.uri(id6);
   }
   assignProps(result, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
@@ -31088,7 +31088,7 @@ function stringifyKeyNames(bySchema, json3, visited) {
   const values2 = json3.enum ?? (json3.const !== void 0 ? [json3.const] : void 0);
   if (!numericType && !values2?.some((v) => typeof v === "number"))
     return json3;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id5, ...rest } = json3;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id6, ...rest } = json3;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -38377,7 +38377,7 @@ var ExperimentalServerTasks = class {
       if (hasPreviousToolUse) {
         const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
         const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id5) => toolResultIds.has(id5))) {
+        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id6) => toolResultIds.has(id6))) {
           throw new Error("ids of tool_result blocks and tool_use blocks from previous message do not match");
         }
       }
@@ -38802,7 +38802,7 @@ var Server = class extends Protocol {
       if (hasPreviousToolUse) {
         const toolUseIds = new Set(previousContent.filter((c) => c.type === "tool_use").map((c) => c.id));
         const toolResultIds = new Set(lastContent.filter((c) => c.type === "tool_result").map((c) => c.toolUseId));
-        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id5) => toolResultIds.has(id5))) {
+        if (toolUseIds.size !== toolResultIds.size || ![...toolUseIds].every((id6) => toolResultIds.has(id6))) {
           throw new Error("ids of tool_result blocks and tool_use blocks from previous message do not match");
         }
       }
@@ -42932,8 +42932,35 @@ var CookieJar = class _CookieJar {
   }
 };
 
+// src/record-schema.ts
+var bibliographicDateSchema = external_exports.string().refine((value) => {
+  if (value === "") return true;
+  if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value)) return false;
+  const parts = value.split("-").map(Number);
+  if (parts.length === 1) return true;
+  if (parts[1] < 1 || parts[1] > 12) return false;
+  if (parts.length === 2) return true;
+  const parsed = /* @__PURE__ */ new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}, "Explicit calendar date required");
+var manualRecordSchema = external_exports.object({
+  article: external_exports.object({
+    title: external_exports.string().trim().min(1).max(2e3),
+    authors: external_exports.array(external_exports.string().trim().min(1).max(500)).max(100),
+    year: external_exports.string().regex(/^\d{4}$|^$/),
+    journal: external_exports.string().trim().max(1e3)
+  }).strict(),
+  custom_metadata: external_exports.object({ date: bibliographicDateSchema }).strict()
+}).strict().refine((value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year, "Date and year must agree");
+
 // src/organization-schema.ts
 var id = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+var text = external_exports.string().trim().max(2e3);
+var recordMetadataFieldsSchema = external_exports.object({
+  article: external_exports.object({ year: external_exports.string().regex(/^\d{4}$|^$/).optional(), volume: text.optional(), issue: text.optional(), pagination: text.optional(), abstract: external_exports.string().max(2e4).optional() }).strict().optional(),
+  ext_ids: external_exports.object({ pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(), pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(), arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional() }).strict().optional(),
+  custom_metadata: external_exports.object({ date: bibliographicDateSchema.optional(), url: text.optional(), publisher: text.optional(), title_short: text.optional(), language: text.optional() }).strict().optional()
+}).strict().refine((fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0), "An explicit field repair is required").refine((fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year), "Date must include its matching explicit year");
 var metadataRepairFieldsSchema = external_exports.object({
   title: external_exports.string().trim().min(1).max(2e3).optional(),
   authors: external_exports.array(external_exports.string().trim().min(1).max(500)).min(1).max(100).optional(),
@@ -42942,6 +42969,7 @@ var metadataRepairFieldsSchema = external_exports.object({
 var organizationActionSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({ kind: external_exports.literal("create-list"), name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("rename-list"), listId: id, name: external_exports.string().trim().min(1).max(200) }).strict(),
+  external_exports.object({ kind: external_exports.literal("reparent-list"), listId: id, parentId: id.nullable() }).strict(),
   external_exports.object({ kind: external_exports.literal("add-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
   external_exports.object({ kind: external_exports.literal("remove-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
   external_exports.object({ kind: external_exports.literal("move-list-items"), destinationListId: id, sourceListIds: external_exports.array(id).min(1).max(100), paperIds: external_exports.array(id).min(1).max(100) }).strict(),
@@ -42954,6 +42982,12 @@ var organizationActionSchema = external_exports.discriminatedUnion("kind", [
     paperId: id,
     fields: metadataRepairFieldsSchema,
     evidence: external_exports.string().trim().min(1).max(2e3)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("repair-record-fields"),
+    paperId: id,
+    fields: recordMetadataFieldsSchema,
+    evidence: external_exports.string().trim().min(1).max(2e3)
   }).strict()
 ]);
 
@@ -42964,7 +42998,7 @@ var LOGIN = `${SERVICES}/authentication/login`;
 var JSON_LIMIT_BYTES = 8 * 1024 * 1024;
 var MAX_SEARCH_CURSORS = 20;
 var DOWNLOAD_HOSTS = /* @__PURE__ */ new Set(["d182ef1scqaxcz.cloudfront.net"]);
-var UPLOAD_HOSTS = /* @__PURE__ */ new Set();
+var UPLOAD_DESTINATIONS = /* @__PURE__ */ new Map([["s3.amazonaws.com", "/sync.objects.readcube.com/"]]);
 var identifier = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 var hash2 = external_exports.string().regex(/^[a-f0-9]{64}$/i);
 var fileSchema = external_exports.object({
@@ -43078,7 +43112,17 @@ function parseFileAttachmentReply(raw, libraryId, paperId) {
     const item = raw.item;
     if ("id" in item && item.id !== paperId || "collection_id" in item && item.collection_id !== libraryId || "deleted" in item && item.deleted !== false || "type" in item && item.type !== "item") throw new ReadCubeError("attachment_response_identity_mismatch");
   }
-  const reply = parse4(external_exports.object({ item: paperSchema.nullish(), upload_id: identifier.nullish(), upload_url: external_exports.string().url().nullish() }), raw);
+  const reply = parse4(external_exports.object({
+    status: external_exports.literal("ok"),
+    item: external_exports.object({
+      id: identifier,
+      collection_id: identifier,
+      deleted: external_exports.literal(false).optional(),
+      type: external_exports.literal("item").optional()
+    }).nullish(),
+    upload_id: identifier.nullish(),
+    upload_url: external_exports.string().url().nullish()
+  }), raw);
   if (reply.item) {
     if (reply.item.id !== paperId || reply.item.collection_id !== libraryId || reply.item.deleted || reply.upload_id || reply.upload_url) throw new ReadCubeError("attachment_response_identity_mismatch");
     return { kind: "attached" };
@@ -43222,6 +43266,16 @@ var ReadCubeClient = class {
     checkedId(libraryId);
     checkedId(paperId);
     if (normalizeDoi(doi).normalized !== doi) throw new ReadCubeError("invalid_doi");
+    return this.#createBulkRecord(libraryId, paperId, { id: paperId, ext_ids: { doi }, resolve: true, resolve_files: false, merge: false }, doi);
+  }
+  async createManualRecord(libraryId, paperId, input2) {
+    checkedId(libraryId);
+    checkedId(paperId);
+    const parsed = manualRecordSchema.safeParse(input2);
+    if (!parsed.success) throw new ReadCubeError("invalid_manual_record");
+    return this.#createBulkRecord(libraryId, paperId, { ...parsed.data, id: paperId, ext_ids: {}, resolve: false, skip_resolve: true, resolve_files: false, merge: false }, null);
+  }
+  async #createBulkRecord(libraryId, paperId, item, doi) {
     if (!this.#connected) throw new ReadCubeError("authentication_required");
     const url2 = `${SYNC}/collections/${libraryId}/bulk`;
     const cookie = await this.#jar.getCookieString(url2);
@@ -43229,7 +43283,6 @@ var ReadCubeClient = class {
       this.disconnect();
       throw new ReadCubeError("authentication_required");
     }
-    const item = { id: paperId, ext_ids: { doi }, resolve: true, resolve_files: false, merge: false };
     const response = await this.#request(url2, {
       method: "POST",
       headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" },
@@ -43253,8 +43306,9 @@ var ReadCubeClient = class {
           if ("deleted" in object3 && object3.deleted === true) fields.push("result.[].object.deleted");
           if ("ext_ids" in object3 && typeof object3.ext_ids === "object" && object3.ext_ids !== null && "doi" in object3.ext_ids) {
             const responseDoi = object3.ext_ids.doi;
-            if (typeof responseDoi !== "string" || normalizeDoi(responseDoi).normalized !== doi) fields.push("result.[].object.ext_ids.doi");
+            if (doi === null ? responseDoi !== null && responseDoi !== "" && responseDoi !== void 0 : typeof responseDoi !== "string" || normalizeDoi(responseDoi).normalized !== doi) fields.push("result.[].object.ext_ids.doi");
           }
+          if (doi === null && "ext_ids" in object3 && typeof object3.ext_ids === "object" && object3.ext_ids !== null && Object.values(object3.ext_ids).some((value) => value !== void 0 && value !== null && value !== "")) fields.push("result.[].object.ext_ids");
         }
         if (fields.length) {
           const conflict = new ReadCubeError("import_response_identity_mismatch");
@@ -43269,7 +43323,7 @@ var ReadCubeClient = class {
       object: paperSchema.extend({ type: external_exports.literal("item") }).nullish()
     })) }), raw);
     const saved = data.result[0];
-    if (data.result.length !== 1 || !saved?.saved || saved.merged === true || !saved.object || saved.object.id !== paperId || saved.object.collection_id !== libraryId || saved.object.deleted || typeof saved.object.ext_ids.doi !== "string" || normalizeDoi(saved.object.ext_ids.doi).normalized !== doi) {
+    if (data.result.length !== 1 || !saved?.saved || saved.merged === true || !saved.object || saved.object.id !== paperId || saved.object.collection_id !== libraryId || saved.object.deleted || (doi === null ? Object.values(saved.object.ext_ids).some((value) => value !== null && value !== "") : typeof saved.object.ext_ids.doi !== "string" || normalizeDoi(saved.object.ext_ids.doi).normalized !== doi)) {
       throw new ReadCubeError("import_response_identity_mismatch");
     }
     return { paperId };
@@ -43357,8 +43411,21 @@ var ReadCubeClient = class {
     if (!parsed.success) throw new ReadCubeError("invalid_metadata_repair");
     return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: { article: parsed.data } });
   }
+  async repairOrganizationRecordFields(libraryId, paperId, fields) {
+    checkedId(libraryId);
+    checkedId(paperId);
+    const parsed = recordMetadataFieldsSchema.safeParse(fields);
+    if (!parsed.success) throw new ReadCubeError("invalid_metadata_repair");
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: parsed.data });
+  }
+  async reparentOrganizationList(libraryId, listId, parentId) {
+    checkedId(libraryId);
+    checkedId(listId);
+    if (parentId !== null) checkedId(parentId);
+    return this.#organizationWrite(`/collections/${libraryId}/lists/${listId}`, "PATCH", { list: { id: listId, collection_id: libraryId, parent_id: parentId } });
+  }
   attachmentUploadCapability() {
-    return { enabled: UPLOAD_HOSTS.size > 0, reason: UPLOAD_HOSTS.size > 0 ? null : "upload_origin_not_yet_verified; live attachment initiation disabled" };
+    return { enabled: true, reason: null };
   }
   // Published chunk-T34E3OLF.js createUpload + chunk-2M5BD7G4.js addFile.
   // The same hash request is the documented finalization after pending completes.
@@ -43397,7 +43464,8 @@ var ReadCubeClient = class {
     } catch {
       throw new ReadCubeError("invalid_upload_url");
     }
-    if (url2.protocol !== "https:" || !UPLOAD_HOSTS.has(url2.hostname) || url2.port || url2.username || url2.password || url2.hash) throw new ReadCubeError("unapproved_upload_host");
+    const prefix = UPLOAD_DESTINATIONS.get(url2.hostname);
+    if (url2.protocol !== "https:" || !prefix || !url2.pathname.startsWith(prefix) || url2.pathname.length === prefix.length || url2.port || url2.username || url2.password || url2.hash) throw new ReadCubeError("unapproved_upload_host");
     return url2;
   }
   async uploadAttachmentBytes(uploadUrl, bytes, mediaType) {
@@ -43926,39 +43994,39 @@ var copyStringIntoBuffer = function(str, buffer, offset) {
 var escapeRegExp = function(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 };
-var cleanText = function(text) {
-  return text.replace(/\t|\u0085|\u2028|\u2029/g, "    ").replace(/[\b\v]/g, "");
+var cleanText = function(text3) {
+  return text3.replace(/\t|\u0085|\u2028|\u2029/g, "    ").replace(/[\b\v]/g, "");
 };
 var escapedNewlineChars = ["\\n", "\\f", "\\r", "\\u000B"];
-var isNewlineChar = function(text) {
-  return /^[\n\f\r\u000B]$/.test(text);
+var isNewlineChar = function(text3) {
+  return /^[\n\f\r\u000B]$/.test(text3);
 };
-var lineSplit = function(text) {
-  return text.split(/[\n\f\r\u000B]/);
+var lineSplit = function(text3) {
+  return text3.split(/[\n\f\r\u000B]/);
 };
-var mergeLines = function(text) {
-  return text.replace(/[\n\f\r\u000B]/g, " ");
+var mergeLines = function(text3) {
+  return text3.replace(/[\n\f\r\u000B]/g, " ");
 };
-var charAtIndex = function(text, index) {
-  var cuFirst = text.charCodeAt(index);
+var charAtIndex = function(text3, index) {
+  var cuFirst = text3.charCodeAt(index);
   var cuSecond;
   var nextIndex = index + 1;
   var length = 1;
   if (
     // Check if it's the start of a surrogate pair.
     cuFirst >= 55296 && cuFirst <= 56319 && // high surrogate
-    text.length > nextIndex
+    text3.length > nextIndex
   ) {
-    cuSecond = text.charCodeAt(nextIndex);
+    cuSecond = text3.charCodeAt(nextIndex);
     if (cuSecond >= 56320 && cuSecond <= 57343)
       length = 2;
   }
-  return [text.slice(index, index + length), length];
+  return [text3.slice(index, index + length), length];
 };
-var charSplit = function(text) {
+var charSplit = function(text3) {
   var chars3 = [];
-  for (var idx = 0, len = text.length; idx < len; ) {
-    var _a3 = charAtIndex(text, idx), c = _a3[0], cLen = _a3[1];
+  for (var idx = 0, len = text3.length; idx < len; ) {
+    var _a3 = charAtIndex(text3, idx), c = _a3[0], cLen = _a3[1];
     chars3.push(c);
     idx += cLen;
   }
@@ -43977,9 +44045,9 @@ var buildWordBreakRegex = function(wordBreaks) {
   var breakRules = escapedRules.join("|");
   return new RegExp("(" + newlineCharUnion + ")|((.*?)(" + breakRules + "))", "gm");
 };
-var breakTextIntoLines = function(text, wordBreaks, maxWidth, computeWidthOfText) {
+var breakTextIntoLines = function(text3, wordBreaks, maxWidth, computeWidthOfText) {
   var regex = buildWordBreakRegex(wordBreaks);
-  var words = cleanText(text).match(regex);
+  var words = cleanText(text3).match(regex);
   var currLine = "";
   var currWidth = 0;
   var lines = [];
@@ -47420,10 +47488,10 @@ var PDFHexString = (
       return pdfDocEncodingDecode(bytes);
     };
     PDFHexString2.prototype.decodeDate = function() {
-      var text = this.decodeText();
-      var date5 = parseDate2(text);
+      var text3 = this.decodeText();
+      var date5 = parseDate2(text3);
       if (!date5)
-        throw new InvalidPDFDateStringError(text);
+        throw new InvalidPDFDateStringError(text3);
       return date5;
     };
     PDFHexString2.prototype.asString = function() {
@@ -47470,16 +47538,16 @@ var StandardFontEmbedder = (
       this.fontName = this.font.FontName;
       this.customName = customName;
     }
-    StandardFontEmbedder2.prototype.encodeText = function(text) {
-      var glyphs = this.encodeTextAsGlyphs(text);
+    StandardFontEmbedder2.prototype.encodeText = function(text3) {
+      var glyphs = this.encodeTextAsGlyphs(text3);
       var hexCodes = new Array(glyphs.length);
       for (var idx = 0, len = glyphs.length; idx < len; idx++) {
         hexCodes[idx] = toHexString(glyphs[idx].code);
       }
       return PDFHexString_default.of(hexCodes.join(""));
     };
-    StandardFontEmbedder2.prototype.widthOfTextAtSize = function(text, size) {
-      var glyphs = this.encodeTextAsGlyphs(text);
+    StandardFontEmbedder2.prototype.widthOfTextAtSize = function(text3, size) {
+      var glyphs = this.encodeTextAsGlyphs(text3);
       var totalWidth = 0;
       for (var idx = 0, len = glyphs.length; idx < len; idx++) {
         var left = glyphs[idx].name;
@@ -47526,8 +47594,8 @@ var StandardFontEmbedder = (
     StandardFontEmbedder2.prototype.widthOfGlyph = function(glyphName) {
       return this.font.getWidthOfGlyph(glyphName) || 250;
     };
-    StandardFontEmbedder2.prototype.encodeTextAsGlyphs = function(text) {
-      var codePoints = Array.from(text);
+    StandardFontEmbedder2.prototype.encodeTextAsGlyphs = function(text3) {
+      var codePoints = Array.from(text3);
       var glyphs = new Array(codePoints.length);
       for (var idx = 0, len = codePoints.length; idx < len; idx++) {
         var codePoint = toCodePoint(codePoints[idx]);
@@ -47548,9 +47616,9 @@ var createCmap = function(glyphs, glyphId) {
   var bfChars = new Array(glyphs.length);
   for (var idx = 0, len = glyphs.length; idx < len; idx++) {
     var glyph = glyphs[idx];
-    var id5 = cmapHexFormat(cmapHexString(glyphId(glyph)));
+    var id6 = cmapHexFormat(cmapHexString(glyphId(glyph)));
     var unicode = cmapHexFormat.apply(void 0, glyph.codePoints.map(cmapCodePointFormat));
-    bfChars[idx] = [id5, unicode];
+    bfChars[idx] = [id6, unicode];
   }
   return fillCmapTemplate(bfChars);
 };
@@ -47690,10 +47758,10 @@ var PDFString = (
       return pdfDocEncodingDecode(bytes);
     };
     PDFString2.prototype.decodeDate = function() {
-      var text = this.decodeText();
-      var date5 = parseDate2(text);
+      var text3 = this.decodeText();
+      var date5 = parseDate2(text3);
       if (!date5)
-        throw new InvalidPDFDateStringError(text);
+        throw new InvalidPDFDateStringError(text3);
       return date5;
     };
     PDFString2.prototype.asString = function() {
@@ -47770,16 +47838,16 @@ var CustomFontEmbedder = (
         });
       });
     };
-    CustomFontEmbedder2.prototype.encodeText = function(text) {
-      var glyphs = this.font.layout(text, this.fontFeatures).glyphs;
+    CustomFontEmbedder2.prototype.encodeText = function(text3) {
+      var glyphs = this.font.layout(text3, this.fontFeatures).glyphs;
       var hexCodes = new Array(glyphs.length);
       for (var idx = 0, len = glyphs.length; idx < len; idx++) {
         hexCodes[idx] = toHexStringOfMinLength(glyphs[idx].id, 4);
       }
       return PDFHexString_default.of(hexCodes.join(""));
     };
-    CustomFontEmbedder2.prototype.widthOfTextAtSize = function(text, size) {
-      var glyphs = this.font.layout(text, this.fontFeatures).glyphs;
+    CustomFontEmbedder2.prototype.widthOfTextAtSize = function(text3, size) {
+      var glyphs = this.font.layout(text3, this.fontFeatures).glyphs;
       var totalWidth = 0;
       for (var idx = 0, len = glyphs.length; idx < len; idx++) {
         totalWidth += glyphs[idx].advanceWidth * this.scale;
@@ -47991,8 +48059,8 @@ var CustomFontSubsetEmbedder = (
         });
       });
     };
-    CustomFontSubsetEmbedder2.prototype.encodeText = function(text) {
-      var glyphs = this.font.layout(text, this.fontFeatures).glyphs;
+    CustomFontSubsetEmbedder2.prototype.encodeText = function(text3) {
+      var glyphs = this.font.layout(text3, this.fontFeatures).glyphs;
       var hexCodes = new Array(glyphs.length);
       for (var idx = 0, len = glyphs.length; idx < len; idx++) {
         var glyph = glyphs[idx];
@@ -48400,8 +48468,8 @@ UPNG.decode = function(buff) {
       if (out.tabs[type] == null) out.tabs[type] = {};
       var nz = bin.nextZero(data, offset);
       var keyw = bin.readASCII(data, offset, nz - offset);
-      var text = bin.readASCII(data, nz + 1, offset + len - nz - 1);
-      out.tabs[type][keyw] = text;
+      var text3 = bin.readASCII(data, nz + 1, offset + len - nz - 1);
+      out.tabs[type][keyw] = text3;
     } else if (type == "iTXt") {
       if (out.tabs[type] == null) out.tabs[type] = {};
       var nz = 0, off = offset;
@@ -48416,8 +48484,8 @@ UPNG.decode = function(buff) {
       nz = bin.nextZero(data, off);
       var tkeyw = bin.readUTF8(data, off, nz - off);
       off = nz + 1;
-      var text = bin.readUTF8(data, off, len - (off - offset));
-      out.tabs[type][keyw] = text;
+      var text3 = bin.readUTF8(data, off, len - (off - offset));
+      out.tabs[type][keyw] = text3;
     } else if (type == "PLTE") {
       out.tabs[type] = bin.readBytes(data, offset, len);
     } else if (type == "hIST") {
@@ -54058,8 +54126,8 @@ var endPath = function() {
 var nextLine = function() {
   return PDFOperator_default.of(PDFOperatorNames_default.NextLine);
 };
-var showText = function(text) {
-  return PDFOperator_default.of(PDFOperatorNames_default.ShowText, [text]);
+var showText = function(text3) {
+  return PDFOperator_default.of(PDFOperatorNames_default.ShowText, [text3]);
 };
 var beginText = function() {
   return PDFOperator_default.of(PDFOperatorNames_default.BeginText);
@@ -55244,9 +55312,9 @@ var splitOutLines = function(input2, maxWidth, font, fontSize) {
     remainder: void 0
   };
 };
-var layoutMultilineText = function(text, _a3) {
+var layoutMultilineText = function(text3, _a3) {
   var alignment = _a3.alignment, fontSize = _a3.fontSize, font = _a3.font, bounds = _a3.bounds;
-  var lines = lineSplit(cleanText(text));
+  var lines = lineSplit(cleanText(text3));
   if (fontSize === void 0 || fontSize === 0) {
     fontSize = computeFontSize(lines, font, bounds, true);
   }
@@ -55288,9 +55356,9 @@ var layoutMultilineText = function(text, _a3) {
     }
   };
 };
-var layoutCombedText = function(text, _a3) {
+var layoutCombedText = function(text3, _a3) {
   var fontSize = _a3.fontSize, font = _a3.font, bounds = _a3.bounds, cellCount = _a3.cellCount;
-  var line = mergeLines(cleanText(text));
+  var line = mergeLines(cleanText(text3));
   if (line.length > cellCount) {
     throw new CombedTextLayoutError(line.length, cellCount);
   }
@@ -55336,9 +55404,9 @@ var layoutCombedText = function(text, _a3) {
     }
   };
 };
-var layoutSinglelineText = function(text, _a3) {
+var layoutSinglelineText = function(text3, _a3) {
   var alignment = _a3.alignment, fontSize = _a3.fontSize, font = _a3.font, bounds = _a3.bounds;
-  var line = mergeLines(cleanText(text));
+  var line = mergeLines(cleanText(text3));
   if (fontSize === void 0 || fontSize === 0) {
     fontSize = computeFontSize([line], font, bounds);
   }
@@ -55549,7 +55617,7 @@ var defaultTextFieldAppearanceProvider = function(textField, widget, font) {
   var rectangle = widget.getRectangle();
   var ap = widget.getAppearanceCharacteristics();
   var bs = widget.getBorderStyle();
-  var text = (_a3 = textField.getText()) !== null && _a3 !== void 0 ? _a3 : "";
+  var text3 = (_a3 = textField.getText()) !== null && _a3 !== void 0 ? _a3 : "";
   var borderWidth = (_b = bs === null || bs === void 0 ? void 0 : bs.getWidth()) !== null && _b !== void 0 ? _b : 0;
   var rotation = reduceRotation(ap === null || ap === void 0 ? void 0 : ap.getRotation());
   var _e = adjustDimsForRotation(rectangle, rotation), width = _e.width, height = _e.height;
@@ -55567,7 +55635,7 @@ var defaultTextFieldAppearanceProvider = function(textField, widget, font) {
     height: height - (borderWidth + padding) * 2
   };
   if (textField.isMultiline()) {
-    var layout = layoutMultilineText(text, {
+    var layout = layoutMultilineText(text3, {
       alignment: textField.getAlignment(),
       fontSize: widgetFontSize !== null && widgetFontSize !== void 0 ? widgetFontSize : fieldFontSize,
       font,
@@ -55576,7 +55644,7 @@ var defaultTextFieldAppearanceProvider = function(textField, widget, font) {
     textLines = layout.lines;
     fontSize = layout.fontSize;
   } else if (textField.isCombed()) {
-    var layout = layoutCombedText(text, {
+    var layout = layoutCombedText(text3, {
       fontSize: widgetFontSize !== null && widgetFontSize !== void 0 ? widgetFontSize : fieldFontSize,
       font,
       bounds,
@@ -55585,7 +55653,7 @@ var defaultTextFieldAppearanceProvider = function(textField, widget, font) {
     textLines = layout.cells;
     fontSize = layout.fontSize;
   } else {
-    var layout = layoutSinglelineText(text, {
+    var layout = layoutSinglelineText(text3, {
       alignment: textField.getAlignment(),
       fontSize: widgetFontSize !== null && widgetFontSize !== void 0 ? widgetFontSize : fieldFontSize,
       font,
@@ -55625,7 +55693,7 @@ var defaultDropdownAppearanceProvider = function(dropdown, widget, font) {
   var rectangle = widget.getRectangle();
   var ap = widget.getAppearanceCharacteristics();
   var bs = widget.getBorderStyle();
-  var text = (_a3 = dropdown.getSelected()[0]) !== null && _a3 !== void 0 ? _a3 : "";
+  var text3 = (_a3 = dropdown.getSelected()[0]) !== null && _a3 !== void 0 ? _a3 : "";
   var borderWidth = (_b = bs === null || bs === void 0 ? void 0 : bs.getWidth()) !== null && _b !== void 0 ? _b : 0;
   var rotation = reduceRotation(ap === null || ap === void 0 ? void 0 : ap.getRotation());
   var _d = adjustDimsForRotation(rectangle, rotation), width = _d.width, height = _d.height;
@@ -55640,7 +55708,7 @@ var defaultDropdownAppearanceProvider = function(dropdown, widget, font) {
     width: width - (borderWidth + padding) * 2,
     height: height - (borderWidth + padding) * 2
   };
-  var _e = layoutSinglelineText(text, {
+  var _e = layoutSinglelineText(text3, {
     alignment: TextAlignment.Left,
     fontSize: widgetFontSize !== null && widgetFontSize !== void 0 ? widgetFontSize : fieldFontSize,
     font,
@@ -55688,11 +55756,11 @@ var defaultOptionListAppearanceProvider = function(optionList, widget, font) {
   var selected = optionList.getSelected();
   if (optionList.isSorted())
     options.sort();
-  var text = "";
+  var text3 = "";
   for (var idx = 0, len = options.length; idx < len; idx++) {
-    text += options[idx];
+    text3 += options[idx];
     if (idx < len - 1)
-      text += "\n";
+      text3 += "\n";
   }
   var padding = 1;
   var bounds = {
@@ -55701,7 +55769,7 @@ var defaultOptionListAppearanceProvider = function(optionList, widget, font) {
     width: width - (borderWidth + padding) * 2,
     height: height - (borderWidth + padding) * 2
   };
-  var _d = layoutMultilineText(text, {
+  var _d = layoutMultilineText(text3, {
     alignment: TextAlignment.Left,
     fontSize: widgetFontSize !== null && widgetFontSize !== void 0 ? widgetFontSize : fieldFontSize,
     font,
@@ -55806,15 +55874,15 @@ var PDFFont = (
       this.name = embedder.fontName;
       this.embedder = embedder;
     }
-    PDFFont2.prototype.encodeText = function(text) {
-      assertIs2(text, "text", ["string"]);
+    PDFFont2.prototype.encodeText = function(text3) {
+      assertIs2(text3, "text", ["string"]);
       this.modified = true;
-      return this.embedder.encodeText(text);
+      return this.embedder.encodeText(text3);
     };
-    PDFFont2.prototype.widthOfTextAtSize = function(text, size) {
-      assertIs2(text, "text", ["string"]);
+    PDFFont2.prototype.widthOfTextAtSize = function(text3, size) {
+      assertIs2(text3, "text", ["string"]);
       assertIs2(size, "size", ["number"]);
-      return this.embedder.widthOfTextAtSize(text, size);
+      return this.embedder.widthOfTextAtSize(text3, size);
     };
     PDFFont2.prototype.heightAtSize = function(size, options) {
       var _a3;
@@ -56831,16 +56899,16 @@ var PDFTextField = (
       }
       return value === null || value === void 0 ? void 0 : value.decodeText();
     };
-    PDFTextField2.prototype.setText = function(text) {
-      assertOrUndefined(text, "text", ["string"]);
+    PDFTextField2.prototype.setText = function(text3) {
+      assertOrUndefined(text3, "text", ["string"]);
       var maxLength = this.getMaxLength();
-      if (maxLength !== void 0 && text && text.length > maxLength) {
-        throw new ExceededMaxLengthError(text.length, maxLength, this.getName());
+      if (maxLength !== void 0 && text3 && text3.length > maxLength) {
+        throw new ExceededMaxLengthError(text3.length, maxLength, this.getName());
       }
       this.markAsDirty();
       this.disableRichFormatting();
-      if (text) {
-        this.acroField.setValue(PDFHexString_default.fromText(text));
+      if (text3) {
+        this.acroField.setValue(PDFHexString_default.fromText(text3));
       } else {
         this.acroField.removeValue();
       }
@@ -56863,9 +56931,9 @@ var PDFTextField = (
       if (maxLength === void 0) {
         this.acroField.removeMaxLength();
       } else {
-        var text = this.getText();
-        if (text && text.length > maxLength) {
-          throw new InvalidMaxLengthError(text.length, maxLength, this.getName());
+        var text3 = this.getText();
+        if (text3 && text3.length > maxLength) {
+          throw new InvalidMaxLengthError(text3.length, maxLength, this.getName());
         }
         this.acroField.setMaxLength(maxLength);
       }
@@ -57204,10 +57272,10 @@ var PDFForm = (
       assertIs2(name, "name", ["string"]);
       var nameParts = splitFieldName(name);
       var parent = this.findOrCreateNonTerminals(nameParts.nonTerminal);
-      var text = PDFAcroText_default.create(this.doc.context);
-      text.setPartialName(nameParts.terminal);
-      addFieldToParent(parent, [text, text.ref], nameParts.terminal);
-      return PDFTextField_default.of(text, text.ref, this.doc);
+      var text3 = PDFAcroText_default.create(this.doc.context);
+      text3.setPartialName(nameParts.terminal);
+      addFieldToParent(parent, [text3, text3.ref], nameParts.terminal);
+      return PDFTextField_default.of(text3, text3.ref, this.doc);
     };
     PDFForm2.prototype.flatten = function(options) {
       if (options === void 0) {
@@ -58566,12 +58634,12 @@ var PDFPage = (
       var contentStream = this.getContentStream();
       contentStream.push.apply(contentStream, operator);
     };
-    PDFPage2.prototype.drawText = function(text, options) {
+    PDFPage2.prototype.drawText = function(text3, options) {
       var _a3, _b, _c, _d, _e, _f, _g;
       if (options === void 0) {
         options = {};
       }
-      assertIs2(text, "text", ["string"]);
+      assertIs2(text3, "text", ["string"]);
       assertOrUndefined(options.color, "options.color", [[Object, "Color"]]);
       assertRangeOrUndefined(options.opacity, "opacity.opacity", 0, 1);
       assertOrUndefined(options.font, "options.font", [[PDFFont_default, "PDFFont"]]);
@@ -58591,7 +58659,7 @@ var PDFPage = (
       var textWidth = function(t) {
         return newFont.widthOfTextAtSize(t, fontSize);
       };
-      var lines = options.maxWidth === void 0 ? lineSplit(cleanText(text)) : breakTextIntoLines(text, wordBreaks, options.maxWidth, textWidth);
+      var lines = options.maxWidth === void 0 ? lineSplit(cleanText(text3)) : breakTextIntoLines(text3, wordBreaks, options.maxWidth, textWidth);
       var encodedLines = new Array(lines.length);
       for (var idx = 0, len = lines.length; idx < len; idx++) {
         encodedLines[idx] = newFont.encodeText(lines[idx]);
@@ -59011,9 +59079,9 @@ var PDFButton = (
       this.acroField.setFontSize(fontSize);
       this.markAsDirty();
     };
-    PDFButton2.prototype.addToPage = function(text, page, options) {
+    PDFButton2.prototype.addToPage = function(text3, page, options) {
       var _a3, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l;
-      assertOrUndefined(text, "text", ["string"]);
+      assertOrUndefined(text3, "text", ["string"]);
       assertOrUndefined(page, "page", [[PDFPage_default, "PDFPage"]]);
       assertFieldAppearanceOptions(options);
       var widget = this.createWidget({
@@ -59026,7 +59094,7 @@ var PDFButton = (
         borderColor: options === null || options === void 0 ? void 0 : options.borderColor,
         borderWidth: (_j = options === null || options === void 0 ? void 0 : options.borderWidth) !== null && _j !== void 0 ? _j : 0,
         rotate: (_k = options === null || options === void 0 ? void 0 : options.rotate) !== null && _k !== void 0 ? _k : degrees(0),
-        caption: text,
+        caption: text3,
         hidden: options === null || options === void 0 ? void 0 : options.hidden,
         page: page.ref
       });
@@ -59118,7 +59186,7 @@ async function renderAnnotations(source, annotations, style) {
       continue;
     }
     const inBounds = (x, y) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x <= box.width && y <= box.height;
-    const contents = [annotation.text, annotation.note].filter((text) => typeof text === "string" && text.length > 0).join("\n\n");
+    const contents = [annotation.text, annotation.note].filter((text3) => typeof text3 === "string" && text3.length > 0).join("\n\n");
     const base = {
       Type: "Annot",
       P: page.ref,
@@ -59211,7 +59279,7 @@ async function renderAnnotations(source, annotations, style) {
       if (name instanceof PDFHexString_default) found.add(name.decodeText());
     }
   }
-  if (rendered.some((id5) => !found.has(`readcube:${id5}`))) throw new Error("rendered_annotations_missing");
+  if (rendered.some((id6) => !found.has(`readcube:${id6}`))) throw new Error("rendered_annotations_missing");
   return {
     bytes,
     pageCount: pages.length,
@@ -59269,7 +59337,7 @@ async function exportPaperBundle(client, input2) {
     if (input2.includeAnnotatedPdfs) await mkdir(join2(input2.destination, "annotated"), { mode: 448 });
     await save("paper.json", json2(paper), "metadata", {});
     await save("annotations.json", json2(annotations), "annotations", {});
-    const text = annotations.annotations.map((a) => [
+    const text3 = annotations.annotations.map((a) => [
       `Annotation ${a.id} (${a.type})`,
       `Source page index: ${a.page_start == null ? "unknown" : a.page_start}`,
       `File SHA-256: ${a.sha256 == null ? "unlinked" : a.sha256}`,
@@ -59278,7 +59346,7 @@ ${a.text}` : "",
       typeof a.note === "string" ? `Note:
 ${a.note}` : ""
     ].filter((line) => line !== "").join("\n")).join("\n\n---\n\n");
-    await save("annotations.txt", Buffer.from(text + "\n"), "annotation-text", {});
+    await save("annotations.txt", Buffer.from(text3 + "\n"), "annotation-text", {});
     annotationDataComplete = true;
     for (let index = 0; index < paper.files.length; index++) {
       const file2 = paper.files[index];
@@ -59541,12 +59609,12 @@ async function previewCurrentRecommendations(client, input2) {
   };
   const first = await scanLibrary();
   const scan = await scanLibrary();
-  const signature = (records) => JSON.stringify(records.map((record2) => [
+  const signature2 = (records) => JSON.stringify(records.map((record2) => [
     record2.id,
     typeof record2.ext_ids.doi === "string" ? normalizeDoi(record2.ext_ids.doi).normalized : null,
     record2.list_ids.includes(input2.interestListId)
   ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
-  if (signature(first.papers) !== signature(scan.papers)) throw new ReadCubeError("recommendation_library_changed");
+  if (signature2(first.papers) !== signature2(scan.papers)) throw new ReadCubeError("recommendation_library_changed");
   const current = (await client.listLists(input2.libraryId)).find((list) => list.id === input2.interestListId);
   if (!current || current.name !== interestList.name) throw new ReadCubeError("recommendation_interest_list_changed");
   return previewRecommendations(candidates, {
@@ -59557,10 +59625,10 @@ async function previewCurrentRecommendations(client, input2) {
     observedAt: scan.observationTime
   });
 }
-function previewRecommendations(observations, evidence) {
+function previewRecommendations(observations, evidence2) {
   const inputs = external_exports.array(candidateSchema).min(1).max(500).parse(observations);
   const recordsByDoi = /* @__PURE__ */ new Map();
-  for (const record2 of evidence.records) {
+  for (const record2 of evidence2.records) {
     const doi = typeof record2.ext_ids.doi === "string" ? normalizeDoi(record2.ext_ids.doi).normalized : null;
     if (doi !== null) {
       const ids = recordsByDoi.get(doi);
@@ -59569,7 +59637,7 @@ function previewRecommendations(observations, evidence) {
       } else recordsByDoi.set(doi, [record2.id]);
     }
   }
-  const interestIds = new Set(evidence.records.filter((record2) => record2.list_ids.includes(evidence.interestList.id)).map((record2) => record2.id));
+  const interestIds = new Set(evidence2.records.filter((record2) => record2.list_ids.includes(evidence2.interestList.id)).map((record2) => record2.id));
   const groups = /* @__PURE__ */ new Map();
   inputs.forEach((observation, index) => {
     const doi = observation.candidateDoi === null ? null : normalizeDoi(observation.candidateDoi).normalized;
@@ -59580,28 +59648,28 @@ function previewRecommendations(observations, evidence) {
   });
   return {
     scope: {
-      libraryId: evidence.libraryId,
-      complete: evidence.complete,
-      observedAt: evidence.observedAt,
-      interestListId: evidence.interestList.id,
-      interestListName: evidence.interestList.name
+      libraryId: evidence2.libraryId,
+      complete: evidence2.complete,
+      observedAt: evidence2.observedAt,
+      interestListId: evidence2.interestList.id,
+      interestListName: evidence2.interestList.name
     },
     candidates: [...groups.values()].map((group) => {
       const savedIds = group.doi === null ? [] : recordsByDoi.get(group.doi) ?? [];
       return {
         doi: group.doi,
         identifierStatus: group.doi === null ? "unresolved" : "syntax_only_not_registration_verified",
-        membership: group.doi === null ? "unknown" : savedIds.length > 0 ? "saved" : evidence.complete ? "not_found_in_scope" : "unknown",
+        membership: group.doi === null ? "unknown" : savedIds.length > 0 ? "saved" : evidence2.complete ? "not_found_in_scope" : "unknown",
         matchingRecordIds: savedIds,
         observations: group.observations.map((observation) => {
           const trigger = observation.triggerDoi === null ? null : normalizeDoi(observation.triggerDoi).normalized;
           const triggerRecords = trigger === null ? [] : recordsByDoi.get(trigger) ?? [];
-          const interestMatches = triggerRecords.filter((id5) => interestIds.has(id5));
+          const interestMatches = triggerRecords.filter((id6) => interestIds.has(id6));
           return {
             ...observation,
             normalizedTriggerDoi: trigger,
             interestTriggerRecordIds: interestMatches,
-            interestTriggerMatch: trigger === null ? "unknown" : interestMatches.length > 0 ? "matched" : evidence.complete ? "not_matched" : "unknown"
+            interestTriggerMatch: trigger === null ? "unknown" : interestMatches.length > 0 ? "matched" : evidence2.complete ? "not_matched" : "unknown"
           };
         })
       };
@@ -59619,12 +59687,14 @@ var sorted = (values2) => unique(values2).sort();
 function comparablePaper(paper) {
   const value = structuredClone(paper);
   delete value.user_data.modified;
+  if (typeof value.article.year === "number") value.article.year = String(value.article.year);
   value.list_ids = sorted(value.list_ids);
   if (Array.isArray(value.user_data.tags)) value.user_data.tags = sorted(value.user_data.tags);
   return value;
 }
 function comparableList(list) {
   const { item_ids: _shallowMembership, ...metadata } = list;
+  if (metadata.parent_id === void 0) metadata.parent_id = null;
   return metadata;
 }
 var comparableLists = (lists) => lists.map(comparableList).sort((a, b) => a.id.localeCompare(b.id));
@@ -59632,22 +59702,33 @@ var same = isDeepStrictEqual;
 function targetKey(libraryId, action) {
   return "paperId" in action || "paperIds" in action ? paperIds(action).map((paperId) => JSON.stringify([libraryId, "paper", paperId])) : [JSON.stringify([libraryId, "list", action.kind === "create-list" ? action.name : action.listId])];
 }
-var usesLists = (action) => ["create-list", "rename-list", "add-list-items", "remove-list-items", "move-list-items"].includes(action.kind);
+var usesLists = (action) => ["create-list", "rename-list", "reparent-list", "add-list-items", "remove-list-items", "move-list-items"].includes(action.kind);
 function paperIds(action) {
   return "paperIds" in action ? unique(action.paperIds) : "paperId" in action ? [action.paperId] : [];
 }
 function expectedSnapshot(action, before) {
   const expected = structuredClone(before);
   if (action.kind === "rename-list") expected.lists.find((list) => list.id === action.listId).name = action.name;
+  if (action.kind === "reparent-list") expected.lists.find((list) => list.id === action.listId).parent_id = action.parentId;
   for (const paper of expected.papers) {
     if (action.kind === "add-list-items") paper.list_ids = unique([...paper.list_ids, action.listId]);
-    if (action.kind === "remove-list-items") paper.list_ids = paper.list_ids.filter((id5) => id5 !== action.listId);
-    if (action.kind === "move-list-items") paper.list_ids = unique([...paper.list_ids.filter((id5) => !action.sourceListIds.includes(id5)), action.destinationListId]);
+    if (action.kind === "remove-list-items") paper.list_ids = paper.list_ids.filter((id6) => id6 !== action.listId);
+    if (action.kind === "move-list-items") paper.list_ids = unique([...paper.list_ids.filter((id6) => !action.sourceListIds.includes(id6)), action.destinationListId]);
     if (action.kind === "add-tags") paper.user_data.tags = unique([...Array.isArray(paper.user_data.tags) ? paper.user_data.tags : [], ...action.tags]);
     if (action.kind === "remove-tags" && Array.isArray(paper.user_data.tags)) paper.user_data.tags = paper.user_data.tags.filter((tag) => !action.tags.includes(tag));
     if (action.kind === "rename-tag" && Array.isArray(paper.user_data.tags)) paper.user_data.tags = unique(paper.user_data.tags.map((tag) => tag === action.tag ? action.renameTo : tag));
     if (action.kind === "set-rating") paper.user_data.rating = action.rating;
     if (action.kind === "repair-metadata") paper.article = { ...paper.article, ...action.fields };
+    if (action.kind === "repair-record-fields") {
+      const record2 = paper;
+      for (const group of ["article", "ext_ids", "custom_metadata"]) if (action.fields[group]) {
+        record2[group] = { ...record2[group] };
+        for (const [field, value] of Object.entries(action.fields[group])) {
+          if (value === "") delete record2[group][field];
+          else record2[group][field] = value;
+        }
+      }
+    }
   }
   return expected;
 }
@@ -59670,7 +59751,21 @@ var OrganizationPlans = class {
     if (action.kind === "create-list" && lists.some((list) => list.name === action.name)) throw new ReadCubeError("organization_list_name_exists");
     if ((action.kind === "rename-list" || action.kind === "add-list-items" || action.kind === "remove-list-items") && !lists.some((list) => list.id === action.listId)) throw new ReadCubeError("organization_list_not_found");
     if (action.kind === "rename-list" && lists.some((list) => list.id !== action.listId && list.name === action.name)) throw new ReadCubeError("organization_list_name_exists");
-    if (action.kind === "move-list-items" && [action.destinationListId, ...action.sourceListIds].some((id5) => !lists.some((list) => list.id === id5))) throw new ReadCubeError("organization_list_not_found");
+    if (action.kind === "reparent-list") {
+      if (!lists.some((list) => list.id === action.listId) || action.parentId !== null && !lists.some((list) => list.id === action.parentId)) throw new ReadCubeError("organization_list_not_found");
+      const visited = /* @__PURE__ */ new Set([action.listId]);
+      let parent = action.parentId;
+      while (parent !== null) {
+        if (visited.has(parent)) throw new ReadCubeError("organization_list_parent_cycle");
+        visited.add(parent);
+        const node2 = lists.find((list) => list.id === parent);
+        if (!node2) throw new ReadCubeError("organization_list_parent_unknown");
+        parent = node2.parent_id === void 0 ? null : node2.parent_id;
+      }
+      if (!this.source.reparentOrganizationList) throw new ReadCubeError("organization_action_unavailable");
+    }
+    if (action.kind === "repair-record-fields" && !this.source.repairOrganizationRecordFields) throw new ReadCubeError("organization_action_unavailable");
+    if (action.kind === "move-list-items" && [action.destinationListId, ...action.sourceListIds].some((id6) => !lists.some((list) => list.id === id6))) throw new ReadCubeError("organization_list_not_found");
     if (action.kind === "move-list-items" && action.sourceListIds.includes(action.destinationListId)) throw new ReadCubeError("organization_destination_is_source");
     const papers = [];
     for (const paperId of paperIds(action)) {
@@ -59770,6 +59865,9 @@ var OrganizationPlans = class {
         case "rename-list":
           if (before.lists.find((list) => list.id === action.listId).name !== action.name) await this.source.renameOrganizationList(libraryId, action.listId, action.name);
           break;
+        case "reparent-list":
+          if (before.lists.find((list) => list.id === action.listId).parent_id !== action.parentId) await this.source.reparentOrganizationList(libraryId, action.listId, action.parentId);
+          break;
         case "add-list-items": {
           const additions = before.papers.filter((paper) => !paper.list_ids.includes(action.listId)).map((paper) => paper.id);
           if (additions.length) {
@@ -59800,7 +59898,7 @@ var OrganizationPlans = class {
             for (const listId of sources) {
               if (!paper.list_ids.includes(listId)) continue;
               const expected = structuredClone(paper);
-              expected.list_ids = expected.list_ids.filter((id5) => id5 !== listId);
+              expected.list_ids = expected.list_ids.filter((id6) => id6 !== listId);
               paper = await runStep(paper, `remove-source:${listId}`, expected, () => this.source.removeOrganizationListItems(libraryId, listId, [paper.id]));
             }
           }
@@ -59827,6 +59925,13 @@ var OrganizationPlans = class {
           if (Object.keys(changes).length) {
             attempted.add(action.paperId);
             await this.source.repairOrganizationMetadata(libraryId, action.paperId, changes);
+          }
+          break;
+        }
+        case "repair-record-fields": {
+          if (!same(comparablePaper(before.papers[0]), comparablePaper(expectedState.papers[0]))) {
+            attempted.add(action.paperId);
+            await this.source.repairOrganizationRecordFields(libraryId, action.paperId, action.fields);
           }
           break;
         }
@@ -59933,7 +60038,7 @@ async function reconcileOrganizationReceipt(source, rawReceipt) {
   if (usesLists(receipt.action) && (receipt.before.lists === null || receipt.before.lists.some((list2) => list2.collection_id !== receipt.libraryId || list2.deleted))) throw new ReadCubeError("invalid_organization_receipt");
   if (receipt.before.lists !== null && new Set(receipt.before.lists.map((list2) => list2.id)).size !== receipt.before.lists.length) throw new ReadCubeError("invalid_organization_receipt");
   const listIds = "listId" in receipt.action ? [receipt.action.listId] : receipt.action.kind === "move-list-items" ? [receipt.action.destinationListId, ...receipt.action.sourceListIds] : [];
-  if (listIds.some((id5) => !receipt.before.lists?.some((list2) => list2.id === id5)) || receipt.action.kind === "move-list-items" && receipt.action.sourceListIds.includes(receipt.action.destinationListId)) throw new ReadCubeError("invalid_organization_receipt");
+  if (listIds.some((id6) => !receipt.before.lists?.some((list2) => list2.id === id6)) || receipt.action.kind === "move-list-items" && receipt.action.sourceListIds.includes(receipt.action.destinationListId)) throw new ReadCubeError("invalid_organization_receipt");
   const expected = expectedSnapshot(receipt.action, receipt.before);
   const generation = source.sessionGeneration;
   const outcomes = [];
@@ -60071,11 +60176,11 @@ function clean(value, paperId, field, problems) {
     return null;
   }
   const original = String(value);
-  const text = original.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
-  if (text !== original) problems.push({ paperId, field, reason: "controls_normalized_in_citation_output" });
-  return text;
+  const text3 = original.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
+  if (text3 !== original) problems.push({ paperId, field, reason: "controls_normalized_in_citation_output" });
+  return text3;
 }
-var bibEscape = (text) => text.replace(/[\\{}%&#_$^~]/g, (character) => ({
+var bibEscape = (text3) => text3.replace(/[\\{}%&#_$^~]/g, (character) => ({
   "\\": "\\textbackslash{}",
   "{": "\\{",
   "}": "\\}",
@@ -60199,13 +60304,13 @@ async function exportListBibliography(source, rawInput) {
   const members2 = (records) => records.filter((paper) => paper.list_ids.includes(input2.listId)).sort((a, b) => a.id.localeCompare(b.id));
   const firstMembers = members2(first.papers);
   const papers = members2(second.papers);
-  const signature = (papers2) => papers2.map((paper) => ({
+  const signature2 = (papers2) => papers2.map((paper) => ({
     id: paper.id,
     member: paper.list_ids.includes(input2.listId),
     ...paper.list_ids.includes(input2.listId) ? { title: paper.article.title, ext_ids: paper.ext_ids } : {}
   })).sort((a, b) => a.id.localeCompare(b.id));
   const bibliographic = (records) => records.map((paper) => ({ id: paper.id, article: paper.article, ext_ids: paper.ext_ids, custom_metadata: paper.custom_metadata }));
-  if (!isDeepStrictEqual2(signature(first.papers), signature(second.papers)) || !isDeepStrictEqual2(bibliographic(firstMembers), bibliographic(papers))) throw new ReadCubeError("bibliography_source_changed");
+  if (!isDeepStrictEqual2(signature2(first.papers), signature2(second.papers)) || !isDeepStrictEqual2(bibliographic(firstMembers), bibliographic(papers))) throw new ReadCubeError("bibliography_source_changed");
   const current = (await source.listLists(input2.libraryId)).find((list2) => list2.id === input2.listId);
   const { item_ids: _ignored, ...metadata } = list;
   const { item_ids: _ignoredAfter, ...afterMetadata } = current ?? {};
@@ -60366,8 +60471,8 @@ async function buildTextIndex(request) {
         if (pages.at(-1)?.trim() === "") pages.pop();
         const expectedPages = Math.min(entry.pageCount, input2.maxPagesPerFile);
         if (pages.length !== expectedPages) throw new Error("extracted_page_count_mismatch");
-        pages.forEach((text, index2) => {
-          if (text.trim().length === 0) return;
+        pages.forEach((text3, index2) => {
+          if (text3.trim().length === 0) return;
           entry.indexedPages++;
           passages.push({
             recordId: record2.id,
@@ -60375,7 +60480,7 @@ async function buildTextIndex(request) {
             fileSha256: entry.fileSha256,
             page: index2 + 1,
             kind: "pdf",
-            text: text.trim(),
+            text: text3.trim(),
             notesSha256: null
           });
         });
@@ -60425,7 +60530,21 @@ var searchTextIndexSchema = external_exports.object({
   maxVerifyFileBytes: external_exports.number().int().positive(),
   maxPassageChars: external_exports.number().int().min(100)
 }).strict();
+var conceptTextIndexSchema = searchTextIndexSchema.omit({ query: true, mode: true }).extend({
+  concepts: external_exports.array(external_exports.object({
+    label: external_exports.string().trim().min(1).max(200),
+    alternatives: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(20)
+  }).strict()).min(1).max(10)
+}).strict();
 async function searchTextIndex(request) {
+  return searchIndex(searchTextIndexSchema.parse(request), null);
+}
+async function searchConceptTextIndex(request) {
+  const input2 = conceptTextIndexSchema.parse(request);
+  const { concepts, ...base } = input2;
+  return searchIndex({ ...base, query: concepts[0].alternatives[0], mode: "all_terms" }, concepts);
+}
+async function searchIndex(request, concepts) {
   const input2 = searchTextIndexSchema.parse(request);
   const info = await lstat3(input2.indexPath);
   if (!info.isFile() || info.size > input2.maxIndexBytes) throw new Error("index_not_regular_or_over_budget");
@@ -60464,10 +60583,27 @@ async function searchTextIndex(request) {
     }
     const searchable = passage.text.toLowerCase().replace(/\s+/g, " ");
     const query = input2.query.toLowerCase().replace(/\s+/g, " ");
-    if (!(input2.mode === "phrase" ? searchable.includes(query) : terms.every((term) => searchable.includes(term)))) continue;
-    const start = Math.max(0, searchable.indexOf(input2.mode === "phrase" ? query : terms[0]) - Math.min(100, Math.floor(input2.maxPassageChars / 3)));
+    const matchedConcepts = concepts?.map((concept) => ({ label: concept.label, alternatives: concept.alternatives.filter((alternative) => {
+      const normalized = alternative.toLowerCase().replace(/\s+/g, " ");
+      let at = searchable.indexOf(normalized);
+      while (at >= 0) {
+        const left = at === 0 ? "" : searchable[at - 1];
+        const right = searchable[at + normalized.length] ?? "";
+        if (!/[\p{L}\p{N}_]/u.test(left) && !/[\p{L}\p{N}_]/u.test(right)) return true;
+        at = searchable.indexOf(normalized, at + 1);
+      }
+      return false;
+    }) }));
+    if (matchedConcepts ? matchedConcepts.some((concept) => concept.alternatives.length === 0) : !(input2.mode === "phrase" ? searchable.includes(query) : terms.every((term) => searchable.includes(term)))) continue;
+    const anchor2 = matchedConcepts ? matchedConcepts[0].alternatives[0].toLowerCase().replace(/\s+/g, " ") : input2.mode === "phrase" ? query : terms[0];
+    const start = Math.max(0, searchable.indexOf(anchor2) - Math.min(100, Math.floor(input2.maxPassageChars / 3)));
     const { text: _, ...metadata } = passage;
-    matches.push({ ...metadata, title: current.title, passage: passage.text.replace(/\s+/g, " ").slice(start, start + input2.maxPassageChars) });
+    matches.push({
+      ...metadata,
+      title: current.title,
+      passage: passage.text.replace(/\s+/g, " ").slice(start, start + input2.maxPassageChars),
+      ...matchedConcepts ? { matchedConcepts } : {}
+    });
   }
   const unindexed = input2.currentSnapshot.records.flatMap((record2) => record2.files.filter((file2) => !usable.has(`${record2.id}:${file2.sha256.toLowerCase()}`) || index.coverage.find((c) => c.recordId === record2.id && c.fileSha256 === file2.sha256.toLowerCase())?.status !== "indexed").map((file2) => ({ recordId: record2.id, fileSha256: file2.sha256 })));
   const missingNotes = input2.currentSnapshot.records.filter((r) => r.notes !== null && r.notes.length > 0 && !index.passages.some((p) => p.recordId === r.id && p.kind === "notes" && p.notesSha256 === digest2(r.notes))).map((r) => r.id);
@@ -60477,13 +60613,14 @@ async function searchTextIndex(request) {
     sourceObservedAt: index.sourceObservedAt,
     currentObservedAt: input2.currentSnapshot.observedAt,
     retrieval: "lexical_only",
-    mode: input2.mode,
+    mode: concepts ? "explicit_concept_expansion" : input2.mode,
+    ...concepts ? { concepts, expansionBoundary: "Explicit caller-reviewed alternatives; not semantic similarity, model inference or conceptual absence proof" } : {},
     scopeComplete: complete,
     matchingPassages: matches.length,
     resultsTruncated: matches.length > input2.maxResults,
     results: matches.slice(0, input2.maxResults),
     staleFiles: stale,
-    removedRecordIds: input2.currentSnapshot.complete ? index.recordIds.filter((id5) => !records.has(id5)) : [],
+    removedRecordIds: input2.currentSnapshot.complete ? index.recordIds.filter((id6) => !records.has(id6)) : [],
     staleNotes,
     unindexedFiles: unindexed,
     unindexedNotesRecordIds: missingNotes,
@@ -60493,7 +60630,7 @@ async function searchTextIndex(request) {
 }
 
 // src/attachment.ts
-import { createHash as createHash5, randomUUID as randomUUID4 } from "crypto";
+import { createHash as createHash6, randomUUID as randomUUID4 } from "crypto";
 import { constants as constants2 } from "fs";
 import { mkdtemp, open as open3, rm } from "fs/promises";
 import { tmpdir } from "os";
@@ -60513,18 +60650,50 @@ var attachmentInputSchema = external_exports.object({
   mediaType: external_exports.enum(["pdf", "xlsx", "zip", "csv", "text"]),
   version: external_exports.enum(["version-of-record", "accepted-manuscript", "preprint", "supplement", "unknown"]),
   sourceUrl: external_exports.string().url().nullable(),
-  identity: external_exports.object({ doi: external_exports.string().min(1), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict()
+  identity: external_exports.union([
+    external_exports.object({ doi: external_exports.string().min(1), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict(),
+    external_exports.object({ doi: external_exports.null(), title: external_exports.string().trim().min(1).max(2e3), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict()
+  ])
 }).strict();
+
+// src/source-provenance.ts
+import { createHash as createHash5 } from "crypto";
+function sourceProvenance(url2) {
+  const safe = new URL(url2);
+  safe.search = "";
+  safe.hash = "";
+  let redacted = false;
+  const seen = /* @__PURE__ */ new Set();
+  for (const [name, value] of url2.searchParams) {
+    if (seen.has(name)) {
+      redacted = true;
+      continue;
+    }
+    seen.add(name);
+    if (url2.hostname === "journals.plos.org" && (name === "id" && /^10\.1371\/journal\.[a-z]+\.\d+(?:\.[a-z]\d+)?$/i.test(value) || name === "type" && ["printable", "supplementary"].includes(value))) safe.searchParams.append(name, value);
+    else redacted = true;
+  }
+  safe.searchParams.sort();
+  return { url: safe.toString(), redacted, sourceUrlSha256: createHash5("sha256").update(url2.toString()).digest("hex") };
+}
 
 // src/attachment.ts
 var reason = (error62) => error62 instanceof ReadCubeError ? error62.code : "attachment_operation_failed";
 var key = (input2, local) => JSON.stringify([input2.libraryId, input2.paperId, local.sha256]);
+function attachmentIdentityMatches(identity, paper) {
+  if (identity.doi !== null) {
+    const expected = normalizeDoi(identity.doi).normalized;
+    return expected !== null && typeof paper.ext_ids.doi === "string" && normalizeDoi(paper.ext_ids.doi).normalized === expected;
+  }
+  if (paper.ext_ids.doi != null || typeof paper.article !== "object" || paper.article === null || !("title" in paper.article) || typeof paper.article.title !== "string") return false;
+  const title = (value) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  return title(paper.article.title) === title(identity.title);
+}
 function sourceUrl(value) {
   if (value === null) return null;
   const url2 = new URL(value);
   if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || url2.hash) throw new ReadCubeError("invalid_attachment_source_url");
-  url2.search = "";
-  return url2.toString();
+  return sourceProvenance(url2).url;
 }
 function comparable(paper) {
   const result = structuredClone(paper);
@@ -60636,10 +60805,10 @@ async function inspectAttachmentFile(input2) {
       const names = checkedZip(data, input2.maxBytes);
       if (input2.mediaType === "xlsx" && (!names.has("[Content_Types].xml") || !names.has("xl/workbook.xml"))) throw new ReadCubeError("attachment_not_xlsx");
     } else {
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
-      if (text.includes("\0") || /^\s*(?:<!doctype\s+html|<html|<form)/i.test(text)) throw new ReadCubeError("attachment_not_supported_text");
+      const text3 = new TextDecoder("utf-8", { fatal: true }).decode(data);
+      if (text3.includes("\0") || /^\s*(?:<!doctype\s+html|<html|<form)/i.test(text3)) throw new ReadCubeError("attachment_not_supported_text");
     }
-    return { local: { bytes: received, sha256: createHash5("sha256").update(data).digest("hex"), pages }, data };
+    return { local: { bytes: received, sha256: createHash6("sha256").update(data).digest("hex"), pages }, data };
   } finally {
     await handle.close();
   }
@@ -60663,9 +60832,12 @@ var AttachmentPlans = class {
     if (!parsed.success) throw new ReadCubeError("invalid_attachment_input");
     const input2 = parsed.data;
     input2.sourceUrl = sourceUrl(input2.sourceUrl);
-    const doi = normalizeDoi(input2.identity.doi).normalized;
-    if (doi === null || input2.role === "primary" && (input2.mediaType !== "pdf" || input2.version === "supplement") || input2.role === "supplement" && input2.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
-    input2.identity.doi = doi;
+    if (input2.identity.doi !== null) {
+      const doi = normalizeDoi(input2.identity.doi).normalized;
+      if (doi === null) throw new ReadCubeError("invalid_attachment_identity_or_role");
+      input2.identity.doi = doi;
+    }
+    if (input2.role === "primary" && (input2.mediaType !== "pdf" || input2.version === "supplement") || input2.role === "supplement" && input2.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
     const generation = this.source.sessionGeneration;
     const before = await this.source.getPaper(input2.libraryId, input2.paperId);
     this.#identity(input2, before);
@@ -60695,7 +60867,7 @@ var AttachmentPlans = class {
     };
   }
   #identity(input2, paper) {
-    if (paper.id !== input2.paperId || paper.collection_id !== input2.libraryId || paper.deleted || typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== input2.identity.doi) throw new ReadCubeError("attachment_record_identity_mismatch");
+    if (paper.id !== input2.paperId || paper.collection_id !== input2.libraryId || paper.deleted || !attachmentIdentityMatches(input2.identity, paper)) throw new ReadCubeError("attachment_record_identity_mismatch");
   }
   #receipt(token, plan, status, receiptReason, writeFailureReason) {
     const { input: input2, local } = plan;
@@ -60865,7 +61037,7 @@ var AttachmentPlans = class {
 };
 
 // src/acquisition.ts
-import { createHash as createHash6, randomUUID as randomUUID5 } from "crypto";
+import { createHash as createHash7, randomUUID as randomUUID5 } from "crypto";
 import { lookup as lookup3 } from "dns/promises";
 import { link as link2, lstat as lstat4, mkdtemp as mkdtemp2, rm as rm2, writeFile as writeFile4 } from "fs/promises";
 import { request as httpsRequest } from "https";
@@ -60905,9 +61077,7 @@ function checkedUrl(value) {
   return url2;
 }
 function publicUrl(url2) {
-  const safe = new URL(url2);
-  safe.search = "";
-  return safe.toString();
+  return sourceProvenance(url2).url;
 }
 var failure = (error62) => error62 instanceof ReadCubeError ? error62.code : "acquisition_failed";
 var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve, reject) => {
@@ -60945,9 +61115,14 @@ var DocumentAcquisitions = class {
     if (!parsed.success) throw new ReadCubeError("invalid_acquisition_input");
     const input2 = parsed.data;
     if (!isAbsolute7(input2.document.path)) throw new ReadCubeError("absolute_destination_required");
-    const doi = normalizeDoi(input2.document.identity.doi).normalized;
-    if (!doi || input2.document.sourceUrl === null) throw new ReadCubeError("acquisition_source_and_identity_required");
-    input2.document.identity.doi = doi;
+    if (input2.document.sourceUrl === null) throw new ReadCubeError("acquisition_source_and_identity_required");
+    if (input2.document.identity.doi === null) {
+      if (!("title" in input2.document.identity) || typeof input2.document.identity.title !== "string" || !input2.document.identity.title.trim()) throw new ReadCubeError("acquisition_source_and_identity_required");
+    } else {
+      const doi = normalizeDoi(input2.document.identity.doi).normalized;
+      if (!doi) throw new ReadCubeError("acquisition_source_and_identity_required");
+      input2.document.identity.doi = doi;
+    }
     const source = checkedUrl(input2.document.sourceUrl);
     for (const origin of input2.approvedOrigins) if (checkedUrl(origin).origin !== origin) throw new ReadCubeError("acquisition_exact_origins_required");
     for (const checked of input2.checkedSources) checkedUrl(checked.url);
@@ -60995,11 +61170,11 @@ var DocumentAcquisitions = class {
         version: input2.document.version,
         sourceKind: input2.sourceKind,
         sourceUrl: publicUrl(initial),
-        sourceUrlSha256: createHash6("sha256").update(initial.toString()).digest("hex"),
+        sourceUrlSha256: createHash7("sha256").update(initial.toString()).digest("hex"),
         checkedSources: input2.checkedSources.map((row) => ({ ...row, url: publicUrl(new URL(row.url)) })),
         supplementCoverage: input2.supplementCoverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established",
         reason: reason2,
-        identityVerification: "caller-confirmed inspected DOI/version evidence; parsing/byte validation is independent",
+        identityVerification: "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent",
         libraryWritten: false,
         retryAllowed: false
       };
@@ -61039,7 +61214,7 @@ var DocumentAcquisitions = class {
           chunks.push(Buffer.from(chunk));
         }
         const data = Buffer.concat(chunks);
-        const sha256 = createHash6("sha256").update(data).digest("hex");
+        const sha256 = createHash7("sha256").update(data).digest("hex");
         if (bytes === 0 || input2.expectedBytes !== null && bytes !== input2.expectedBytes || input2.expectedSha256 !== null && sha256 !== input2.expectedSha256.toLowerCase()) throw new ReadCubeError("acquisition_source_integrity_mismatch");
         directory = await mkdtemp2(join6(dirname3(input2.document.path), ".readcube-acquisition-"));
         const temporary = join6(directory, "file");
@@ -61071,7 +61246,11 @@ import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
 var id4 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 var saveInputSchema = external_exports.object({
   libraryId: id4,
-  record: external_exports.discriminatedUnion("kind", [external_exports.object({ kind: external_exports.literal("existing"), paperId: id4, doi: external_exports.string().min(1) }).strict(), external_exports.object({ kind: external_exports.literal("doi"), doi: external_exports.string().min(1), pageSize: external_exports.number().int().min(1).max(100), maxPages: external_exports.number().int().min(1).max(50) }).strict()]),
+  record: external_exports.union([
+    external_exports.object({ kind: external_exports.literal("existing"), paperId: id4, doi: external_exports.string().min(1) }).strict(),
+    external_exports.object({ kind: external_exports.literal("existing"), paperId: id4, doi: external_exports.null(), title: external_exports.string().trim().min(1).max(2e3) }).strict(),
+    external_exports.object({ kind: external_exports.literal("doi"), doi: external_exports.string().min(1), pageSize: external_exports.number().int().min(1).max(100), maxPages: external_exports.number().int().min(1).max(50) }).strict()
+  ]),
   files: external_exports.array(attachmentInputSchema.omit({ libraryId: true, paperId: true })).max(20),
   primaryAvailability: external_exports.object({ status: external_exports.enum(["selected", "unavailable", "not-requested"]), evidence: external_exports.string().trim().min(1).max(2e3).nullable() }).strict(),
   organization: external_exports.object({ listId: id4.nullable(), tags: external_exports.array(external_exports.string().trim().min(1).max(200)).max(100) }).strict(),
@@ -61097,16 +61276,17 @@ var PaperSavePlans = class {
     const parsed = saveInputSchema.safeParse(value);
     if (!parsed.success) throw new ReadCubeError("invalid_save_input");
     const input2 = parsed.data;
-    const doi = normalizeDoi(input2.record.doi).normalized;
+    const doi = input2.record.doi === null ? null : normalizeDoi(input2.record.doi).normalized;
+    if (input2.record.doi !== null && doi === null) throw new ReadCubeError("save_invalid_doi");
+    const identity = input2.record.doi === null ? { doi: null, title: input2.record.title, evidence: "Explicit selected record identity", confirmed: true } : { doi, evidence: "Explicit selected record identity", confirmed: true };
     const safeProvenance = (value2) => {
       const url2 = new URL(value2);
       if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || url2.hash) throw new ReadCubeError("save_invalid_provenance_url");
-      url2.search = "";
-      return url2.toString();
+      return sourceProvenance(url2).url;
     };
     for (const file2 of input2.files) if (file2.sourceUrl !== null) file2.sourceUrl = safeProvenance(file2.sourceUrl);
     for (const row of input2.sourceCoverage.checkedSources) row.url = safeProvenance(row.url);
-    if (!doi || input2.files.some((file2) => normalizeDoi(file2.identity.doi).normalized !== doi)) throw new ReadCubeError("save_file_record_doi_mismatch");
+    if (input2.files.some((file2) => doi === null ? file2.identity.doi !== null || !("title" in identity) || file2.identity.title.trim().replace(/\s+/g, " ").toLowerCase() !== identity.title.trim().replace(/\s+/g, " ").toLowerCase() : file2.identity.doi === null || normalizeDoi(file2.identity.doi).normalized !== doi)) throw new ReadCubeError("save_file_record_doi_mismatch");
     if (input2.sourceCoverage.supplements === "listed-sources-only" && (!input2.sourceCoverage.checkedSources.length || input2.sourceCoverage.checkedSources.some((row) => row.status !== "checked"))) throw new ReadCubeError("save_incomplete_source_coverage");
     if (input2.files.filter((file2) => file2.role === "primary").length > 1) throw new ReadCubeError("save_multiple_primary_files");
     if (input2.primaryAvailability.status === "selected" !== input2.files.some((file2) => file2.role === "primary") || input2.primaryAvailability.status === "unavailable" && input2.primaryAvailability.evidence === null || !input2.files.length && input2.primaryAvailability.evidence === null) throw new ReadCubeError("save_explicit_primary_availability_required");
@@ -61123,7 +61303,7 @@ var PaperSavePlans = class {
     }
     if (paperId !== null) {
       const paper = await this.source.getPaper(input2.libraryId, paperId);
-      if (paper.id !== paperId || paper.collection_id !== input2.libraryId || paper.deleted || typeof paper.ext_ids.doi !== "string" || normalizeDoi(paper.ext_ids.doi).normalized !== doi) throw new ReadCubeError("save_record_identity_mismatch");
+      if (paper.id !== paperId || paper.collection_id !== input2.libraryId || paper.deleted || !attachmentIdentityMatches(identity, paper)) throw new ReadCubeError("save_record_identity_mismatch");
       beforePaper = structuredClone(paper);
     }
     let beforeList = null;
@@ -61323,14 +61503,552 @@ var PaperSavePlans = class {
   }
 };
 
+// src/record.ts
+import { randomUUID as randomUUID7 } from "crypto";
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
+var signature = (input2) => JSON.stringify([input2.article.title.normalize("NFKC").toLowerCase(), input2.article.authors.map((author) => author.normalize("NFKC").toLowerCase()).sort(), input2.article.year]);
+var sameArticleField = (field, actual, expected) => field === "year" && (typeof actual === "number" || typeof actual === "string") ? String(actual) === expected : isDeepStrictEqual5(actual, expected);
+var ManualRecordPlans = class {
+  constructor(source) {
+    this.source = source;
+  }
+  source;
+  #plans = /* @__PURE__ */ new Map();
+  #uncertain = /* @__PURE__ */ new Set();
+  clear() {
+    this.#plans.clear();
+  }
+  async #check(libraryId, input2, budget) {
+    const libraries = await this.source.listLibraries();
+    if (!libraries.some((library) => library.id === libraryId && library.status === "active")) throw new ReadCubeError("import_library_not_accessible");
+    const scan = await readCompleteLibrary(this.source, { libraryId, ...budget });
+    const key2 = signature(input2);
+    if (scan.papers.some((paper) => {
+      if (typeof paper.article.title !== "string" || paper.article.title.normalize("NFKC").toLowerCase() !== input2.article.title.normalize("NFKC").toLowerCase()) return false;
+      if (!Array.isArray(paper.article.authors) || typeof paper.article.year !== "string" && typeof paper.article.year !== "number") return true;
+      return signature({ article: { title: paper.article.title, authors: paper.article.authors, year: String(paper.article.year), journal: "" }, custom_metadata: { date: "" } }) === key2;
+    })) throw new ReadCubeError("manual_record_duplicate_candidate");
+    return scan.papers.length;
+  }
+  async preview(libraryId, raw, budget) {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(libraryId)) throw new ReadCubeError("invalid_source_id");
+    const parsed = manualRecordSchema.safeParse(raw);
+    if (!parsed.success) throw new ReadCubeError("invalid_manual_record");
+    const input2 = parsed.data;
+    if (this.#plans.size >= 20) throw new ReadCubeError("too_many_import_plans");
+    const key2 = JSON.stringify([libraryId, signature(input2)]);
+    if (this.#uncertain.has(key2)) throw new ReadCubeError("manual_record_outcome_requires_reconciliation");
+    const generation = this.source.sessionGeneration;
+    const libraryCount = await this.#check(libraryId, input2, budget);
+    if (generation !== this.source.sessionGeneration || !this.source.connected) throw new ReadCubeError("import_session_changed");
+    const planToken = randomUUID7(), paperId = randomUUID7();
+    this.#plans.set(planToken, { libraryId, paperId, input: structuredClone(input2), generation, budget: { ...budget }, consumed: false });
+    return {
+      planToken,
+      libraryId,
+      attemptedPaperId: paperId,
+      input: input2,
+      libraryCount,
+      complete: true,
+      requiresConfirmation: true,
+      duplicatePolicy: "Exact normalized title/author/year candidates, and same-title records with missing author/year evidence, block creation; no fuzzy identity claim",
+      resolve: false,
+      merge: false,
+      files: false
+    };
+  }
+  async confirm(planToken, approval) {
+    if (approval !== "apply") throw new ReadCubeError("import_approval_required");
+    const plan = this.#plans.get(planToken);
+    if (!plan) throw new ReadCubeError("invalid_import_plan");
+    if (!this.source.connected || plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("import_session_changed");
+    if (plan.receipt) return structuredClone(plan.receipt);
+    if (plan.consumed) throw new ReadCubeError("import_plan_already_consumed");
+    plan.consumed = true;
+    const base = { libraryId: plan.libraryId, attemptedPaperId: plan.paperId, input: structuredClone(plan.input), retryAllowed: false };
+    const save = (receipt) => {
+      plan.receipt = structuredClone(receipt);
+      return receipt;
+    };
+    try {
+      await this.#check(plan.libraryId, plan.input, plan.budget);
+    } catch (error62) {
+      return save({ ...base, status: "not-attempted", reason: error62 instanceof ReadCubeError ? error62.code : "duplicate_recheck_failed", writeFailureReason: null });
+    }
+    if (plan.generation !== this.source.sessionGeneration || !this.source.connected) return save({ ...base, status: "not-attempted", reason: "import_session_changed", writeFailureReason: null });
+    const key2 = JSON.stringify([plan.libraryId, signature(plan.input)]);
+    this.#uncertain.add(key2);
+    let writeFailureReason = null;
+    try {
+      await this.source.createManualRecord(plan.libraryId, plan.paperId, plan.input);
+    } catch (error62) {
+      writeFailureReason = error62 instanceof ReadCubeError ? error62.code : "create_failed";
+    }
+    try {
+      const paper = await this.source.getPaper(plan.libraryId, plan.paperId);
+      if (plan.generation !== this.source.sessionGeneration || paper.id !== plan.paperId || paper.collection_id !== plan.libraryId || paper.deleted || Object.entries(plan.input.article).some(([field, value]) => !sameArticleField(field, paper.article[field], value)) || paper.custom_metadata?.date !== plan.input.custom_metadata.date || Object.values(paper.ext_ids).some((value) => value !== null && value !== "") || paper.files.length || paper.list_ids.length) throw new ReadCubeError("manual_record_readback_mismatch");
+      if (writeFailureReason === "import_response_identity_mismatch") throw new ReadCubeError("import_response_identity_mismatch");
+      this.#uncertain.delete(key2);
+      return save({ ...base, status: "verified", reason: writeFailureReason === null ? "exact_record_verified" : "exact_record_verified_after_write_failure", writeFailureReason });
+    } catch (error62) {
+      return save({ ...base, status: "outcome-unknown", reason: error62 instanceof ReadCubeError ? error62.code : "readback_failed", writeFailureReason });
+    }
+  }
+};
+async function reconcileManualRecordReceipt(source, raw) {
+  const id6 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+  const parsed = external_exports.object({ libraryId: id6, attemptedPaperId: id6, input: manualRecordSchema, writeFailureReason: external_exports.string().nullable() }).safeParse(raw);
+  if (!parsed.success) throw new ReadCubeError("invalid_manual_record_receipt");
+  const receipt = parsed.data, generation = source.sessionGeneration;
+  try {
+    const paper = await source.getPaper(receipt.libraryId, receipt.attemptedPaperId);
+    const matches = generation === source.sessionGeneration && paper.id === receipt.attemptedPaperId && paper.collection_id === receipt.libraryId && !paper.deleted && Object.entries(receipt.input.article).every(([field, value]) => sameArticleField(field, paper.article[field], value)) && paper.custom_metadata?.date === receipt.input.custom_metadata.date && Object.values(paper.ext_ids).every((value) => value === null || value === "") && !paper.files.length && !paper.list_ids.length;
+    const conflict = receipt.writeFailureReason === "import_response_identity_mismatch";
+    return {
+      status: matches && !conflict ? "matches-approved-result" : "requires-investigation",
+      attemptedPaperId: receipt.attemptedPaperId,
+      retryAllowed: false,
+      exactRecordMatches: matches,
+      reason: conflict ? "import_response_identity_mismatch" : matches ? "Exact active attempted record matches supplied metadata; no creation replay" : "manual_record_readback_mismatch"
+    };
+  } catch (error62) {
+    return { status: "requires-investigation", attemptedPaperId: receipt.attemptedPaperId, retryAllowed: false, reason: error62 instanceof ReadCubeError ? error62.code : "readback_failed" };
+  }
+}
+
+// src/source-inspection.ts
+import { createHash as createHash8 } from "crypto";
+import { constants as constants3 } from "fs";
+import { lstat as lstat5, mkdtemp as mkdtemp3, open as open4, realpath, rm as rm3, writeFile as writeFile5 } from "fs/promises";
+import { tmpdir as tmpdir2 } from "os";
+import { basename, isAbsolute as isAbsolute8, join as join7 } from "path";
+import { execFile as execFile4 } from "child_process";
+import { promisify as promisify4 } from "util";
+var execute2 = promisify4(execFile4);
+var network = { approvedOrigins: external_exports.array(external_exports.string().url()).min(1).max(30), maxRedirects: external_exports.number().int().min(0).max(8), maxBytes: external_exports.number().int().positive().max(8 * 1024 * 1024), maxCandidates: external_exports.number().int().min(1).max(500) };
+var inspectDocumentInputSchema = external_exports.discriminatedUnion("kind", [
+  external_exports.object({ kind: external_exports.literal("doi"), doi: external_exports.string().min(1), ...network }).strict(),
+  external_exports.object({ kind: external_exports.literal("url"), url: external_exports.string().url(), expectedDoi: external_exports.string().nullable(), ...network }).strict(),
+  external_exports.object({ kind: external_exports.literal("local-pdf"), path: external_exports.string().refine(isAbsolute8), pdftotextPath: external_exports.string().refine(isAbsolute8), expectedDoi: external_exports.string().nullable(), maxFileBytes: external_exports.number().int().positive().max(512 * 1024 * 1024), maxTextBytes: external_exports.number().int().positive().max(8 * 1024 * 1024), maxPages: external_exports.number().int().min(1).max(1e3), maxCandidates: external_exports.number().int().min(1).max(500) }).strict()
+]);
+var discoverDocumentSourcesSchema = external_exports.object({ pages: external_exports.array(external_exports.object({ url: external_exports.string().url(), kind: external_exports.enum(["publisher", "repository"]) }).strict()).min(1).max(30), expectedDoi: external_exports.string().nullable(), ...network }).strict();
+var digest3 = (value) => createHash8("sha256").update(value).digest("hex");
+var knownFailure = (error62) => error62 instanceof ReadCubeError ? error62.code : "source_inspection_failed";
+function discloseSourceUrl(value) {
+  return sourceProvenance(checkedUrl(value));
+}
+function entities(value) {
+  return value.replace(/&(?:amp|quot|apos|lt|gt|nbsp);|&#(?:x[\da-f]+|\d+);/gi, (entity) => {
+    if (entity.startsWith("&#")) {
+      const code = entity[2]?.toLowerCase() === "x" ? Number.parseInt(entity.slice(3, -1), 16) : Number.parseInt(entity.slice(2, -1), 10);
+      return code > 0 && code <= 1114111 && !(code >= 55296 && code <= 57343) ? String.fromCodePoint(code) : "\uFFFD";
+    }
+    return { "&amp;": "&", "&quot;": '"', "&apos;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " " }[entity.toLowerCase()];
+  });
+}
+function text2(value) {
+  return entities(value.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+}
+function attributes(tag) {
+  const result = {};
+  for (const match of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) result[match[1].toLowerCase()] = entities(match[2] ?? match[3] ?? match[4]);
+  return result;
+}
+function safeText(value) {
+  return value.replace(/https?:\/\/[^\s<>"']+/gi, (raw) => {
+    try {
+      const url2 = new URL(raw);
+      url2.username = "";
+      url2.password = "";
+      return sourceProvenance(url2).url;
+    } catch {
+      return "[redacted URL]";
+    }
+  });
+}
+function evidence(value, source, context) {
+  const doi = normalizeDoi(value).normalized;
+  const original = safeText(value);
+  return doi === null ? null : { doi, original, source, context, evidence: original.slice(0, 300) };
+}
+function textDois(value) {
+  const result = [];
+  const references = value.search(/(?:^|\n)\s*(?:References|Bibliography)\s*(?:\n|$)/i);
+  const urls = [...value.matchAll(/https?:\/\/[^\s<>"']+/gi)];
+  for (const match of value.matchAll(/10\.\d{4,9}\/[^\s<>"']+/g)) {
+    const url2 = urls.find((url3) => match.index >= url3.index && match.index < url3.index + url3[0].length);
+    if (url2 && !/^https?:\/\/(?:dx\.)?doi\.org\//i.test(url2[0])) continue;
+    const entry = evidence(url2?.[0] ?? match[0], "text", references >= 0 && match.index >= references ? "reference" : url2 || /doi\s*:?\s*$/i.test(value.slice(Math.max(0, match.index - 32), match.index)) ? "document-identifier" : "body-candidate");
+    if (entry) result.push(entry);
+  }
+  return result;
+}
+function mergeFiles(files) {
+  const byUrl = /* @__PURE__ */ new Map();
+  const conflictingRoles = /* @__PURE__ */ new Set();
+  for (const file2 of files) {
+    if (file2.roleConflict) {
+      conflictingRoles.add(file2.url);
+      byUrl.set(file2.url, file2);
+      continue;
+    }
+    if (conflictingRoles.has(file2.url)) continue;
+    const prior = byUrl.get(file2.url);
+    if (!prior) byUrl.set(file2.url, file2);
+    else if (prior.role === "unknown" && file2.role !== "unknown") byUrl.set(file2.url, file2);
+    else if (file2.role !== "unknown" && prior.role !== "unknown" && file2.role !== prior.role) {
+      conflictingRoles.add(file2.url);
+      byUrl.set(file2.url, { ...file2, role: "unknown", roleConflict: true, evidence: "Conflicting primary/supplement link roles; explicit inspection required" });
+    }
+  }
+  return [...byUrl.values()];
+}
+function inspectSourceHtml(html, sourceUrl2, expectedDoi, maxCandidates) {
+  const source = checkedUrl(sourceUrl2);
+  const candidates = [];
+  const meta3 = /* @__PURE__ */ new Map();
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/i)?.[1] ?? "";
+  for (const match of head.matchAll(/<meta\b[^>]*>/gi)) {
+    const attrs = attributes(match[0]);
+    const name = (attrs.name ?? attrs.property ?? "").toLowerCase();
+    const content = attrs.content;
+    if (!content) continue;
+    meta3.set(name, [...meta3.get(name) ?? [], content]);
+    if (["citation_doi", "dc.identifier", "prism.doi"].includes(name)) {
+      const entry = evidence(content, "metadata", "document-identifier");
+      if (entry) candidates.push(entry);
+    }
+  }
+  const urlDoi = source.hostname === "doi.org" || source.hostname === "dx.doi.org" ? normalizeDoi(source.toString()).normalized : source.hostname === "journals.plos.org" ? normalizeDoi(source.searchParams.get("id") ?? "").normalized : null;
+  if (urlDoi) candidates.push(evidence(urlDoi, "url", "document-identifier"));
+  const visible = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ");
+  candidates.push(...textDois(entities(visible.replace(/<[^>]*>/g, "\n"))));
+  const unique2 = [...new Map(candidates.map((entry) => [JSON.stringify([entry.doi, entry.source, entry.context]), entry])).values()];
+  const documentDois = [...new Set(unique2.filter((entry) => entry.context === "document-identifier" && entry.source !== "text").map((entry) => entry.doi))];
+  const expected = expectedDoi === null ? null : normalizeDoi(expectedDoi).normalized;
+  if (expectedDoi !== null && expected === null) throw new ReadCubeError("invalid_expected_doi");
+  const preprints = [...new Set([...text2(visible).matchAll(/\barxiv\s*:\s*((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)/gi)].map((match) => match[1]))];
+  if (source.hostname === "arxiv.org") {
+    const id6 = source.pathname.match(/^\/(?:abs|pdf)\/((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)(?:\.pdf)?$/i)?.[1];
+    if (id6) preprints.push(id6);
+  }
+  const files = [];
+  let redactedLinks = 0;
+  let unsafeLinks = 0;
+  const add = (value, role, mediaType, proof) => {
+    try {
+      const target = new URL(value, source);
+      target.hash = "";
+      const disclosure = discloseSourceUrl(target.toString());
+      if (disclosure.redacted) {
+        redactedLinks++;
+        return;
+      }
+      files.push({ url: disclosure.url, sourceUrlSha256: disclosure.sourceUrlSha256, role, mediaType, evidence: safeText(proof).slice(0, 500), version: source.hostname === "arxiv.org" ? "preprint" : source.hostname === "journals.plos.org" && role === "primary" ? "version-of-record" : "unknown" });
+    } catch {
+      unsafeLinks++;
+    }
+  };
+  for (const value of meta3.get("citation_pdf_url") ?? []) add(value, "primary", "pdf", "document citation_pdf_url metadata");
+  const blocks = [...html.matchAll(/<div\b[^>]*class=["'][^"']*\bsupplementary-material\b[^"']*["'][^>]*>([\s\S]*?)(?=<div\b[^>]*class=["'][^"']*\bsupplementary-material\b|<h2\b|$)/gi)];
+  for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const attrs = attributes(match[1]);
+    if (!attrs.href || attrs.href.startsWith("#")) continue;
+    const block = blocks.find((block2) => match.index >= block2.index && match.index < block2.index + block2[0].length);
+    const label = text2(match[2]);
+    const proof = block ? text2(block[1]) : label;
+    const suffix = attrs.href.match(/\.([a-z0-9]+)(?:[?#]|$)/i)?.[1]?.toLowerCase();
+    const knownSuffix = suffix && ["pdf", "xlsx", "xls", "csv", "zip", "docx", "txt", "fasta", "rmd", "tif", "tiff"].includes(suffix);
+    const kind = knownSuffix ? suffix : proof.match(/\((PDF|XLSX|XLS|CSV|ZIP|DOCX|TXT|FASTA|RMD|TIFF)\)/i)?.[1]?.toLowerCase() ?? null;
+    const fileEndpoint = /(?:\/|^)article\/file\?/.test(attrs.href) || /(?:download|full[- ]?text|pdf)/i.test(label);
+    if (!kind && !fileEndpoint || !knownSuffix && !fileEndpoint) continue;
+    const role = block || /supplement|supporting[- ]?information/i.test(`${attrs.class ?? ""} ${label}`) || /[?&]type=supplementary(?:&|$)/.test(attrs.href) ? "supplement" : /(?:download|full[- ]?text).*pdf|pdf.*(?:download|full[- ]?text)/i.test(label) ? "primary" : "unknown";
+    add(attrs.href, role, kind, proof);
+  }
+  const uniqueFiles = mergeFiles(files);
+  const title = meta3.get("citation_title")?.[0] ?? (text2(head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "") || null);
+  return {
+    source: discloseSourceUrl(source.toString()).url,
+    sourceSha256: digest3(html),
+    title: title === null ? null : safeText(title),
+    authors: (meta3.get("citation_author") ?? []).map(safeText),
+    doiCandidates: unique2.slice(0, maxCandidates),
+    documentDois,
+    preprintIdentifiers: [...new Set(preprints)],
+    identityStatus: expected !== null && documentDois.some((doi) => doi !== expected) ? "conflicting" : documentDois.length > 1 ? "ambiguous" : documentDois.length === 1 ? "candidate-identified" : "unresolved",
+    expectedDoi: expected,
+    files: uniqueFiles.slice(0, maxCandidates),
+    resultsTruncated: unique2.length > maxCandidates || uniqueFiles.length > maxCandidates,
+    redactedLinks,
+    unsafeLinks,
+    doiAbsenceEstablished: false,
+    supplementScope: "Only links present in this inspected HTML response; no JavaScript widgets, linked repository inventories, or exhaustive publisher claim",
+    libraryWritten: false
+  };
+}
+var DocumentSourceInspector = class {
+  constructor(resolver, transport2) {
+    this.resolver = resolver;
+    this.transport = transport2;
+  }
+  resolver;
+  transport;
+  async #page(value, policy) {
+    let url2 = checkedUrl(value);
+    const visited = /* @__PURE__ */ new Set();
+    for (const origin of policy.approvedOrigins) if (checkedUrl(origin).origin !== origin) throw new ReadCubeError("source_exact_origins_required");
+    for (let redirects = 0; redirects <= policy.maxRedirects; redirects++) {
+      if (!policy.approvedOrigins.includes(url2.origin)) return { status: "inaccessible", reason: "source_origin_not_approved", nextOrigin: url2.origin };
+      if (visited.has(url2.toString())) throw new ReadCubeError("source_redirect_loop");
+      visited.add(url2.toString());
+      const addresses = await this.resolver(url2.hostname);
+      if (!addresses.length || addresses.some((row) => !isPublicAddress(row.address))) throw new ReadCubeError("source_nonpublic_dns_rejected");
+      const response = await this.transport(url2, addresses[0]);
+      try {
+        if (response.status >= 300 && response.status < 400) {
+          if (!response.location || redirects === policy.maxRedirects) throw new ReadCubeError("source_redirect_budget_exhausted");
+          url2 = checkedUrl(new URL(response.location, url2).toString());
+          continue;
+        }
+        if (response.status !== 200) return { status: "inaccessible", reason: response.status === 401 || response.status === 403 ? "source_access_unavailable" : "source_http_failure", nextOrigin: null };
+        if (!["text/html", "application/xhtml+xml"].includes(response.mediaType)) return { status: "inaccessible", reason: "source_not_html; acquire or inspect PDF separately", nextOrigin: null };
+        const chunks = [];
+        let bytes = 0;
+        for await (const chunk of response.body) {
+          bytes += chunk.byteLength;
+          if (bytes > policy.maxBytes) throw new ReadCubeError("source_page_exceeds_budget");
+          chunks.push(Buffer.from(chunk));
+        }
+        const html = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+        if (/<(?:title|h1)[^>]*>\s*(?:sign in|log in|access denied|checking your browser|just a moment|verify you are human|captcha)/i.test(html)) return { status: "inaccessible", reason: "source_login_or_challenge_page", nextOrigin: null };
+        return { status: "checked", result: inspectSourceHtml(html, url2.toString(), policy.expectedDoi, policy.maxCandidates), reason: null, nextOrigin: null };
+      } finally {
+        response.cancel();
+      }
+    }
+    throw new ReadCubeError("source_redirect_budget_exhausted");
+  }
+  async discover(value) {
+    const parsed = discoverDocumentSourcesSchema.safeParse(value);
+    if (!parsed.success) throw new ReadCubeError("invalid_source_discovery_input");
+    const input2 = parsed.data;
+    if (input2.expectedDoi !== null && normalizeDoi(input2.expectedDoi).normalized === null) throw new ReadCubeError("invalid_expected_doi");
+    const checkedSources = [];
+    for (const page of input2.pages) {
+      try {
+        checkedSources.push({ url: discloseSourceUrl(page.url).url, kind: page.kind, ...await this.#page(page.url, input2) });
+      } catch (error62) {
+        checkedSources.push({ url: (() => {
+          try {
+            return discloseSourceUrl(page.url).url;
+          } catch {
+            return null;
+          }
+        })(), kind: page.kind, status: "failed", reason: knownFailure(error62), nextOrigin: null });
+      }
+    }
+    const files = mergeFiles(checkedSources.flatMap((page) => "result" in page ? page.result.files : []));
+    const checkedScopeComplete = checkedSources.every((page) => page.status === "checked" && "result" in page && !page.result.resultsTruncated);
+    return { checkedSources, files, checkedScopeComplete, inventoryComplete: checkedScopeComplete && checkedSources.every((page) => "result" in page && page.result.redactedLinks === 0 && page.result.unsafeLinks === 0), supplementAbsenceEstablished: false, coverage: "Listed inspected HTML sources only, not all publisher/repository files; page inspection completeness is separate from usable link inventory completeness", libraryWritten: false };
+  }
+  async inspect(value) {
+    const parsed = inspectDocumentInputSchema.safeParse(value);
+    if (!parsed.success) throw new ReadCubeError("invalid_document_inspection_input");
+    const input2 = parsed.data;
+    if (input2.kind !== "local-pdf") {
+      const doi = input2.kind === "doi" ? normalizeDoi(input2.doi).normalized : input2.expectedDoi === null ? null : normalizeDoi(input2.expectedDoi).normalized;
+      if ((input2.kind === "doi" || input2.expectedDoi !== null) && doi === null) throw new ReadCubeError("invalid_doi");
+      const url2 = input2.kind === "doi" ? `https://doi.org/${encodeURIComponent(doi)}` : input2.url;
+      return this.discover({ pages: [{ url: url2, kind: "publisher" }], expectedDoi: doi, approvedOrigins: input2.approvedOrigins, maxRedirects: input2.maxRedirects, maxBytes: input2.maxBytes, maxCandidates: input2.maxCandidates });
+    }
+    const binary = await realpath(input2.pdftotextPath).catch(() => {
+      throw new ReadCubeError("pdftotext_unavailable");
+    });
+    if (basename(binary) !== "pdftotext" || !(await lstat5(binary)).isFile()) throw new ReadCubeError("pdftotext_unavailable");
+    const handle = await open4(input2.path, constants3.O_RDONLY | constants3.O_NOFOLLOW | constants3.O_NONBLOCK).catch(() => {
+      throw new ReadCubeError("source_pdf_unreadable");
+    });
+    let bytes;
+    try {
+      const before = await handle.stat();
+      if (!before.isFile() || before.size < 1 || before.size > input2.maxFileBytes) throw new ReadCubeError("source_pdf_over_budget_or_not_regular");
+      const chunks = [];
+      let count = 0;
+      const buffer = Buffer.alloc(65536);
+      while (true) {
+        const read = await handle.read(buffer, 0, buffer.length, null);
+        if (!read.bytesRead) break;
+        count += read.bytesRead;
+        if (count > before.size || count > input2.maxFileBytes) throw new ReadCubeError("source_pdf_changed");
+        chunks.push(Buffer.from(buffer.subarray(0, read.bytesRead)));
+      }
+      const after = await handle.stat();
+      if (count !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) throw new ReadCubeError("source_pdf_changed");
+      bytes = Buffer.concat(chunks);
+    } finally {
+      await handle.close();
+    }
+    let pdf;
+    try {
+      pdf = await PDFDocument_default.load(bytes, { ignoreEncryption: false, throwOnInvalidObject: true });
+    } catch {
+      throw new ReadCubeError("source_pdf_invalid_or_encrypted");
+    }
+    const directory = await mkdtemp3(join7(tmpdir2(), "readcube-source-inspection-"));
+    try {
+      const snapshot = join7(directory, "source.pdf");
+      await writeFile5(snapshot, bytes, { flag: "wx", mode: 384 });
+      let extracted;
+      try {
+        extracted = (await execute2(binary, ["-enc", "UTF-8", "-f", "1", "-l", String(input2.maxPages), snapshot, "-"], { maxBuffer: input2.maxTextBytes, encoding: "utf8" })).stdout;
+      } catch {
+        throw new ReadCubeError("source_pdf_text_extraction_failed_or_over_budget");
+      }
+      const candidates = textDois(extracted);
+      const unique2 = [...new Map(candidates.map((entry) => [JSON.stringify([entry.doi, entry.context]), entry])).values()];
+      const documentDois = [...new Set(unique2.filter((entry) => entry.context === "document-identifier").map((entry) => entry.doi))];
+      const expected = input2.expectedDoi === null ? null : normalizeDoi(input2.expectedDoi).normalized;
+      if (input2.expectedDoi !== null && expected === null) throw new ReadCubeError("invalid_expected_doi");
+      return {
+        kind: input2.kind,
+        path: input2.path,
+        sha256: digest3(bytes),
+        bytes: bytes.length,
+        pageCount: pdf.getPageCount(),
+        inspectedPages: Math.min(input2.maxPages, pdf.getPageCount()),
+        extractionComplete: pdf.getPageCount() <= input2.maxPages,
+        title: pdf.getTitle() === void 0 ? null : safeText(pdf.getTitle()),
+        titleEvidence: extracted.split("\f")[0].split("\n").map((line) => line.trim()).filter((line) => line.length > 0).slice(0, 20).map((line) => safeText(line).slice(0, 300)),
+        authorMetadata: pdf.getAuthor() === void 0 ? null : safeText(pdf.getAuthor()),
+        doiCandidates: unique2.slice(0, input2.maxCandidates),
+        documentDois,
+        doiAbsenceEstablished: false,
+        expectedDoi: expected,
+        identityStatus: expected !== null && documentDois.some((doi) => doi !== expected) ? "conflicting" : documentDois.length > 1 ? "ambiguous" : documentDois.length === 1 ? "candidate-identified" : "unresolved",
+        preprintIdentifiers: [...new Set([...extracted.matchAll(/\barxiv\s*:\s*((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)/gi)].map((match) => match[1]))],
+        resultsTruncated: unique2.length > input2.maxCandidates,
+        boundary: extracted.trim() ? "Extracted candidates are evidence, not automatic record identity; references/versions remain separate. No external model or OCR." : "No extractable text; identity unresolved, OCR unavailable",
+        libraryWritten: false
+      };
+    } finally {
+      await rm3(directory, { recursive: true });
+    }
+  }
+};
+
+// src/text-snapshot.ts
+import { isAbsolute as isAbsolute9 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual6 } from "util";
+var id5 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+var currentTextSnapshotSchema = external_exports.object({
+  libraryId: id5,
+  paperIds: external_exports.array(id5).min(1).max(100).refine((ids) => new Set(ids).size === ids.length),
+  localFiles: external_exports.array(external_exports.object({
+    paperId: id5,
+    sha256: external_exports.string().regex(/^[a-f0-9]{64}$/i),
+    path: external_exports.string().refine(isAbsolute9)
+  }).strict()).max(500)
+}).strict();
+async function currentTextSnapshot(source, request) {
+  const input2 = currentTextSnapshotSchema.parse(request);
+  const bindings = /* @__PURE__ */ new Map();
+  for (const file2 of input2.localFiles) {
+    const key2 = `${file2.paperId}:${file2.sha256.toLowerCase()}`;
+    if (!input2.paperIds.includes(file2.paperId) || bindings.has(key2)) throw new Error("invalid_local_file_binding");
+    bindings.set(key2, file2.path);
+  }
+  const generation = source.sessionGeneration;
+  async function read() {
+    const records = [];
+    const problems = [];
+    const found = /* @__PURE__ */ new Set();
+    for (const paperId of input2.paperIds) {
+      const paper = await source.getPaper(input2.libraryId, paperId);
+      if (paper.id !== paperId || paper.collection_id !== input2.libraryId) throw new Error("snapshot_record_identity_mismatch");
+      if (paper.deleted) {
+        problems.push({ recordId: paperId, reason: "record_deleted" });
+        continue;
+      }
+      if (paper.user_data.notes === void 0) problems.push({ recordId: paperId, reason: "record_notes_projection_unknown" });
+      if (paper.files.some((file2) => file2.file_type == null)) problems.push({ recordId: paperId, reason: "file_type_projection_unknown" });
+      const files = paper.files.filter((file2) => file2.file_type?.toLowerCase() === "pdf").map((file2) => {
+        const key2 = `${paperId}:${file2.sha256.toLowerCase()}`;
+        found.add(key2);
+        return { sha256: file2.sha256.toLowerCase(), bytes: file2.size, path: bindings.get(key2) ?? null };
+      }).sort((a, b) => a.sha256.localeCompare(b.sha256));
+      records.push({ id: paperId, title: paper.article.title ?? null, notes: paper.user_data.notes ?? null, files });
+    }
+    for (const [key2] of bindings) if (!found.has(key2)) throw new Error("local_binding_not_current_attached_pdf");
+    return { records, problems };
+  }
+  const first = await read(), second = await read();
+  if (generation !== source.sessionGeneration) throw new Error("snapshot_session_changed");
+  if (!isDeepStrictEqual6(first, second)) throw new Error("snapshot_source_changed");
+  return {
+    snapshot: textSnapshotSchema.parse({
+      libraryId: input2.libraryId,
+      observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      complete: second.problems.length === 0,
+      records: second.records
+    }),
+    problems: second.problems,
+    verification: "two current service reads of explicit selected records; local bytes are verified separately by index build/search",
+    scope: "selected-records-only"
+  };
+}
+var buildCurrentTextIndexSchema = currentTextSnapshotSchema.extend(
+  buildTextIndexSchema.omit({ snapshot: true }).shape
+).strict();
+async function buildCurrentTextIndex(source, request) {
+  const input2 = buildCurrentTextIndexSchema.parse(request);
+  const fresh = await currentTextSnapshot(source, { libraryId: input2.libraryId, paperIds: input2.paperIds, localFiles: input2.localFiles });
+  const built = await buildTextIndex({
+    destination: input2.destination,
+    snapshot: fresh.snapshot,
+    pdftotextPath: input2.pdftotextPath,
+    maxFileBytes: input2.maxFileBytes,
+    maxPagesPerFile: input2.maxPagesPerFile,
+    maxTextBytesPerFile: input2.maxTextBytesPerFile
+  });
+  return { ...built, currentServiceVerification: fresh.verification, snapshotProblems: fresh.problems, scope: fresh.scope };
+}
+var searchCurrentTextIndexSchema = currentTextSnapshotSchema.extend(
+  searchTextIndexSchema.omit({ currentSnapshot: true }).shape
+).strict();
+async function searchCurrentTextIndex(source, request) {
+  const { libraryId, paperIds: paperIds2, localFiles, ...query } = searchCurrentTextIndexSchema.parse(request);
+  const fresh = await currentTextSnapshot(source, { libraryId, paperIds: paperIds2, localFiles });
+  return {
+    ...await searchTextIndex({ ...query, currentSnapshot: fresh.snapshot }),
+    currentServiceVerification: fresh.verification,
+    snapshotProblems: fresh.problems,
+    scope: fresh.scope
+  };
+}
+var searchCurrentConceptIndexSchema = currentTextSnapshotSchema.extend(
+  conceptTextIndexSchema.omit({ currentSnapshot: true }).shape
+).strict();
+async function searchCurrentConceptIndex(source, request) {
+  const { libraryId, paperIds: paperIds2, localFiles, ...query } = searchCurrentConceptIndexSchema.parse(request);
+  const fresh = await currentTextSnapshot(source, { libraryId, paperIds: paperIds2, localFiles });
+  return {
+    ...await searchConceptTextIndex({ ...query, currentSnapshot: fresh.snapshot }),
+    currentServiceVerification: fresh.verification,
+    snapshotProblems: fresh.problems,
+    scope: fresh.scope
+  };
+}
+
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.7.0" });
+var server = new McpServer({ name: "readcube", version: "0.8.0" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
 var attachments = new AttachmentPlans(readcube);
 var acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport);
 var saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
+var manualRecords = new ManualRecordPlans(readcube);
+var sourceInspector = new DocumentSourceInspector(publicDnsResolver, publicHttpsTransport);
 var sessionQueue = Promise.resolve();
 function withSession(operation) {
   const result = sessionQueue.then(async () => {
@@ -61359,7 +62077,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.7.0",
+        version: "0.8.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
@@ -61396,16 +62114,25 @@ server.registerTool(
           "resume_document_attachment",
           "preview_paper_save",
           "confirm_paper_save",
-          "resume_paper_save"
+          "resume_paper_save",
+          "preview_manual_record",
+          "confirm_manual_record",
+          "reconcile_manual_record_receipt",
+          "inspect_document_input",
+          "discover_document_sources",
+          "build_current_text_index",
+          "search_current_text_index",
+          "search_current_concept_index"
         ],
         attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
           live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair", "combined filters over 1979 current records", "four bibliography formats with exact count/hash verification", "public acquisition of two repository PDFs with parsing/hash and visual identity checks"],
-          syntheticOnly: ["merged:null validator fix and batch continuation", "title/journal repair", "rotated/cropped source-page extension", "list rename and selected membership/tag removal or moves", "local PDF/record-note lexical index", "attachment and combined-save recovery"],
-          pending: ["live server import acceptance after merged:null validator fix", "scoped new organization write acceptance", "verified upload origin and live attachment acceptance", "user-reviewed local text-search coverage", "user recommendation-quality evaluation", "source-exact annotation styling"]
+          livePhase123: ["post-fix DOI import", "DOI-less creation with independently reconciled numeric year", "list rename/nesting and selected membership/tag moves/removals with restoration", "title/journal/date/year/identifier/custom bibliographic metadata patches and exact restoration", "public publisher identity and 24-link supplement inventory", "primary PDF and PDF/XLSX supplement attachment with exact role/hash/redownload verification", "exact ReadCube S3 bucket upload destination", "existing-file primary promotion and exact restoration without reupload", "lost-PUT acknowledgement with restart-assisted exact-state recovery and no retransmission", "combined save with explicit incomplete source coverage", "scoped PDF/record-note phrase and concept-expansion search with current service snapshots"],
+          syntheticOnly: ["normal manual-create numeric-year receipt", "rotated/cropped source-page extension", "process-local interrupted-upload resume and concurrent-state fault cases"],
+          pending: ["user recommendation-quality evaluation", "source-exact annotation styling"]
         },
-        planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"]
+        planned: ["semantic retrieval and OCR", "additional PDF geometry and source-style support", "figure extraction", "unconfigured collection-defined fields"]
       })
     }]
   })
@@ -61475,6 +62202,7 @@ server.registerTool("connect_readcube", {
   organization.clear();
   attachments.clear();
   saves.clear();
+  manualRecords.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 server.registerTool("preview_doi_import", {
@@ -61512,8 +62240,34 @@ server.registerTool("disconnect_readcube", {
   organization.clear();
   attachments.clear();
   saves.clear();
+  manualRecords.clear();
   return readcube.disconnect();
 }));
+server.registerTool("preview_manual_record", {
+  description: "Preview a DOI-less record with explicit title, authors, year, journal and date after a complete current-library duplicate scan. Missing fields use explicit empty strings/arrays. No identifier resolution, fuzzy adoption, merging, files or library writes. Review inspected source identity first.",
+  inputSchema: { libraryId: sourceId, record: manualRecordSchema, pageSize: scanSchema.pageSize, maxPages: scanSchema.maxPages },
+  annotations: readAnnotations
+}, async ({ libraryId, record: record2, pageSize, maxPages }) => withSession(() => manualRecords.preview(libraryId, record2, { pageSize, maxPages })));
+server.registerTool("confirm_manual_record", {
+  description: "Create one approved manual record after repeating the complete duplicate scan. Verifies exact attempted ID, metadata and absence of identifiers/files/lists. Never repeats creation; contradictory acknowledgements stay uncertain. Retain the receipt for read-only reconciliation after restart.",
+  inputSchema: { planToken: external_exports.string().uuid(), confirmation: external_exports.literal("apply") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
+}, async ({ planToken, confirmation }) => withSession(() => manualRecords.confirm(planToken, confirmation)));
+server.registerTool("reconcile_manual_record_receipt", {
+  description: "Compare a saved manual-create receipt with its exact current record, without replaying creation or overriding contradictory acknowledgement evidence.",
+  inputSchema: { receipt: external_exports.record(external_exports.string(), external_exports.unknown()) },
+  annotations: readAnnotations
+}, async ({ receipt }) => withSession(() => reconcileManualRecordReceipt(readcube, receipt)));
+server.registerTool("inspect_document_input", {
+  description: "Inspect an explicit DOI, public HTML URL or local PDF for candidate identifiers, title/authors and version evidence. Exact origins and all budgets are required. Local PDF extraction uses an explicit installed pdftotext. Conflicts, references, access failures and unresolved identity remain visible. No import, attachment, OCR or external model.",
+  inputSchema: { input: inspectDocumentInputSchema },
+  annotations: readAnnotations
+}, async ({ input: input2 }) => withSession(() => sourceInspector.inspect(input2)));
+server.registerTool("discover_document_sources", {
+  description: "Inspect listed public publisher/repository HTML pages for primary and PDF/non-PDF supplemental links. Conflicting roles remain unknown; redacted or unsafe links make the usable inventory incomplete. Exact origins and budgets required. Never establishes exhaustive publisher coverage or supplement absence; no library writes or access bypass.",
+  inputSchema: discoverDocumentSourcesSchema.shape,
+  annotations: readAnnotations
+}, async (input2) => withSession(() => sourceInspector.discover(input2)));
 server.registerTool("resolve_document_input", {
   description: "Normalize an explicit DOI or a caller-identified URL/local file. Does not fetch sources, extract a DOI, prove identity, or create a record; unresolved identity needs inspected evidence before a save preview.",
   inputSchema: { input: external_exports.discriminatedUnion("kind", [
@@ -61524,7 +62278,7 @@ server.registerTool("resolve_document_input", {
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async ({ input: input2 }) => withSession(() => resolveDocumentInput(input2)));
 server.registerTool("preview_document_acquisition", {
-  description: "Preview one explicitly inspected public HTTPS document download to a NEW local path. Requires exact approved redirect origins, limits, DOI/version evidence and scoped supplement coverage. No download or library writes. No automatic publisher crawl, institutional authentication, or exhaustive supplement claim.",
+  description: "Preview one explicitly inspected public HTTPS document download to a NEW local path. Requires exact approved redirect origins, limits, DOI or explicit DOI-less title identity/version evidence and scoped supplement coverage. No download or library writes. No institutional authentication or exhaustive supplement claim.",
   inputSchema: acquisitionInputSchema.shape,
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async (input2) => withSession(() => acquisitions.preview(input2)));
@@ -61534,12 +62288,12 @@ server.registerTool("confirm_document_acquisition", {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
 }, async ({ planToken, confirmation }) => withSession(() => acquisitions.confirm(planToken, confirmation)));
 server.registerTool("preview_document_attachment", {
-  description: "Preview attaching one inspected local file to an exact DOI-bearing record. Binds local bytes, current descriptors and primary identity. Report blockedReason: new uploads are disabled until an exact upload origin is live-verified. Existing same-hash files are verified without reupload; primary replacement must be explicit.",
+  description: "Preview attaching one inspected local file to an exact record by DOI or explicit DOI-less title evidence. Binds local bytes, current descriptors and primary identity. Uploads accept only the live-verified ReadCube S3 bucket. Existing same-hash files are verified without reupload; primary replacement must be explicit.",
   inputSchema: attachmentInputSchema.shape,
   annotations: readAnnotations
 }, async (input2) => withSession(() => attachments.preview(input2)));
 server.registerTool("confirm_document_attachment", {
-  description: "Apply an explicitly approved attachment preview once. Verify exact saved descriptors, roles and redownloaded bytes. Never repeat uncertain initiation or upload; no deletion/rollback. Check blocked/pending/outcome-unknown receipts. Current production upload-origin gate blocks new attachments before initiation.",
+  description: "Apply an explicitly approved attachment preview once. Verify exact saved descriptors, roles and redownloaded bytes. Never repeat uncertain initiation or upload; no deletion/rollback. Check blocked/pending/outcome-unknown receipts. Unknown upload destinations fail closed and receive no session credentials.",
   inputSchema: { planToken: external_exports.string().uuid(), confirmation: external_exports.literal("attach") },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
 }, async ({ planToken, confirmation }) => withSession(() => attachments.confirm(planToken, confirmation)));
@@ -61564,12 +62318,12 @@ server.registerTool("resume_paper_save", {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
 }, async ({ planToken, confirmation }) => withSession(() => saves.resume(planToken, confirmation)));
 server.registerTool("preview_organization_change", {
-  description: "Preview one explicit action: create/rename a list, add/remove/move selected memberships, add/remove/rename selected tags, set/clear a rating, or repair title/authors/journal using stated evidence. Moves verify the destination before removing named sources; unrelated memberships/tags remain. Reads current preconditions and returns a session-bound token; no library writes. Membership comes from paper.list_ids, not shallow list.item_ids. No record/list deletion, nested-list reparenting or identifier/custom-field/date repair.",
+  description: "Preview one explicit list create/rename/reparent, selected membership/tag change, rating, or evidence-backed bibliographic metadata repair. Date changes require matching year; empty strings explicitly clear supported fields. Moves verify destination before source removal; unrelated state is preserved. No deletion, DOI replacement or arbitrary custom fields. Membership comes from paper.list_ids, not shallow item_ids.",
   inputSchema: { libraryId: sourceId, action: organizationActionSchema },
   annotations: readAnnotations
 }, async ({ libraryId, action }) => withSession(() => organization.preview(libraryId, action)));
 server.registerTool("confirm_organization_change", {
-  description: "Apply an approved organization preview token once. Requires confirmation=apply, rechecks preview state, and independently verifies exact resulting fields and preserved projected metadata. Lost responses are reconciled by a read; list creation requires the exact returned ID. Consumed tokens return cached receipts without dispatch. Uncertain targets stay blocked in this process. Preserve receipts and inspect exact records before any manual retry after restart. No deletes or identifier/custom-field/date repair.",
+  description: "Apply an approved organization preview token once. Recheck preview state and verify exact resulting fields plus preserved projected metadata. Lost responses are reconciled by a read; list creation requires exact returned ID. Consumed tokens return cached receipts without dispatch. Uncertain targets stay blocked. Preserve receipts across restart. No deletion or automatic rollback.",
   inputSchema: { planToken: external_exports.string().uuid(), confirmation: external_exports.literal("apply") },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
 }, async ({ planToken, confirmation }) => withSession(() => organization.confirm(planToken, confirmation)));
@@ -61618,6 +62372,21 @@ server.registerTool("search_local_text_index", {
   inputSchema: searchTextIndexSchema.shape,
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async (input2) => withSession(() => searchTextIndex(input2)));
+server.registerTool("build_current_text_index", {
+  description: "Build a private local PDF/record-note index from two current service reads of explicit selected records and verified local PDF bindings. Requires a NEW directory, explicit installed pdftotext and limits. No automatic downloads, OCR, external models or library writes. Reports unknown/missing/textless sources; never implies whole-library coverage.",
+  inputSchema: buildCurrentTextIndexSchema.shape,
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
+}, async (input2) => withSession(() => buildCurrentTextIndex(readcube, input2)));
+server.registerTool("search_current_text_index", {
+  description: "Search private indexed PDF pages and record notes by phrase/all terms after two fresh service reads of explicit selected records. Verifies bound local bytes and suppresses stale/removed sources. Returns record/hash/page passages and coverage. Lexical only; incomplete coverage cannot prove absence.",
+  inputSchema: searchCurrentTextIndexSchema.shape,
+  annotations: readAnnotations
+}, async (input2) => withSession(() => searchCurrentTextIndex(readcube, input2)));
+server.registerTool("search_current_concept_index", {
+  description: "Search an explicit private index using caller-supplied concept phrase alternatives: OR within each concept, AND across concepts on a page/note. Fresh current-service scope and local-byte checks apply. Evidence-backed lexical expansion, not embedding/semantic search or inferred synonyms; no model calls or library writes.",
+  inputSchema: searchCurrentConceptIndexSchema.shape,
+  annotations: readAnnotations
+}, async (input2) => withSession(() => searchCurrentConceptIndex(readcube, input2)));
 server.registerTool("get_paper", {
   description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials. Use get_annotations for annotation bodies.",
   inputSchema: { libraryId: sourceId, paperId: sourceId },

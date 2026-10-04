@@ -77,6 +77,18 @@ test("unverified upload origin blocks a file-bearing new-record save before any 
   assert.deepEqual(f.calls, { import: 0, attachment: 0, organization: 0 });
 }));
 
+test("existing DOI-less record saves files by exact identity without invoking DOI import", () => using(async f => {
+  f.paper.ext_ids = {};
+  f.input.record = { kind: "existing", paperId: "paper", doi: null, title: "Unchanged" };
+  for (const file of f.input.files) file.identity = { doi: null, title: "Unchanged", evidence: "Inspected supplied document", confirmed: true };
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "save");
+  assert.equal(receipt.status, "verified", receipt.reason!); assert.equal(receipt.doi, null);
+  assert.equal(f.calls.import, 0); assert.equal(receipt.files.length, 2);
+  f.input.files[0]!.identity = { doi: null, title: "Wrong paper", evidence: "Mismatch", confirmed: true };
+  await assert.rejects(f.plans.preview(f.input), /save_file_record_doi_mismatch/);
+}));
+
 test("concurrent same-hash descriptor drift and destination rename cannot be adopted into refreshed approval", async () => {
   for (const mode of ["mutateDescriptorAfterFirst", "mutateListAfterFirst"] as const) await using(async f => {
     f.controls[mode] = true; const preview = await f.plans.preview(f.input);
