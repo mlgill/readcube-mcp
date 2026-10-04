@@ -2,6 +2,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { normalizeDois } from "./doi.js";
 import { inspectEnvironment } from "./environment.js";
 import { verifyDownload } from "./documents.js";
@@ -25,8 +28,15 @@ import { exportReadingPacket, readingPacketSchema, readReadingEvidence, readRead
 import { ReadingPlans, readingActionSchema, readingReceiptSchema } from "./reading-state.js";
 import { extractAnnotationContext, annotationContextSchema } from "./annotation-context.js";
 import { SmartListPlans, nativeQuerySchema, smartListCreateSchema, smartListMembersSchema, queryLibraryStable, smartListMembers } from "./smart-lists.js";
+import { TagManagementPlans, inventoryTags, tagInventorySchema, tagConsolidationSchema } from "./tag-management.js";
+import { ListManagementPlans, listManagementInputSchema } from "./list-management.js";
+import { SmartListManagementPlans, smartListManagementInputSchema } from "./smart-list-management.js";
+import { PaperManagementPlans, paperManagementActionSchema } from "./paper-management.js";
+import { exportBulkReview, bulkReviewSchema } from "./bulk-review.js";
+import { LibraryManagementPlans, libraryManagementActionSchema } from "./library-management.js";
+import { CrossLibraryCopyPlans, crossLibraryCopyInputSchema } from "./cross-library.js";
 
-const server = new McpServer({ name: "readcube", version: "0.10.0" });
+const server = new McpServer({ name: "readcube", version: "0.11.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
@@ -36,6 +46,23 @@ const saves = new PaperSavePlans(readcube, doiImporter, attachments, organizatio
 const manualRecords = new ManualRecordPlans(readcube);
 const readingPlans = new ReadingPlans(readcube);
 const smartPlans = new SmartListPlans(readcube);
+// One canonical directory across all management tools and restarts. Callers
+// cannot choose another directory to evade unresolved target reservations.
+const managementJournalDirectory = join(homedir(), ".local", "state", "readcube-management-journals");
+async function prepareManagementJournal() {
+  await mkdir(managementJournalDirectory, { recursive: true, mode: 0o700 });
+  return managementJournalDirectory;
+}
+function checkedManagementJournal(path: string) {
+  if (dirname(resolve(path)) !== managementJournalDirectory || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl$/i.test(basename(path))) throw new ReadCubeError("management_receipt_directory_mismatch");
+  return resolve(path);
+}
+const tagManagement = new TagManagementPlans(readcube, managementJournalDirectory);
+const listManagement = new ListManagementPlans(readcube);
+const smartManagement = new SmartListManagementPlans(readcube);
+const paperManagement = new PaperManagementPlans(readcube);
+const libraryManagement = new LibraryManagementPlans(readcube);
+const crossLibraryCopies = new CrossLibraryCopyPlans(readcube);
 const sourceInspector = new DocumentSourceInspector(publicDnsResolver, publicHttpsTransport);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight operation. Local helper tools remain independent of this queue.
@@ -67,16 +94,27 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.10.0",
+        version: "0.11.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
           "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save", "preview_manual_record", "confirm_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "build_current_text_index", "search_current_text_index", "search_current_concept_index",
           "export_reading_packet", "read_reading_evidence", "export_reading_region", "extract_annotation_context", "preview_reading_change", "confirm_reading_change", "reconcile_reading_receipt",
-          "list_smart_lists", "query_library", "get_smart_list_papers", "preview_smart_list", "confirm_smart_list"],
+          "list_smart_lists", "query_library", "get_smart_list_papers", "preview_smart_list", "confirm_smart_list",
+          "inventory_tags", "preview_tag_consolidation", "confirm_tag_consolidation", "reconcile_tag_consolidation", "preview_tag_restoration",
+          "preview_list_management", "confirm_list_management", "reconcile_list_management", "preview_smart_list_management", "confirm_smart_list_management", "reconcile_smart_list_management",
+          "inspect_paper_management", "find_duplicate_candidates", "inspect_paper_operation_readiness", "preview_paper_management", "confirm_paper_management", "reconcile_paper_management", "export_bulk_review",
+          "inspect_shared_library", "inspect_library_operation_readiness", "preview_library_settings", "confirm_library_settings", "reconcile_library_settings",
+          "preview_cross_library_copy", "confirm_cross_library_copy", "reconcile_cross_library_copy"],
         attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
+          management: {
+            sourceBacked: ["tag set, list deletion/reparent, smart-list edit/delete/sharing, narrow paper metadata PATCH, shared-library name/description PATCH, single-record no-merge cross-library copy"],
+            liveReadOnly: ["explicit capability booleans for personal and two shared libraries", "ordinary and smart-list detail reads", "unpaginated inventory shape; absent public state preserved as unknown"],
+            liveWrites: [],
+            limits: ["unknown public state blocks list deletion/sharing", "paper delete/restore/merge and library invitations/role/public controls unavailable", "cross-library content preservation not yet live verified", "bulk review is an offline snapshot, not live progress"],
+          },
           liveSmartLists: ["source client: scRNA saved-rule reads and two complete 132-record result snapshots", "built MCP: three requested tag-query smart lists created and exact definitions independently verified", "full 2025-record tag scan independently confirms no existing records carry the three requested tags"],
           live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair", "combined filters over 1979 current records", "four bibliography formats with exact count/hash verification", "public acquisition of two repository PDFs with parsing/hash and visual identity checks"],
           livePhase123: ["post-fix DOI import", "DOI-less creation with independently reconciled numeric year", "list rename/nesting and selected membership/tag moves/removals with restoration", "title/journal/date/year/identifier/custom bibliographic metadata patches and exact restoration", "public publisher identity and 24-link supplement inventory", "primary PDF and PDF/XLSX supplement attachment with exact role/hash/redownload verification", "exact ReadCube S3 bucket upload destination", "existing-file primary promotion and exact restoration without reupload", "lost-PUT acknowledgement with restart-assisted exact-state recovery and no retransmission", "combined save with explicit incomplete source coverage", "scoped PDF/record-note phrase and concept-expansion search with current service snapshots"],
@@ -151,6 +189,93 @@ const scanSchema = {
   cursor: z.string().uuid().nullable(),
 };
 
+server.registerTool("inventory_tags", {
+  description: "Inventory exact tag names/counts/record IDs after two stable complete-library scans. Missing tag fields stay unknown and are reported, never silently empty. Does not infer hierarchy or normalize names.",
+  inputSchema: tagInventorySchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => inventoryTags(readcube,input)));
+server.registerTool("preview_tag_consolidation", {
+  description: "Preview explicit alias/name/hierarchical-tag mappings on exact selected records. Requires verified tag-write capability and stable complete scope. Merge aliases simultaneously, preserve unrelated tags and membership; no inferred slash hierarchy. Review each before/after before confirming.",
+  inputSchema: tagConsolidationSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => tagManagement.preview(input)));
+server.registerTool("confirm_tag_consolidation", {
+  description: "Apply a reviewed tag consolidation/restoration token once with durable private write-ahead per-item receipts and exact readback. Stop on failed/uncertain responses; never blind-retry. Alias merges have no global inverse; restoration needs a separate exact-state preview.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("apply") }, annotations: { readOnlyHint:false, destructiveHint:true, openWorldHint:true },
+}, async ({planToken,confirmation}) => withSession(async () => { await prepareManagementJournal(); return tagManagement.confirm(planToken,confirmation); }));
+server.registerTool("reconcile_tag_consolidation", {
+  description: "Read-only comparison of a durable tag receipt and current exact records. Never repeats mutations or releases unresolved dispatch reservations.",
+  inputSchema: { journalPath:z.string().min(1), libraryId:sourceId }, annotations:readAnnotations,
+}, async ({journalPath,libraryId}) => withSession(() => tagManagement.reconcile(checkedManagementJournal(journalPath),libraryId)));
+server.registerTool("preview_tag_restoration", {
+  description: "Preview restoration of selected exact per-record tags from a verified completed consolidation receipt. Current record state must still equal the approved result. No automatic undo or restoration after uncertain writes.",
+  inputSchema: {journalPath:z.string().min(1),libraryId:sourceId,selectedPaperIds:z.array(sourceId).min(1).max(10000)}, annotations:readAnnotations,
+}, async ({journalPath,libraryId,selectedPaperIds}) => withSession(() => tagManagement.previewRestoration(checkedManagementJournal(journalPath),libraryId,selectedPaperIds)));
+server.registerTool("preview_list_management", {
+  description: "Preview deletion of one verified empty, childless, explicitly unshared ordinary list, or explicit reparent mappings for flatten/reorganization. Validate stable full paper/list scope, permissions, cycles and name collisions; preserve papers and other lists. Unknown public state blocks deletion. No paper deletion.",
+  inputSchema:listManagementInputSchema.shape,annotations:readAnnotations,
+}, async input => withSession(() => listManagement.preview(input)));
+server.registerTool("confirm_list_management", {
+  description: "Apply one reviewed list-management token with durable per-step receipts, current permission/scope checks and readback. Deleted lists have no guaranteed undo. Failed/unknown acknowledgments stop the batch and block replay.",
+  inputSchema:{planToken:z.string().uuid(),confirmation:z.literal("apply")},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},
+}, async ({planToken,confirmation}) => withSession(async () => listManagement.confirm(planToken,confirmation,await prepareManagementJournal())));
+server.registerTool("reconcile_list_management", {
+  description:"Read-only exact-state comparison of a saved ordinary-list management journal. Does not authorize retry, rollback or automatic lock release.",inputSchema:{journalPath:z.string().min(1)},annotations:readAnnotations,
+}, async ({journalPath}) => withSession(() => listManagement.reconcile(checkedManagementJournal(journalPath))));
+server.registerTool("preview_smart_list_management", {
+  description:"Preview exact saved-rule/name/sort edits, deletion or separate public-sharing changes. Show query membership impact, require explicit permission and stable full scope; missing sharing state blocks delete/share. Enabling public sharing exposes content externally and needs explicit user approval.",inputSchema:smartListManagementInputSchema.shape,annotations:readAnnotations,
+}, async input => withSession(() => smartManagement.preview(input)));
+server.registerTool("confirm_smart_list_management", {
+  description:"Apply one approved saved smart-list change once with durable receipt, current permission/scope checks and independent readback. No guaranteed undo for deletion or already disclosed public content. No retries after uncertain writes.",inputSchema:{planToken:z.string().uuid(),confirmation:z.literal("apply")},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},
+}, async ({planToken,confirmation}) => withSession(async () => smartManagement.confirm(planToken,confirmation,await prepareManagementJournal())));
+server.registerTool("reconcile_smart_list_management", {
+  description:"Read-only reconciliation of an exact saved smart-list management journal. Current state matches cannot override contradictory acknowledgments or authorize replay.",inputSchema:{journalPath:z.string().min(1)},annotations:readAnnotations,
+}, async ({journalPath}) => withSession(() => smartManagement.reconcile(checkedManagementJournal(journalPath))));
+server.registerTool("inspect_paper_management", {
+  description:"Read actual library capabilities and collection-defined field types; report supported metadata changes and gaps. Visibility is not write permission.",inputSchema:{libraryId:sourceId},annotations:readAnnotations,
+}, async ({libraryId}) => withSession(() => paperManagement.inspect(libraryId)));
+server.registerTool("find_duplicate_candidates", {
+  description:"Read-only duplicate candidates from two stable full-library scans. DOI/title matches require human review; preprint/publication differences are not auto-merged. No deletion or merging.",inputSchema:{libraryId:sourceId,pageSize:scanSchema.pageSize,maxPages:scanSchema.maxPages},annotations:readAnnotations,
+}, async ({libraryId,pageSize,maxPages}) => withSession(() => paperManagement.duplicates(libraryId,{pageSize,maxPages})));
+server.registerTool("inspect_paper_operation_readiness", {
+  description:"Read exact target records and explain current blockers for delete/merge/copy/move/restore. This is a readiness report, not an executable preview; full copy/merge preservation and paper restore remain unverified.",inputSchema:{libraryId:sourceId,paperIds:z.array(sourceId).min(1).max(100),operation:z.enum(["delete","merge","copy","move","restore"])},annotations:readAnnotations,
+}, async ({libraryId,paperIds,operation}) => withSession(() => paperManagement.readiness(libraryId,paperIds,operation)));
+server.registerTool("preview_paper_management", {
+  description:"Preview explicit star/color, evidence-backed same-work DOI correction without resolver/merge, or supported collection-defined text field changes. Check actual permission, exact identity, full raw preservation snapshots and DOI collisions. Unknown custom-field types stay unsupported.",inputSchema:{libraryId:sourceId,action:paperManagementActionSchema,pageSize:scanSchema.pageSize,maxPages:scanSchema.maxPages},annotations:readAnnotations,
+}, async ({libraryId,action,pageSize,maxPages}) => withSession(() => paperManagement.preview(libraryId,action,{pageSize,maxPages})));
+server.registerTool("confirm_paper_management", {
+  description:"Apply a reviewed narrow metadata token once, preserving unrelated raw metadata, files and annotations. Persist private digest-based evidence before dispatch. Failed/uncertain acknowledgments block replay; no automatic deletion, merge, resolver or file change.",inputSchema:{planToken:z.string().uuid(),confirmation:z.literal("apply")},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},
+}, async ({planToken,confirmation}) => withSession(async () => paperManagement.confirm(planToken,confirmation,await prepareManagementJournal())));
+server.registerTool("reconcile_paper_management", {
+  description:"Read-only digest verification for an exact private paper-management journal after restart. Retains acknowledgment uncertainty; no replay or automatic undo.",inputSchema:{journalPath:z.string().min(1)},annotations:readAnnotations,
+}, async ({journalPath}) => withSession(() => paperManagement.reconcile(checkedManagementJournal(journalPath))));
+server.registerTool("export_bulk_review", {
+  description:"Create a private offline HTML review of proposed changes, selectable/editable proposals and per-item outcome snapshot. Exported selections require fresh previews and approval; the page never writes to ReadCube and is not live progress. Never mark irreversible operations undoable.",inputSchema:{path:z.string().min(1),review:bulkReviewSchema},annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},
+}, async ({path,review}) => withSession(() => exportBulkReview(path,review)));
+server.registerTool("inspect_shared_library", {
+  description:"Read stable shared-library settings, actual permissions and current member-role inventory. No member notifications or changes; report unsupported administrative mutations explicitly.",inputSchema:{libraryId:sourceId},annotations:readAnnotations,
+}, async ({libraryId}) => withSession(() => libraryManagement.inspect(libraryId)));
+server.registerTool("inspect_library_operation_readiness", {
+  description:"Explain verification gaps for library creation, invitations, role/permission changes, public sharing and library lifecycle actions. Read-only readiness, not an executable preview; these mutations remain unavailable.",inputSchema:{libraryId:sourceId,operation:z.enum(["create-library","invite-member","change-member-role","remove-member","change-role-permissions","public-sharing","delete-library","archive-library","restore-library"])},annotations:readAnnotations,
+}, async ({libraryId,operation}) => withSession(() => libraryManagement.readiness(libraryId,operation)));
+server.registerTool("preview_library_settings", {
+  description:"Preview name/description changes to an exact active shared library with verified owner/admin capability. Null explicitly leaves a field unchanged. Preserve membership, roles, permissions and public state; no invitations/notifications or sharing changes.",inputSchema:{libraryId:sourceId,action:libraryManagementActionSchema},annotations:readAnnotations,
+}, async ({libraryId,action}) => withSession(() => libraryManagement.preview(libraryId,action)));
+server.registerTool("confirm_library_settings", {
+  description:"Apply one approved shared-library name/description token with private durable digest receipts, exact acknowledgment and full state verification. Never changes members or public sharing; uncertain outcomes block replay.",inputSchema:{planToken:z.string().uuid(),confirmation:z.literal("apply")},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},
+}, async ({planToken,confirmation}) => withSession(async () => libraryManagement.confirm(planToken,confirmation,await prepareManagementJournal())));
+server.registerTool("reconcile_library_settings", {
+  description:"Read-only exact account/library digest reconciliation of a saved settings receipt. Does not override failed acknowledgments, replay writes or release unresolved target locks.",inputSchema:{journalPath:z.string().min(1)},annotations:readAnnotations,
+}, async ({journalPath}) => withSession(() => libraryManagement.reconcile(checkedManagementJournal(journalPath))));
+
+server.registerTool("preview_cross_library_copy", {
+  description:"Preview one exact cross-library copy with explicit destination visibility, complete duplicate checks, content/file/note/annotation preservation checks and no destination list memberships. Source is retained. Public-client and synthetic verification only; live copy acceptance is not established.",inputSchema:crossLibraryCopyInputSchema,annotations:readAnnotations,
+}, async input => withSession(() => crossLibraryCopies.preview(input)));
+server.registerTool("confirm_cross_library_copy", {
+  description:"Apply one approved copy token. Creates a new record visible to destination readers, preserves the source, and checks content/annotation/file manifest preservation. Durable identity checkpoint and full readback; uncertain or partial copies are not retried or automatically deleted. Never performs a move or merge.",inputSchema:{planToken:z.string().uuid(),confirmation:z.literal("apply")},annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true},
+}, async ({planToken,confirmation}) => withSession(async () => crossLibraryCopies.confirm(planToken,confirmation,await prepareManagementJournal())));
+server.registerTool("reconcile_cross_library_copy", {
+  description:"Read-only reconciliation of an exact durable copy journal against source and destination. Never adopts an unacknowledged candidate, retries, deletes, releases uncertain locks or overrides contradictory acknowledgment.",inputSchema:{journalPath:z.string().min(1)},annotations:readAnnotations,
+}, async ({journalPath}) => withSession(() => crossLibraryCopies.reconcile(checkedManagementJournal(journalPath))));
+
 server.registerTool("list_smart_lists", {
   description: "Read active smart-list definitions in one explicit library. Smart lists are separate from ordinary lists; their members are native query results, not paper.list_ids.",
   inputSchema: { libraryId: sourceId }, annotations: readAnnotations,
@@ -223,6 +348,7 @@ server.registerTool("connect_readcube", {
   manualRecords.clear();
   readingPlans.clear();
   smartPlans.clear();
+  tagManagement.clear(); listManagement.clear(); smartManagement.clear(); paperManagement.clear(); libraryManagement.clear(); crossLibraryCopies.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 
@@ -249,7 +375,7 @@ server.registerTool("preview_recommendations", {
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
   inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); manualRecords.clear(); readingPlans.clear(); smartPlans.clear(); return readcube.disconnect(); }));
+}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); manualRecords.clear(); readingPlans.clear(); smartPlans.clear(); tagManagement.clear(); listManagement.clear(); smartManagement.clear(); paperManagement.clear(); libraryManagement.clear(); crossLibraryCopies.clear(); return readcube.disconnect(); }));
 
 server.registerTool("preview_manual_record", {
   description: "Preview a DOI-less record with explicit title, authors, year, journal and date after a complete current-library duplicate scan. Missing fields use explicit empty strings/arrays. No identifier resolution, fuzzy adoption, merging, files or library writes. Review inspected source identity first.",

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { createWriteStream } from "node:fs";
 import { link, lstat, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
@@ -61,11 +62,13 @@ const librarySchema = z.object({
 const listSchema = z.object({
   id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), item_ids: z.array(z.string()),
   parent_id: identifier.nullish(),
+  public_id: z.string().nullish(),
 });
 export const smartListSchema = z.object({
   id: identifier, collection_id: identifier, name: z.string(), deleted: z.boolean(), query: z.string(),
   sort: z.array(z.string()).nullish(), search_mode: z.string().nullish(),
   created: z.string().nullish(), modified: z.string().nullish(), incomplete: z.boolean().nullish(),
+  public_id: z.string().nullish(),
 });
 // Preserve content and drawing geometry, but exclude account ownership fields.
 // Page/coordinate values are source values, not inferred PDF page labels.
@@ -168,6 +171,7 @@ function summary(paper: Paper) {
 export class ReadCubeClient {
   #jar = new CookieJar();
   #connected = false;
+  #accountId: string | null = null;
   #sessionGeneration = 0;
   #scans = new Map<string, Scan>();
   constructor(private readonly fetcher: typeof fetch, private readonly credentials: CredentialProvider) {}
@@ -177,6 +181,7 @@ export class ReadCubeClient {
   disconnect() {
     this.#sessionGeneration++;
     this.#connected = false;
+    this.#accountId = null;
     this.#jar = new CookieJar();
     this.#scans.clear();
     return { connected: false, sessionStorage: "cleared from this process; not a server-side logout" };
@@ -212,10 +217,11 @@ export class ReadCubeClient {
       const response = await this.#request(LOGIN, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
       const data = await readJson(response);
       // Login has no status property. Verify user presence, then a protected read.
-      parse(z.object({ user: z.object({ id: z.union([z.string(), z.number()]) }) }), data);
+      const login = parse(z.object({ user: z.object({ id: z.union([z.string().min(1), z.number().int()]) }) }), data);
       for (const cookie of response.headers.getSetCookie()) await this.#jar.setCookie(cookie, LOGIN);
       if (!(await this.#jar.getCookieString(`${SERVICES}/collections`))) throw new ReadCubeError("authentication_required");
       this.#connected = true;
+      this.#accountId = String(login.user.id);
       const libraries = await this.listLibraries();
       return { connected: true, experimental: true, sessionStorage: "process memory only", libraries };
     } catch (error) {
@@ -227,10 +233,13 @@ export class ReadCubeClient {
 
   async #get(base: typeof SERVICES | typeof SYNC, path: string) {
     if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const generation = this.#sessionGeneration;
     const url = base + path;
     const cookie = await this.#jar.getCookieString(url);
+    if (generation !== this.#sessionGeneration) throw new ReadCubeError("session_changed");
     if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
     const response = await this.#request(url, { headers: { Cookie: cookie, Accept: "application/json" } });
+    if (generation !== this.#sessionGeneration) { await response.body?.cancel(); throw new ReadCubeError("session_changed"); }
     for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
     return readJson(response);
   }
@@ -238,6 +247,188 @@ export class ReadCubeClient {
   async listLibraries() {
     const data = parse(z.object({ collections: z.array(librarySchema) }), await this.#get(SERVICES, "/collections"));
     return data.collections;
+  }
+
+  /** Explicit provider capability inspection, not permission inferred from visibility.
+   * Unknown capability values stay null. This contains no credentials. */
+  async getManagementContext(libraryId: string) {
+    checkedId(libraryId);
+    const raw = parse(z.object({ collection: z.object({
+      id: identifier, status: z.string(), name: z.string().nullable().optional(),
+      shared: z.boolean().optional(), public_id: z.string().nullish(),
+      user: z.record(z.string(), z.unknown()).optional(),
+      custom_fields: z.array(z.object({ field: z.string().min(1), type: z.string().min(1), lookups: z.array(z.unknown()).optional() })).optional(),
+    }) }), await this.#get(SERVICES, `/collections/${libraryId}`)).collection;
+    if (raw.id !== libraryId || this.#accountId === null) throw new ReadCubeError("record_identity_mismatch");
+    const permissions: Record<string, boolean | null> = {};
+    if (raw.user !== undefined) for (const [key, value] of Object.entries(raw.user)) {
+      if (/^can_[a-z_]+$/.test(key)) permissions[key] = typeof value === "boolean" ? value : null;
+    }
+    return { accountId: this.#accountId, libraryId, status: raw.status,
+      name: raw.name, shared: raw.shared, public_id: raw.public_id,
+      permissions, customFields: raw.custom_fields };
+  }
+
+  async getManagementAccess(libraryId: string) {
+    const c = await this.getManagementContext(libraryId);
+    const capability = (key: string) => c.status === "active" && c.permissions[key] === true ? true
+      : c.status !== "active" || c.permissions[key] === false ? false : null;
+    return { accountId: c.accountId, libraryId, capabilities: {
+      editLists: capability("can_manage_list"), deleteLists: capability("can_manage_list"),
+      editSmartLists: capability("can_manage_smartlist"), deleteSmartLists: capability("can_manage_smartlist"),
+      shareSmartLists: capability("can_publish_list"),
+    } };
+  }
+
+  async assertTagWritePermission(libraryId: string) {
+    const c = await this.getManagementContext(libraryId);
+    if (c.status !== "active" || c.permissions.can_tag_item !== true) throw new ReadCubeError("tag_write_permission_unverified");
+    return { accountId: c.accountId, libraryId };
+  }
+
+  async getPaperManagementContext(libraryId: string) {
+    const c = await this.getManagementContext(libraryId);
+    if (c.customFields === undefined) throw new ReadCubeError("custom_field_schema_unavailable");
+    return { accountId: c.accountId, libraryId, status: c.status, permissions: c.permissions, customFields: c.customFields };
+  }
+
+  /** Raw collection/member snapshots are internal comparison material only.
+   * Management journals store digests, never these payloads. */
+  async getLibraryManagementSnapshot(libraryId: string) {
+    checkedId(libraryId);
+    const collection = parse(z.object({ collection: z.record(z.string(), z.unknown()) }), await this.#get(SERVICES, `/collections/${libraryId}`)).collection;
+    const editable = parse(z.object({ collection: z.record(z.string(), z.unknown()) }), await this.#get(SERVICES, `/collections/${libraryId}/members`)).collection;
+    if (this.#accountId === null) throw new ReadCubeError("authentication_required");
+    for (const row of [collection, editable]) {
+      if (!("id" in row) && !("collection_id" in row) || "id" in row && row.id !== libraryId || "collection_id" in row && row.collection_id !== libraryId) throw new ReadCubeError("record_identity_mismatch");
+    }
+    return { accountId: this.#accountId, collection, editable };
+  }
+
+  async listLibraryManagementLibraries() {
+    const data = parse(z.object({ collections: z.array(librarySchema), total: z.number().int().nonnegative().optional() }), await this.#get(SERVICES, "/collections"));
+    if (this.#accountId === null) throw new ReadCubeError("authentication_required");
+    if (new Set(data.collections.map(l => l.id)).size !== data.collections.length || data.total !== undefined && data.total !== data.collections.length) throw new ReadCubeError("incomplete_library_inventory");
+    return { accountId: this.#accountId, libraries: data.collections, complete: data.total !== undefined && data.total === data.collections.length };
+  }
+
+  async patchLibraryManagement(libraryId: string, input: { name: string; description: string }) {
+    const patch = parse(z.object({ name: z.string().min(1).max(200).refine(s => s === s.trim()), description: z.string().max(10000) }).strict(), input);
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const generation = this.#sessionGeneration;
+    const url = `${SERVICES}/collections/${checkedId(libraryId)}`;
+    const cookie = await this.#jar.getCookieString(url);
+    if (generation !== this.#sessionGeneration) throw new ReadCubeError("session_changed");
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const response = await this.#request(url, { method: "PATCH", headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+    if (generation !== this.#sessionGeneration) { await response.body?.cancel(); throw new ReadCubeError("session_changed"); }
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    const raw = await readJson(response);
+    const data = parse(z.object({ collection: librarySchema }), raw);
+    if (data.collection.id !== libraryId || data.collection.name !== patch.name || data.collection.description !== patch.description || data.collection.status !== "active" || !data.collection.shared) throw new ReadCubeError("management_response_field_mismatch");
+    for (const acknowledgement of [raw, typeof raw === "object" && raw !== null && "collection" in raw ? raw.collection : null]) {
+      if (typeof acknowledgement === "object" && acknowledgement !== null &&
+          ("saved" in acknowledgement && acknowledgement.saved !== true ||
+           "merged" in acknowledgement && acknowledgement.merged !== null && acknowledgement.merged !== false ||
+           acknowledgement === raw && "status" in acknowledgement && acknowledgement.status !== "ok")) {
+        throw new ReadCubeError("management_response_contradiction");
+      }
+    }
+    return { libraryId, name: data.collection.name, description: data.collection.description };
+  }
+
+  async scanPaperManagementLibrary(libraryId: string, budget: { pageSize: number; maxPages: number }) {
+    const scan = await this.scanPapers({ libraryId, ...budget, cursor: null });
+    this.discardSearch(scan.nextCursor);
+    return { papers: scan.papers, complete: scan.complete };
+  }
+
+  async getCrossLibraryContext(libraryId: string) {
+    const c = await this.getManagementContext(libraryId);
+    return { accountId: c.accountId, libraryId, status: c.status, permissions: c.permissions, shared: c.shared };
+  }
+
+  async scanCrossLibraryPapers(libraryId: string, budget: { pageSize: number; maxPages: number }) {
+    return this.scanPaperManagementLibrary(libraryId, budget);
+  }
+
+  /** Single-copy source-backed primitive, exposed only through guarded plans.
+   * No caller-selected ID exists in the inspected provider contract. */
+  async copyCrossLibraryPaper(sourceLibraryId: string, paperId: string, destinationLibraryId: string) {
+    checkedId(sourceLibraryId); checkedId(paperId); checkedId(destinationLibraryId);
+    if (sourceLibraryId === destinationLibraryId) throw new ReadCubeError("copy_same_library");
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const generation = this.#sessionGeneration;
+    const url = `${SYNC}/collections/${destinationLibraryId}/bulk_single`;
+    const cookie = await this.#jar.getCookieString(url);
+    if (generation !== this.#sessionGeneration) throw new ReadCubeError("session_changed");
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const response = await this.#request(url, { method: "POST", headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "item", action_name: "create_copy", data: [{ data: { from_collection_id: sourceLibraryId, item_id: paperId,
+        copy_user_data: true, copy_files: "all", resolve: false, skip_resolve: true, merge: false } }] }) });
+    if (generation !== this.#sessionGeneration) { await response.body?.cancel(); throw new ReadCubeError("session_changed"); }
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    const raw = await readJson(response);
+    // Validate the acknowledgement and destination identity here. The workflow
+    // durably checkpoints that identity before validating the remaining content.
+    // A malformed metadata field must not discard an otherwise exact new ID.
+    const data = parse(z.object({ result: z.array(z.object({ saved: z.literal(true), merged: z.union([z.literal(false), z.null()]),
+      object: z.object({ id: identifier, collection_id: identifier, deleted: z.literal(false), type: z.literal("item") }).passthrough() })).length(1) }), raw);
+    if (typeof raw === "object" && raw !== null &&
+        ("status" in raw && raw.status !== "ok" || "saved" in raw && raw.saved !== true ||
+         "merged" in raw && raw.merged !== null && raw.merged !== false)) throw new ReadCubeError("copy_acknowledgment_conflict");
+    const copied = data.result[0]!.object;
+    if (copied.collection_id !== destinationLibraryId || copied.deleted || copied.id === paperId) throw new ReadCubeError("copy_response_identity_mismatch");
+    return { paperId: copied.id, paper: structuredClone((raw as { result: { object: Record<string, unknown> }[] }).result[0]!.object) };
+  }
+
+  async scanManagementPapers(input: { libraryId: string; pageSize: number; maxPages: number }) {
+    const result = await this.scanPaperManagementLibrary(input.libraryId, input);
+    return { complete: result.complete, papers: result.papers.map(p => {
+      if (p.deleted) throw new ReadCubeError("record_identity_mismatch");
+      return { ...p, deleted: false as const };
+    }) };
+  }
+
+  async readManagementLists(libraryId: string) {
+    // The published client getAllByCollectionId/query path treats this exact
+    // parameterless endpoint as a whole inventory, without pagination. Reject
+    // unknown envelope/pagination fields instead of inventing a missing total.
+    const data = parse(z.object({ status: z.literal("ok"), lists: z.array(listSchema), total: z.number().int().nonnegative().optional(),
+      refinements: z.record(z.string(), z.unknown()).optional(), total_human: z.string().optional() }).strict(),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/lists`));
+    if (data.total !== undefined && data.total !== data.lists.length || new Set(data.lists.map(l => l.id)).size !== data.lists.length) throw new ReadCubeError("incomplete_list_inventory");
+    if (data.lists.some(l => l.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
+    const lists = data.lists.filter(l => !l.deleted);
+    const completeLists = [];
+    for (const list of lists) {
+      const detail = await this.getManagementList(libraryId, list.id);
+      // Missing public state is not silently treated as unshared.
+      completeLists.push(parse(listSchema.extend({ deleted: z.literal(false), parent_id: identifier.nullable() }), detail));
+    }
+    return { complete: true, lists: completeLists, completenessEvidence: "Published-client unpaginated whole-inventory contract; workflow must compare two stable snapshots. No server transaction guarantee." };
+  }
+
+  async getManagementList(libraryId: string, listId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), list: listSchema }),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/lists/${checkedId(listId)}`));
+    if (data.list.id !== listId || data.list.collection_id !== libraryId || data.list.deleted) throw new ReadCubeError("record_identity_mismatch");
+    return data.list;
+  }
+
+  async readManagementSmartLists(libraryId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), smartlists: z.array(smartListSchema), total: z.number().int().nonnegative().optional(),
+      refinements: z.record(z.string(), z.unknown()).optional(), total_human: z.string().optional() }).strict(),
+      await this.#get(SYNC, `/collections/${checkedId(libraryId)}/smartlists`));
+    if (data.total !== undefined && data.total !== data.smartlists.length || new Set(data.smartlists.map(l => l.id)).size !== data.smartlists.length) throw new ReadCubeError("incomplete_smart_list_inventory");
+    if (data.smartlists.some(l => l.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
+    const lists = data.smartlists.filter(l => !l.deleted);
+    const completeLists = [];
+    for (const list of lists) {
+      const detail = await this.getSmartList(libraryId, list.id);
+      completeLists.push(parse(smartListSchema.extend({ deleted: z.literal(false) }), detail));
+    }
+    return { complete: true, lists: completeLists, completenessEvidence: "Published-client unpaginated whole-inventory contract; workflow must compare two stable snapshots. No server transaction guarantee." };
   }
 
   discardSearch(cursor: string | null) { if (cursor !== null) this.#scans.delete(cursor); }
@@ -309,9 +500,11 @@ export class ReadCubeClient {
   }
 
   async listLists(libraryId: string) {
-    const data = parse(z.object({ status: z.literal("ok"), lists: z.array(listSchema) }),
+    const data = parse(z.object({ status: z.literal("ok"), lists: z.array(listSchema), total: z.number().int().nonnegative().optional() }),
       await this.#get(SYNC, `/collections/${checkedId(libraryId)}/lists`));
+    if (data.total !== undefined && data.total !== data.lists.length) throw new ReadCubeError("incomplete_list_inventory");
     if (data.lists.some(list => list.collection_id !== libraryId)) throw new ReadCubeError("record_identity_mismatch");
+    if (new Set(data.lists.map(list => list.id)).size !== data.lists.length) throw new ReadCubeError("duplicate_list_id");
     return data.lists.filter(list => !list.deleted);
   }
 
@@ -364,18 +557,79 @@ export class ReadCubeClient {
 
   // Narrow organization transports matching the published web client. They are
   // exposed only through session-bound preview/confirm plans, never a raw tool.
-  async #organizationWrite(path: string, method: "POST" | "PATCH", body: unknown) {
+  async #organizationWrite(path: string, method: "POST" | "PATCH" | "DELETE", body: unknown) {
     if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const generation = this.#sessionGeneration;
     const url = SYNC + path;
     const cookie = await this.#jar.getCookieString(url);
+    if (generation !== this.#sessionGeneration) throw new ReadCubeError("session_changed");
     if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
     const response = await this.#request(url, { method,
-      headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" }, ...(method === "DELETE" ? {} : { body: JSON.stringify(body) }) });
+    if (generation !== this.#sessionGeneration) { await response.body?.cancel(); throw new ReadCubeError("session_changed"); }
     for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
     // Exact outcomes are established by independent reads, including failures.
     const data = await readJson(response);
     parse(z.object({ status: z.literal("ok") }), data);
+    if (typeof data === "object" && data !== null &&
+        ("saved" in data && data.saved === false || "merged" in data && data.merged !== undefined && data.merged !== null && data.merged !== false)) {
+      throw new ReadCubeError("organization_response_contradiction");
+    }
     return data;
+  }
+
+  async deleteManagementList(libraryId: string, listId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), list: listSchema }),
+      await this.#organizationWrite(`/collections/${checkedId(libraryId)}/lists/${checkedId(listId)}`, "DELETE", undefined));
+    if (data.list.id !== listId || data.list.collection_id !== libraryId || data.list.deleted !== true) throw new ReadCubeError("management_response_identity_mismatch");
+    return data.list;
+  }
+
+  async patchManagementSmartList(libraryId: string, smartListId: string, fields: { name?: string; query?: string; sort?: string[]; search_mode?: string | null }) {
+    const patch = parse(z.object({ name: z.string().min(1).max(200).optional(), query: z.string().min(1).max(16000).optional(),
+      sort: z.array(z.string().regex(/^[a-z_]+,(asc|desc)$/)).min(1).optional(), search_mode: z.string().nullable().optional() }).strict(), fields);
+    if (Object.keys(patch).length === 0) throw new ReadCubeError("invalid_management_action");
+    const data = parse(z.object({ status: z.literal("ok"), smartlist: smartListSchema }),
+      await this.#organizationWrite(`/collections/${checkedId(libraryId)}/smartlists/${checkedId(smartListId)}`, "PATCH", { smartlist: patch }));
+    if (data.smartlist.id !== smartListId || data.smartlist.collection_id !== libraryId || data.smartlist.deleted) throw new ReadCubeError("management_response_identity_mismatch");
+    for (const [key, value] of Object.entries(patch)) if (!isDeepStrictEqual(data.smartlist[key as keyof typeof data.smartlist], value)) throw new ReadCubeError("management_response_field_mismatch");
+    return data.smartlist;
+  }
+
+  async deleteManagementSmartList(libraryId: string, smartListId: string) {
+    const data = parse(z.object({ status: z.literal("ok"), smartlist: smartListSchema }),
+      await this.#organizationWrite(`/collections/${checkedId(libraryId)}/smartlists/${checkedId(smartListId)}`, "DELETE", undefined));
+    if (data.smartlist.id !== smartListId || data.smartlist.collection_id !== libraryId || data.smartlist.deleted !== true) throw new ReadCubeError("management_response_identity_mismatch");
+    return data.smartlist;
+  }
+
+  async shareManagementSmartList(libraryId: string, smartListId: string, enabled: boolean) {
+    if (typeof enabled !== "boolean") throw new ReadCubeError("invalid_management_action");
+    const data = parse(z.object({ status: z.literal("ok"), object: smartListSchema }),
+      await this.#organizationWrite(`/collections/${checkedId(libraryId)}/${enabled ? "enable_public" : "disable_public"}?type=smartlist&id=${checkedId(smartListId)}`, "POST", {}));
+    if (data.object.id !== smartListId || data.object.collection_id !== libraryId || data.object.deleted) throw new ReadCubeError("management_response_identity_mismatch");
+    if (enabled ? typeof data.object.public_id !== "string" || !data.object.public_id : data.object.public_id !== null) throw new ReadCubeError("management_response_field_mismatch");
+    return data.object;
+  }
+
+  async patchPaperManagement(libraryId: string, paperId: string, patch: { user_data?: { star?: boolean; color?: string | null }; ext_ids?: { doi: string }; custom_metadata?: Record<string, string | number | boolean> }) {
+    const fields = parse(z.object({
+      user_data: z.object({ star: z.boolean().optional(), color: z.enum(["#fe3018", "#fe8e23", "#fed12f", "#00d127", "#1ea4fc", "#fd8afc", "#bfbfbf"]).nullable().optional() }).strict().optional(),
+      ext_ids: z.object({ doi: z.string().min(1) }).strict().optional(),
+      custom_metadata: z.record(z.string().regex(/^[a-zA-Z0-9_]+$/), z.union([z.string(), z.number().finite(), z.boolean()])).optional(),
+    }).strict(), patch);
+    if (!Object.keys(fields).length) throw new ReadCubeError("invalid_management_action");
+    const data = parse(z.object({ status: z.literal("ok"), item: paperSchema }),
+      await this.#organizationWrite(`/collections/${checkedId(libraryId)}/items/${checkedId(paperId)}`, "PATCH", { item: fields }));
+    if (data.item.id !== paperId || data.item.collection_id !== libraryId || data.item.deleted) throw new ReadCubeError("management_response_identity_mismatch");
+    for (const [section, values] of Object.entries(fields)) {
+      if (values === undefined) throw new ReadCubeError("invalid_management_action");
+      for (const [key, value] of Object.entries(values)) {
+        const actual = data.item[section as "user_data" | "ext_ids" | "custom_metadata"];
+        if (!actual || !isDeepStrictEqual((actual as Record<string, unknown>)[key], value)) throw new ReadCubeError("management_response_field_mismatch");
+      }
+    }
+    return data.item;
   }
 
   async createOrganizationList(libraryId: string, name: string) {
@@ -427,6 +681,16 @@ export class ReadCubeClient {
     checkedId(libraryId); checkedId(paperId);
     if (!Array.isArray(tags) || tags.length > 100 || tags.some(tag => typeof tag !== "string" || !tag.trim() || tag !== tag.trim() || tag.length > 200)) throw new ReadCubeError("invalid_organization_action");
     return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}/set_tags`, "POST", { tags });
+  }
+
+  async setManagementTags(libraryId: string, paperId: string, tags: string[]) {
+    checkedId(libraryId); checkedId(paperId);
+    if (!Array.isArray(tags) || tags.length > 100 || new Set(tags).size !== tags.length || tags.some(tag => typeof tag !== "string" || !tag.trim() || tag !== tag.trim() || tag.length > 200)) throw new ReadCubeError("invalid_organization_action");
+    const data = parse(z.object({ status: z.literal("ok"), item: paperSchema }),
+      await this.#organizationWrite(`/collections/${libraryId}/items/${paperId}/set_tags`, "POST", { tags }));
+    if (data.item.id !== paperId || data.item.collection_id !== libraryId || data.item.deleted) throw new ReadCubeError("management_response_identity_mismatch");
+    if (!Array.isArray(data.item.user_data.tags) || !isDeepStrictEqual([...data.item.user_data.tags].sort(), [...tags].sort())) throw new ReadCubeError("management_response_field_mismatch");
+    return data.item;
   }
 
   async setOrganizationRating(libraryId: string, paperId: string, rating: number | null) {
