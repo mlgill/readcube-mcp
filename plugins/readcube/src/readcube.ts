@@ -10,6 +10,7 @@ import type { CredentialProvider } from "./credentials.js";
 import { normalizeDoi } from "./doi.js";
 import { metadataRepairFieldsSchema, type MetadataRepairFields } from "./organization-schema.js";
 import { verifyDownload } from "./documents.js";
+import type { AttachmentRequest, AttachmentReply, PendingUpload } from "./attachment.js";
 
 const SERVICES = "https://services.readcube.com";
 const SYNC = "https://sync.readcube.com";
@@ -19,6 +20,10 @@ const MAX_SEARCH_CURSORS = 20;
 // Observed on the authenticated Files download path. Never allow arbitrary URLs
 // or the whole cloudfront.net namespace, and never send session cookies here.
 const DOWNLOAD_HOSTS = new Set(["d182ef1scqaxcz.cloudfront.net"]);
+// The public client proves signed PUT semantics, not any upload origin. Keep
+// this empty until an exact service-provided origin has approved live evidence.
+// Download CDN authorization does not authorize sending local files there.
+const UPLOAD_HOSTS = new Set<string>();
 const identifier = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/i);
 const fileSchema = z.object({
@@ -94,6 +99,22 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 function checkedId(value: string) { return parse(identifier, value); }
+
+// Exported for offline contract tests; this function never dispatches a write.
+export function parseFileAttachmentReply(raw: unknown, libraryId: string, paperId: string): AttachmentReply {
+  if (typeof raw === "object" && raw !== null && "merged" in raw && raw.merged !== undefined && raw.merged !== null && raw.merged !== false) throw new ReadCubeError("attachment_response_identity_mismatch");
+  if (typeof raw === "object" && raw !== null && "item" in raw && typeof raw.item === "object" && raw.item !== null) {
+    const item = raw.item;
+    if ("id" in item && item.id !== paperId || "collection_id" in item && item.collection_id !== libraryId || "deleted" in item && item.deleted !== false || "type" in item && item.type !== "item") throw new ReadCubeError("attachment_response_identity_mismatch");
+  }
+  const reply = parse(z.object({ item: paperSchema.nullish(), upload_id: identifier.nullish(), upload_url: z.string().url().nullish() }), raw);
+  if (reply.item) {
+    if (reply.item.id !== paperId || reply.item.collection_id !== libraryId || reply.item.deleted || reply.upload_id || reply.upload_url) throw new ReadCubeError("attachment_response_identity_mismatch");
+    return { kind: "attached" };
+  }
+  if (!reply.upload_id || !reply.upload_url) throw new ReadCubeError("attachment_response_incomplete");
+  return { kind: "upload", uploadId: reply.upload_id, uploadUrl: reply.upload_url };
+}
 
 async function readJson(response: Response): Promise<unknown> {
   if (!response.headers.get("content-type")?.includes("application/json")) {
@@ -341,6 +362,61 @@ export class ReadCubeClient {
     const parsed = metadataRepairFieldsSchema.safeParse(fields);
     if (!parsed.success) throw new ReadCubeError("invalid_metadata_repair");
     return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: { article: parsed.data } });
+  }
+
+  attachmentUploadCapability() {
+    return { enabled: UPLOAD_HOSTS.size > 0, reason: UPLOAD_HOSTS.size > 0 ? null : "upload_origin_not_yet_verified; live attachment initiation disabled" };
+  }
+
+  // Published chunk-T34E3OLF.js createUpload + chunk-2M5BD7G4.js addFile.
+  // The same hash request is the documented finalization after pending completes.
+  async requestFileAttachment(libraryId: string, paperId: string, request: AttachmentRequest): Promise<AttachmentReply> {
+    checkedId(libraryId); checkedId(paperId);
+    const payload = parse(z.object({ file_name: z.string().min(1).max(240).refine(value => !/[\\/\x00-\x1f]/.test(value)), file_size: z.number().int().positive(), primary: z.literal(false), hash,
+      resolve: z.literal(false), skip_resolve: z.literal(true), merge: z.literal(false), source_url: z.string().url().optional() }).strict(), request);
+    if (!this.attachmentUploadCapability().enabled) throw new ReadCubeError("upload_origin_not_verified");
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const url = `${SYNC}/collections/${libraryId}/items/${paperId}/add_file`;
+    const cookie = await this.#jar.getCookieString(url);
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const response = await this.#request(url, { method: "POST", headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    const raw = await readJson(response);
+    const reply = parseFileAttachmentReply(raw, libraryId, paperId);
+    if (reply.kind === "upload") this.#uploadUrl(reply.uploadUrl);
+    return reply;
+  }
+
+  #uploadUrl(value: string) {
+    let url: URL;
+    try { url = new URL(value); } catch { throw new ReadCubeError("invalid_upload_url"); }
+    if (url.protocol !== "https:" || !UPLOAD_HOSTS.has(url.hostname) || url.port || url.username || url.password || url.hash) throw new ReadCubeError("unapproved_upload_host");
+    return url;
+  }
+
+  async uploadAttachmentBytes(uploadUrl: string, bytes: Uint8Array, mediaType: "application/pdf" | "application/octet-stream") {
+    const url = this.#uploadUrl(uploadUrl);
+    if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || !["application/pdf", "application/octet-stream"].includes(mediaType)) throw new ReadCubeError("invalid_upload_bytes");
+    // No Cookie/Authorization, redirect forwarding, retries or session handling.
+    // Only a signed exact approved origin receives the explicitly approved bytes.
+    let response: Response;
+    try { response = await this.fetcher(url.toString(), { method: "PUT", redirect: "manual", headers: { Accept: "application/json", "Content-Type": mediaType }, body: Buffer.from(bytes) }); }
+    catch { throw new ReadCubeError("attachment_upload_network_error"); }
+    await response.body?.cancel();
+    if (response.status !== 200) throw new ReadCubeError(response.status >= 300 && response.status < 400 ? "attachment_upload_redirect_rejected" : "attachment_upload_not_acknowledged");
+  }
+
+  async readPendingUpload(libraryId: string, uploadId: string): Promise<PendingUpload> {
+    checkedId(libraryId); checkedId(uploadId);
+    const rows = parse(z.record(identifier, z.object({ status: z.enum(["uploading", "completed", "failed"]), hash: hash.nullish() })),
+      await this.#get(SYNC, `/collections/${libraryId}/items/uploads_pending`));
+    const row = rows[uploadId];
+    return row ? { status: row.status, hash: row.hash ?? null } : null;
+  }
+
+  async promoteAttachment(libraryId: string, paperId: string, sha256: string) {
+    checkedId(libraryId); checkedId(paperId); parse(hash, sha256);
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}/set_primary`, "POST", { hash: sha256 });
   }
 
   async getPaper(libraryId: string, paperId: string) {
