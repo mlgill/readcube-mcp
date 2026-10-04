@@ -9,6 +9,7 @@ import { attachmentInputSchema, type AttachmentInput } from "./attachment-schema
 import { inspectAttachmentFile } from "./attachment.js";
 import { normalizeDoi } from "./doi.js";
 import { ReadCubeError } from "./readcube.js";
+import { sourceProvenance } from "./source-provenance.js";
 
 const httpsUrl = z.string().url();
 export const acquisitionInputSchema = z.object({
@@ -39,12 +40,12 @@ export function isPublicAddress(address: string) {
   const second = Number.parseInt(canonical.split(":")[1] || "0", 16);
   return first >= 0x2000 && first <= 0x3fff && first !== 0x2002 && first !== 0x3fff && !(first === 0x2001 && (second < 0x200 || second === 0xdb8));
 }
-function checkedUrl(value: string) {
+export function checkedUrl(value: string) {
   let url: URL; try { url = new URL(value); } catch { throw new ReadCubeError("acquisition_invalid_url"); }
   if (url.protocol !== "https:" || url.port || url.username || url.password || url.hash || isIP(url.hostname.replace(/^\[|\]$/g, "")) || !url.hostname.includes(".") || /\.(?:localhost|local|internal|home|lan|test|invalid|onion)$/i.test(url.hostname)) throw new ReadCubeError("acquisition_unsafe_url");
   return url;
 }
-function publicUrl(url: URL) { const safe = new URL(url); safe.search = ""; return safe.toString(); }
+function publicUrl(url: URL) { return sourceProvenance(url).url; }
 const failure = (error: unknown) => error instanceof ReadCubeError ? error.code : "acquisition_failed";
 
 // The DNS result is pinned into the socket lookup, retaining TLS SNI/hostname
@@ -77,9 +78,14 @@ export class DocumentAcquisitions {
     if (!parsed.success) throw new ReadCubeError("invalid_acquisition_input");
     const input = parsed.data;
     if (!isAbsolute(input.document.path)) throw new ReadCubeError("absolute_destination_required");
-    const doi = normalizeDoi(input.document.identity.doi).normalized;
-    if (!doi || input.document.sourceUrl === null) throw new ReadCubeError("acquisition_source_and_identity_required");
-    input.document.identity.doi = doi;
+    if (input.document.sourceUrl === null) throw new ReadCubeError("acquisition_source_and_identity_required");
+    if (input.document.identity.doi === null) {
+      if (!("title" in input.document.identity) || typeof input.document.identity.title !== "string" || !input.document.identity.title.trim()) throw new ReadCubeError("acquisition_source_and_identity_required");
+    } else {
+      const doi = normalizeDoi(input.document.identity.doi).normalized;
+      if (!doi) throw new ReadCubeError("acquisition_source_and_identity_required");
+      input.document.identity.doi = doi;
+    }
     const source = checkedUrl(input.document.sourceUrl);
     for (const origin of input.approvedOrigins) if (checkedUrl(origin).origin !== origin) throw new ReadCubeError("acquisition_exact_origins_required");
     for (const checked of input.checkedSources) checkedUrl(checked.url);
@@ -104,7 +110,7 @@ export class DocumentAcquisitions {
     const finish = (status: AcquisitionReceipt["status"], reason: string | null, bytes: number | null, sha256: string | null) => {
       const result: AcquisitionReceipt = { status, path: input.document.path, bytes, sha256, role: input.document.role, version: input.document.version, sourceKind: input.sourceKind, sourceUrl: publicUrl(initial), sourceUrlSha256: createHash("sha256").update(initial.toString()).digest("hex"),
         checkedSources: input.checkedSources.map(row => ({ ...row, url: publicUrl(new URL(row.url)) })), supplementCoverage: input.supplementCoverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established",
-        reason, identityVerification: "caller-confirmed inspected DOI/version evidence; parsing/byte validation is independent", libraryWritten: false, retryAllowed: false };
+        reason, identityVerification: "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent", libraryWritten: false, retryAllowed: false };
       this.#receipts.set(token, result); return structuredClone(result);
     };
     try {
