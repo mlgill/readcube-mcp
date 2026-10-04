@@ -34,6 +34,12 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.equal(tools.tools.find(tool => tool.name === "search_local_text_index")?.annotations?.readOnlyHint, true);
     assert.equal(tools.tools.find(tool => tool.name === "export_list_bibliography")?.annotations?.readOnlyHint, false);
     assert.equal(tools.tools.find(tool => tool.name === "reconcile_organization_receipt")?.annotations?.readOnlyHint, true);
+    for (const name of ["read_reading_evidence", "extract_annotation_context", "preview_reading_change", "reconcile_reading_receipt"]) {
+      assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
+    }
+    for (const name of ["export_reading_packet", "export_reading_region", "confirm_reading_change"]) {
+      assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, false);
+    }
     for (const name of ["resolve_document_input", "preview_document_acquisition", "preview_document_attachment", "preview_paper_save"]) {
       assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
     }
@@ -46,7 +52,7 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.8\.0/);
+    assert.match(statusText, /0\.9\.0/);
     assert.match(statusText, /Unofficial ReadCube web services/);
     assert.equal(statusData.attachmentUpload.enabled, true);
     assert.equal(statusData.attachmentUpload.reason, null);
@@ -55,6 +61,24 @@ test("standalone bundle exposes truthful status and read-only verification over 
     const manual = await client.callTool({ name: "preview_manual_record", arguments: { libraryId: "fixture", record: { article: { title: "Fixture", authors: [], year: "2026", journal: "" }, custom_metadata: { date: "2026" } }, pageSize: 100, maxPages: 1 } });
     assert.equal(manual.isError, true);
     assert.match(JSON.stringify(manual), /authentication_required/);
+    const reading = await client.callTool({ name: "preview_reading_change", arguments: {
+      libraryId: "fixture", action: { kind: "set-read-state", paperId: "fixture", unread: false },
+    } });
+    assert.equal(reading.isError, true);
+    assert.match(JSON.stringify(reading), /authentication_required/);
+    const context = await client.callTool({ name: "extract_annotation_context", arguments: {
+      libraryId: "fixture", paperId: "fixture", fileSha256: "a".repeat(64), path: join(directory, "fixture.pdf"),
+      pdftotextPath: process.execPath, maxFileBytes: 1000, maxPages: 1, maxTextBytes: 1000,
+      maxWords: 100, maxAnnotations: 10, maxContextChars: 100, maxOutputBytes: 10000, geometryTolerancePt: 0, regionPaddingPt: 0,
+    } });
+    assert.equal(context.isError, true);
+    assert.match(JSON.stringify(context), /authentication_required/);
+    const packet = await client.callTool({ name: "export_reading_packet", arguments: {
+      libraryId: "fixture", papers: [{ paperId: "fixture", fileSha256: null }], destination: join(directory, "packet"),
+      pdftotextPath: process.execPath, maxFileBytes: 1000, maxTotalDownloadBytes: 1000, maxPagesPerFile: 1, maxTextBytesPerFile: 1000,
+    } });
+    assert.equal(packet.isError, true);
+    assert.match(JSON.stringify(packet), /reading_executable_unavailable/);
     const current = await client.callTool({ name: "build_current_text_index", arguments: { libraryId: "fixture", paperIds: ["fixture"], localFiles: [], destination: join(directory, "current-index"), pdftotextPath: process.execPath, maxFileBytes: 1000, maxPagesPerFile: 10, maxTextBytesPerFile: 1000 } });
     assert.equal(current.isError, true);
     assert.match(JSON.stringify(current), /authentication_required/);

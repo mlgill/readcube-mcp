@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { PDFDocument, degrees, rgb } from "pdf-lib";
 import { exportReadingPacket, readReadingEvidence, exportReadingRegion, readingPacketSchema, readingRegionSchema } from "../src/reading.js";
+import { ReadCubeError } from "../src/readcube.js";
 const hash = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 async function executable(name: string) {
   const candidates = process.env.PATH === undefined ? [] : process.env.PATH.split(":").map(dir => join(dir, name));
@@ -14,7 +15,7 @@ async function executable(name: string) {
 }
 const pdftotext = await executable("pdftotext"), pdftoppm = await executable("pdftoppm");
 const skip = pdftotext === null ? "installed pdftotext not found on PATH; no installation attempted" : false;
-async function fixture(t: TestContext, blank = false, angle = 0) {
+async function fixture(t: TestContext, blank: boolean, angle: number) {
   const directory = await mkdtemp(join(tmpdir(), "readcube-reading-test-")); t.after(() => rm(directory, { recursive: true }));
   const pdf = await PDFDocument.create();
   for (let index = 0; index < 2; index++) { const page = pdf.addPage([300, 400]); page.setCropBox(20, 30, 200, 300); page.setRotation(degrees(angle));
@@ -36,7 +37,7 @@ test("schemas require explicit budgets and reject invented coordinate/default op
   assert.equal(readingRegionSchema.safeParse({ region: { x: -1, y: 0, width: 1, height: 1 } }).success, false);
 });
 test("packet and current reader yield exact physical pages and fresh untrusted notes", { skip }, async t => {
-  const f = await fixture(t); const packet = await exportReadingPacket(f.source as never, f.input);
+  const f = await fixture(t, false, 0); const packet = await exportReadingPacket(f.source as never, f.input);
   assert.equal(packet.complete, true); assert.equal(packet.papers[0]!.extractedPages, 2);
   assert.equal((await stat(f.input.destination)).mode & 0o777, 0o700); assert.equal((await stat(packet.path)).mode & 0o777, 0o600);
   const read = await readReadingEvidence(f.source as never, f.read);
@@ -47,14 +48,14 @@ test("packet and current reader yield exact physical pages and fresh untrusted n
   await assert.rejects(exportReadingPacket(f.source as never, f.input), /EEXIST/);
 });
 test("inaccessible paper is explicit partial while page and textless limits stay honest", { skip }, async t => {
-  const f = await fixture(t); const built = await exportReadingPacket(f.source as never, { ...f.input, maxPagesPerFile: 1, papers: [...f.input.papers, { paperId: "denied", fileSha256: null }] });
+  const f = await fixture(t, false, 0); const built = await exportReadingPacket(f.source as never, { ...f.input, maxPagesPerFile: 1, papers: [...f.input.papers, { paperId: "denied", fileSha256: null }] });
   assert.equal(built.complete, false); assert.equal(built.papers[0]!.reason, "reading_page_budget_exhausted"); assert.equal(built.papers[1]!.status, "unavailable");
   await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_page_not_in_packet_coverage/);
-  const blank = await fixture(t, true); const b = await exportReadingPacket(blank.source as never, blank.input);
+  const blank = await fixture(t, true, 0); const b = await exportReadingPacket(blank.source as never, blank.input);
   assert.equal(b.complete, false); assert.deepEqual(b.papers[0]!.textlessPages, [1, 2]); assert.equal(b.papers[0]!.reason, "reading_textless_pages_ocr_unavailable");
 });
 test("reader rejects forged exact-schema text, forged page counts, escaping and symlink originals", { skip }, async t => {
-  const f = await fixture(t); await exportReadingPacket(f.source as never, f.input);
+  const f = await fixture(t, false, 0); await exportReadingPacket(f.source as never, f.input);
   const original = JSON.parse(await readFile(f.read.packetPath, "utf8"));
   const forged = structuredClone(original); forged.papers[0].pages[0].text = "Invented result"; forged.papers[0].pages[0].textSha256 = hash("Invented result");
   await writeFile(f.read.packetPath, JSON.stringify(forged)); await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_packet_text_not_source_exact/);
@@ -67,22 +68,24 @@ test("reader rejects forged exact-schema text, forged page counts, escaping and 
   await assert.rejects(readReadingEvidence(f.source as never, f.read), /ELOOP/);
 });
 test("reader detects changed current metadata or source bytes and marks bounded text", { skip }, async t => {
-  const f = await fixture(t); await exportReadingPacket(f.source as never, f.input);
+  const f = await fixture(t, false, 0); await exportReadingPacket(f.source as never, f.input);
   const small = await readReadingEvidence(f.source as never, { ...f.read, maxReturnedChars: 5 }); assert.equal(small.returnedTextTruncated, true); assert.equal(small.completeSelectedText, false);
-  f.paper.user_data.notes = "Changed current note"; await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_current_source_changed/);
+  f.paper.user_data.notes = "Changed current note";
+  await assert.rejects(readReadingEvidence(f.source as never, f.read), error =>
+    error instanceof ReadCubeError && error.code === "reading_current_source_changed");
 });
 test("metadata-only selection keeps PDF absence distinct and source/session races suppress claims", { skip }, async t => {
-  const f = await fixture(t);
+  const f = await fixture(t, false, 0);
   const packet = await exportReadingPacket(f.source as never, { ...f.input, papers: [{ paperId: "paper", fileSha256: null }] });
   assert.equal(packet.complete, false); assert.equal(packet.papers[0]!.status, "metadata-only");
   const read = await readReadingEvidence(f.source as never, { ...f.read, selections: [{ paperId: "paper", pages: [] }] });
   assert.equal(read.results[0]!.notes!.status, "present"); assert.equal(read.completeSelectedText, false);
   await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_no_selected_pdf/);
-  const changing = await fixture(t); let calls = 0;
+  const changing = await fixture(t, false, 0); let calls = 0;
   changing.source.getPaper = async () => { calls++; if (calls === 2) changing.paper.article.title = "Changed"; return structuredClone(changing.paper); };
   const unstable = await exportReadingPacket(changing.source as never, changing.input);
   assert.equal(unstable.sourceStable, false); assert.equal(unstable.papers[0]!.status, "unavailable");
-  const session = await fixture(t); session.source.getPaper = async () => { session.source.sessionGeneration++; return structuredClone(session.paper); };
+  const session = await fixture(t, false, 0); session.source.getPaper = async () => { session.source.sessionGeneration++; return structuredClone(session.paper); };
   const lost = await exportReadingPacket(session.source as never, session.input); assert.equal(lost.papers[0]!.reason, "reading_session_changed");
 });
 test("rotated cropped PNG export has validated top-left pixels and rejects giant raster budgets", { skip: pdftoppm === null ? "installed pdftoppm unavailable; no installation attempted" : skip }, async t => {

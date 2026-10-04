@@ -21,8 +21,11 @@ import { PaperSavePlans, saveInputSchema } from "./save.js";
 import { ManualRecordPlans, manualRecordSchema, reconcileManualRecordReceipt } from "./record.js";
 import { DocumentSourceInspector, inspectDocumentInputSchema, discoverDocumentSourcesSchema } from "./source-inspection.js";
 import { buildCurrentTextIndex, buildCurrentTextIndexSchema, searchCurrentTextIndex, searchCurrentTextIndexSchema, searchCurrentConceptIndex, searchCurrentConceptIndexSchema } from "./text-snapshot.js";
+import { exportReadingPacket, readingPacketSchema, readReadingEvidence, readReadingEvidenceSchema, exportReadingRegion, readingRegionSchema } from "./reading.js";
+import { ReadingPlans, readingActionSchema, readingReceiptSchema } from "./reading-state.js";
+import { extractAnnotationContext, annotationContextSchema } from "./annotation-context.js";
 
-const server = new McpServer({ name: "readcube", version: "0.8.0" });
+const server = new McpServer({ name: "readcube", version: "0.9.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
@@ -30,6 +33,7 @@ const attachments = new AttachmentPlans(readcube);
 const acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport);
 const saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
 const manualRecords = new ManualRecordPlans(readcube);
+const readingPlans = new ReadingPlans(readcube);
 const sourceInspector = new DocumentSourceInspector(publicDnsResolver, publicHttpsTransport);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight operation. Local helper tools remain independent of this queue.
@@ -61,20 +65,22 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.8.0",
+        version: "0.9.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save", "preview_manual_record", "confirm_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "build_current_text_index", "search_current_text_index", "search_current_concept_index"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save", "preview_manual_record", "confirm_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "build_current_text_index", "search_current_text_index", "search_current_concept_index",
+          "export_reading_packet", "read_reading_evidence", "export_reading_region", "extract_annotation_context", "preview_reading_change", "confirm_reading_change", "reconcile_reading_receipt"],
         attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
           live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair", "combined filters over 1979 current records", "four bibliography formats with exact count/hash verification", "public acquisition of two repository PDFs with parsing/hash and visual identity checks"],
           livePhase123: ["post-fix DOI import", "DOI-less creation with independently reconciled numeric year", "list rename/nesting and selected membership/tag moves/removals with restoration", "title/journal/date/year/identifier/custom bibliographic metadata patches and exact restoration", "public publisher identity and 24-link supplement inventory", "primary PDF and PDF/XLSX supplement attachment with exact role/hash/redownload verification", "exact ReadCube S3 bucket upload destination", "existing-file primary promotion and exact restoration without reupload", "lost-PUT acknowledgement with restart-assisted exact-state recovery and no retransmission", "combined save with explicit incomplete source coverage", "scoped PDF/record-note phrase and concept-expansion search with current service snapshots"],
-          syntheticOnly: ["normal manual-create numeric-year receipt", "rotated/cropped source-page extension", "process-local interrupted-upload resume and concurrent-state fault cases"],
-          pending: ["user recommendation-quality evaluation", "source-exact annotation styling"],
+          liveReadingAndAnnotations: ["source workflow: two exact current PDFs with 30 extracted physical pages and freshly revalidated cited comparison evidence", "source workflow: checked comparison synthesis with page/record/file provenance and explicit version differences", "source workflow: highlight candidates and separate block context on two current annotated PDFs; ambiguous geometry remains visible", "source workflow: two freehand regions exported and visually checked without inferring drawing intent", "source workflow: dedicated synthetic record note set/clear, note creation and edit/restore, supported first-view/undo-single-view, cached receipts and read-only reconciliation"],
+          syntheticOnly: ["normal manual-create numeric-year receipt", "rotated/cropped source-page extension", "normalized underline rendering and textless/column/partial-character annotation cases", "process-local interrupted-upload resume and concurrent-state fault cases", "reading-write lost-response, exact-ledger drift and restart-recovery faults"],
+          pending: ["user recommendation-quality evaluation", "source-exact annotation styling", "arbitrary prior reading-history transitions"],
         },
-        planned: ["semantic retrieval and OCR", "additional PDF geometry and source-style support", "figure extraction", "unconfigured collection-defined fields"],
+        planned: ["semantic retrieval and OCR", "additional PDF geometry and source-style support", "automatic figure detection and structured table extraction", "unconfigured collection-defined fields"],
       }),
     }],
   }),
@@ -141,6 +147,44 @@ const scanSchema = {
   cursor: z.string().uuid().nullable(),
 };
 
+server.registerTool("export_reading_packet", {
+  description: "Export evidence for 1–10 explicitly selected current records and exact attached PDFs into a new private directory. Requires explicit download/page/text budgets and installed pdftotext. Verifies source identity twice, preserves record notes, and reports unavailable, textless or partial coverage. No synthesis, OCR, external model or library edits.",
+  inputSchema: readingPacketSchema.shape,
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async input => withSession(() => exportReadingPacket(readcube, input)));
+
+server.registerTool("read_reading_evidence", {
+  description: "Read selected physical PDF pages from a reading packet with fresh current-record checks, exact local PDF hashes and page-text re-extraction. Returns bounded text, page citation IDs and separately attributed current record notes for grounded summaries/comparisons. Rejects stale or altered evidence; no synthesis or library edits.",
+  inputSchema: readReadingEvidenceSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => readReadingEvidence(readcube, input)));
+
+server.registerTool("export_reading_region", {
+  description: "Render an explicitly selected physical PDF page or rectangle from an exact current attached PDF into a new private directory. Coordinates are rendered CropBox top-left pixels at the explicit DPI. Verifies source/hash/dimensions and records provenance. Requires installed pdftoppm and full-page pixel budget. Not automatic figure detection, embedded-image extraction, OCR or structured table extraction; no library edits.",
+  inputSchema: readingRegionSchema.shape,
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async input => withSession(() => exportReadingRegion(readcube, input)));
+
+server.registerTool("extract_annotation_context", {
+  description: "Extract current highlight/underline whole-word candidates and separate sentence/layout-block context from an exact attached local PDF. Retains stored quote/note separately, flags mismatches and partial-word ambiguity, and proposes freehand crop bounds without inferring intent. Requires installed pdftotext and explicit geometry/text/page budgets. No OCR, library edits or automatic crop export.",
+  inputSchema: annotationContextSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => extractAnnotationContext(readcube, input)));
+
+server.registerTool("preview_reading_change", {
+  description: "Preview an explicit read/unread, record-note, annotation-note edit or new PDF note. Reads complete record/annotation state and preserves unrelated fields. Read-state edits support only established first-view/undo-single-view histories; other transitions fail before writing. New note placement requires user-confirmed PDF-space coordinates; no geometry edits or deletions. Reading/summarizing alone never authorizes changes. Review original/proposed values and server effects before confirmation.",
+  inputSchema: { libraryId: sourceId, action: readingActionSchema }, annotations: readAnnotations,
+}, async ({ libraryId, action }) => withSession(() => readingPlans.preview(libraryId, action)));
+
+server.registerTool("confirm_reading_change", {
+  description: "Apply one explicitly approved reading-change preview after exact current-state rechecks. Dispatches at most once and independently verifies content preservation, with documented server revision/timestamp effects reported separately. Unknown outcomes are not retried; preserve the receipt for reconciliation. Does not delete annotations or alter existing geometry.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("apply") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => readingPlans.confirm(planToken, confirmation)));
+
+server.registerTool("reconcile_reading_receipt", {
+  description: "Read-only comparison of a saved reading-change receipt against exact current record/annotation state. Never replays an edit or permits a retry. Unresolved creates or conflicting identity evidence require investigation.",
+  inputSchema: { receipt: readingReceiptSchema }, annotations: readAnnotations,
+}, async ({ receipt }) => withSession(() => readingPlans.reconcile(receipt)));
+
 server.registerTool("connect_readcube", {
   description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). Prefers the existing Keychain-backed ReadCube vault reader. Desktop approval is used only when that Keychain entry is absent. Session stays in memory. Does not alter library records.",
   inputSchema: { onePasswordItemId: z.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: z.string().regex(/^[a-z0-9]{26}$/) },
@@ -151,6 +195,7 @@ server.registerTool("connect_readcube", {
   attachments.clear();
   saves.clear();
   manualRecords.clear();
+  readingPlans.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 
@@ -177,7 +222,7 @@ server.registerTool("preview_recommendations", {
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
   inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); manualRecords.clear(); return readcube.disconnect(); }));
+}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); manualRecords.clear(); readingPlans.clear(); return readcube.disconnect(); }));
 
 server.registerTool("preview_manual_record", {
   description: "Preview a DOI-less record with explicit title, authors, year, journal and date after a complete current-library duplicate scan. Missing fields use explicit empty strings/arrays. No identifier resolution, fuzzy adoption, merging, files or library writes. Review inspected source identity first.",

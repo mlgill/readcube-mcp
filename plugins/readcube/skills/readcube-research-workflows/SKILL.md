@@ -1,13 +1,13 @@
 ---
 name: readcube-research-workflows
-description: Coordinate ReadCube library, document-retrieval, DOI-import, organization, recommendation, and export workflows. Use for Papers by ReadCube tasks; combine other source connectors without treating them as part of ReadCube itself.
+description: Coordinate ReadCube library, document-retrieval, import, organization, reading, comparison, annotation, recommendation, and export workflows. Use for Papers by ReadCube tasks; combine other source connectors without treating them as part of ReadCube itself.
 ---
 
 # ReadCube Research Workflows
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
-Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.8.0 adds DOI-less records, nested lists, bibliographic field repair, source inspection/discovery and current-service-backed text search. Attachment uploads are enabled only for the live-verified ReadCube S3 bucket. Inspect `releaseVerification` and `attachmentUpload`; source-client, packaged and synthetic checks are distinct evidence. Recommendation quality and scheduling remain separate acceptance gates.
+Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.9.0 adds reading packets, revalidated page evidence, selected region images, annotation context and guarded note/reading-state changes. Earlier tools retain DOI-less records, nested lists, bibliographic field repair, source inspection/discovery and current-service-backed text search. Attachment uploads are enabled only for the live-verified ReadCube S3 bucket. Inspect `releaseVerification` and `attachmentUpload`; source-client, packaged and synthetic checks are distinct evidence. Recommendation quality and scheduling remain separate acceptance gates.
 
 ## Direct access
 
@@ -30,10 +30,10 @@ Prefer capabilities in this order unless the user asks otherwise:
 1. Add and organize papers: lists, moves, tags, evidence-backed metadata repair, bibliography and paper-list exports.
 2. Obtain and attach the paper and available supplements, coordinating those operations with organization into a complete save workflow. Record creation and local download alone do not establish attachment.
 3. Find papers with combined library filters and locally indexed text. Keep unavailable, unindexed and absent results distinct.
-4. Read, compare and export papers with source-grounded evidence.
+4. Read, compare and export papers with source-grounded evidence; extract annotation context and make separately requested note/reading-state changes.
 5. Discover and review new papers from available sources.
 6. Automate only explicitly approved, proven workflows.
-7. Extend annotation extraction and editing, then reading-state changes.
+7. Extend unsupported annotation geometry and source-exact styling only with separate evidence and acceptance.
 
 Current-library reads and exact record identity underpin every phase. Consult `get_status` and the relevant tool schema before promising an operation; a roadmap priority is not proof of implementation or live acceptance. Cross-service synchronization and scheduling require separate authorization and evaluation.
 
@@ -57,7 +57,11 @@ For complete exports, prefer one directory per DOI-bearing paper. Keep originals
 
 Use `export_paper_bundle` for the current attached-file bundle. Supply a new absolute directory and explicit per-file/total download limits, annotation limit, `includeAnnotatedPdfs`, and `renderStyle: "normalized-yellow-highlights-red-ink"`. Derived files need additional disk space beyond the download budget. It saves originals, projected paper/annotation metadata, annotation text, supported annotated copies and a checksum manifest. Original names remain in the manifest even if local names require sanitizing/numbering.
 
-Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports `html5`/`pspdfios` PDF-space highlights, freehand and notes, plus verified `pdfjs` highlights only. Right-angle rotation and crop boxes preserve native PDF coordinates on zero-origin media boxes; that extension is synthetically verified, not live-confirmed on rotated/cropped ReadCube records. Yellow highlights/red ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
+Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports `html5`/`pspdfios` PDF-space highlights, underlines, freehand and notes, plus verified `pdfjs` highlights and underlines. Right-angle rotation and crop boxes preserve native PDF coordinates on zero-origin media boxes; that extension is synthetically verified, not live-confirmed on rotated/cropped ReadCube records. Yellow highlights/red underlines and ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
+
+## Reading and annotation workflows
+
+For summaries, cross-paper comparisons, questions about notes or marked passages, and selected figure/table exports, read [reading-and-annotations.md](references/reading-and-annotations.md). It explains how to ground synthesis in current page evidence, distinguish stored quotes from geometry-selected text, and keep note/reading-state edits separate from ordinary reading.
 
 ## Acquire attach and save
 
@@ -81,7 +85,7 @@ Use `search_library` for combined list, tag, author, year, journal, rating, read
 
 Prefer `build_current_text_index` with explicit selected record IDs and local attached-PDF hash/path bindings. It reads each selected current record twice, checks stability, and builds a private index in a new directory with explicit installed `pdftotext` and byte/page limits. Missing notes/type projections and unavailable PDFs remain coverage gaps. The index contains private PDF text, notes and paths; confirm storage and scope before broad indexing. `build_local_text_index` remains available for caller-supplied snapshots but does not independently verify their service freshness. Never use the legacy database as current state.
 
-`search_current_text_index` and `search_current_concept_index` re-read the explicit service scope twice on every query. The latter uses caller-supplied phrase alternatives: OR within a concept, AND across concepts on one page/note. Show the expanded phrases; this is lexical concept expansion, not embedding-based semantic retrieval. `search_local_text_index` instead requires a caller-supplied fresh snapshot. All validate local file identities and suppress stale/removed records, files and notes. Results identify record, file hash, one-based physical PDF page and passage. OCR and annotation-context extraction are unavailable. Report coverage gaps; an absent query over incomplete scope does not prove library-wide absence. Refresh into a new generation; old private generations remain until separately authorized cleanup. No library content is sent to an external model.
+`search_current_text_index` and `search_current_concept_index` re-read the explicit service scope twice on every query. The latter uses caller-supplied phrase alternatives: OR within a concept, AND across concepts on one page/note. Show the expanded phrases; this is lexical concept expansion, not embedding-based semantic retrieval. `search_local_text_index` instead requires a caller-supplied fresh snapshot. All validate local file identities and suppress stale/removed records, files and notes. Results identify record, file hash, one-based physical PDF page and passage. OCR is unavailable; annotation context uses its separate tool rather than this index. Report coverage gaps; an absent query over incomplete scope does not prove library-wide absence. Refresh into a new generation; old private generations remain until separately authorized cleanup. No library content is sent to an external model.
 
 ## DOI imports
 
