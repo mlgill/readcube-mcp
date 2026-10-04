@@ -23153,7 +23153,7 @@ import { constants as constants2 } from "fs";
 import { mkdtemp, open as open3, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { isAbsolute as isAbsolute3, join as join2 } from "path";
-import { isDeepStrictEqual } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
 
 // node_modules/tslib/tslib.es6.js
 var extendStatics = function(d, b) {
@@ -38570,6 +38570,7 @@ function normalizeDoi(input2) {
 
 // src/readcube.ts
 import { randomUUID } from "crypto";
+import { isDeepStrictEqual } from "util";
 import { createWriteStream } from "fs";
 import { link, lstat, unlink } from "fs/promises";
 import { dirname, isAbsolute as isAbsolute2, join } from "path";
@@ -40315,7 +40316,8 @@ var listSchema = external_exports.object({
   name: external_exports.string(),
   deleted: external_exports.boolean(),
   item_ids: external_exports.array(external_exports.string()),
-  parent_id: identifier.nullish()
+  parent_id: identifier.nullish(),
+  public_id: external_exports.string().nullish()
 });
 var smartListSchema = external_exports.object({
   id: identifier,
@@ -40327,7 +40329,8 @@ var smartListSchema = external_exports.object({
   search_mode: external_exports.string().nullish(),
   created: external_exports.string().nullish(),
   modified: external_exports.string().nullish(),
-  incomplete: external_exports.boolean().nullish()
+  incomplete: external_exports.boolean().nullish(),
+  public_id: external_exports.string().nullish()
 });
 var point = external_exports.tuple([external_exports.number(), external_exports.number()]);
 var annotationSchema = external_exports.object({
@@ -40766,7 +40769,7 @@ import { createHash as createHash5 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat3, open as open5, realpath as realpath2 } from "fs/promises";
 import { dirname as dirname3, isAbsolute as isAbsolute5, join as join4, resolve, sep } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
 var hash3 = (data) => createHash5("sha256").update(data).digest("hex");
 function need(ok, code) {
   if (!ok) throw new ReadCubeError(code);
@@ -40917,11 +40920,11 @@ function safeProvenance(value) {
 }
 function validateBinding(header, checkpoint) {
   need(header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id, "journal_attempt_mismatch");
-  need(isDeepStrictEqual2(header.preview.document, checkpoint.document), "journal_document_mismatch");
-  need(isDeepStrictEqual2(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
+  need(isDeepStrictEqual3(header.preview.document, checkpoint.document), "journal_document_mismatch");
+  need(isDeepStrictEqual3(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
   need(header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256, "journal_source_mismatch");
   need(header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256, "journal_expected_integrity_mismatch");
-  need(isDeepStrictEqual2(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
+  need(isDeepStrictEqual3(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
   need(checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size, "journal_size_mismatch");
   need(checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes, "journal_source_integrity_mismatch");
   need(checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(), "journal_source_integrity_mismatch");

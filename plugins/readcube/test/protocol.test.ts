@@ -90,6 +90,19 @@ test("standalone bundle exposes truthful status and read-only verification over 
       assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
     }
     assert.equal(tools.tools.find(tool => tool.name === "confirm_smart_list")?.annotations?.readOnlyHint, false);
+    const managementReads = ["inventory_tags", "preview_tag_consolidation", "reconcile_tag_consolidation", "preview_tag_restoration", "preview_list_management", "reconcile_list_management", "preview_smart_list_management", "reconcile_smart_list_management", "inspect_paper_management", "find_duplicate_candidates", "inspect_paper_operation_readiness", "preview_paper_management", "reconcile_paper_management", "inspect_shared_library", "inspect_library_operation_readiness", "preview_library_settings", "reconcile_library_settings", "preview_cross_library_copy", "reconcile_cross_library_copy"];
+    for (const name of managementReads) assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true, name);
+    for (const name of ["confirm_tag_consolidation", "confirm_list_management", "confirm_smart_list_management", "confirm_paper_management", "confirm_library_settings", "confirm_cross_library_copy"]) {
+      const tool = tools.tools.find(tool => tool.name === name)!;
+      assert.equal(tool.annotations?.readOnlyHint, false, name);
+      assert.equal(tool.inputSchema.properties?.journalDirectory, undefined, "Recovery directory cannot be caller-selected");
+      assert.ok(tool.inputSchema.required?.includes("confirmation"), name);
+    }
+    const copy = tools.tools.find(tool => tool.name === "preview_cross_library_copy")!;
+    assert.deepEqual([...copy.inputSchema.required!].sort(), ["sourceLibraryId","sourcePaperId","destinationLibraryId","destinationMembershipPolicy","pageSize","maxPages"].sort());
+    const unauthenticatedCopy = await client.callTool({name:"preview_cross_library_copy",arguments:{sourceLibraryId:"source",sourcePaperId:"paper",destinationLibraryId:"destination",destinationMembershipPolicy:"none",pageSize:10,maxPages:1}});
+    assert.equal(unauthenticatedCopy.isError,true);
+    assert.match(JSON.stringify(unauthenticatedCopy),/authentication_required/);
     const unauthenticatedSmart = await client.callTool({name:"list_smart_lists",arguments:{libraryId:"library"}});
     assert.equal(unauthenticatedSmart.isError,true);
     for (const name of ["get_paper", "search_papers", "list_papers", "list_lists", "list_libraries", "get_annotations", "list_documents"]) {
@@ -120,7 +133,7 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.10\.0/);
+    assert.match(statusText, /0\.11\.0/);
     assert.match(statusText, /Unofficial ReadCube web services/);
     assert.equal(statusData.attachmentUpload.enabled, true);
     assert.equal(statusData.attachmentUpload.reason, null);

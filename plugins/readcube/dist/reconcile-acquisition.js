@@ -4256,7 +4256,7 @@ import { createHash as createHash5 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat3, open as open5, realpath as realpath2 } from "fs/promises";
 import { dirname as dirname3, isAbsolute as isAbsolute5, join as join4, resolve, sep } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
 
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -23157,7 +23157,7 @@ import { constants as constants2 } from "fs";
 import { mkdtemp, open as open3, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { isAbsolute as isAbsolute3, join as join2 } from "path";
-import { isDeepStrictEqual } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
 
 // node_modules/tslib/tslib.es6.js
 var extendStatics = function(d, b) {
@@ -38552,6 +38552,7 @@ import { inflateRawSync } from "zlib";
 
 // src/readcube.ts
 import { randomUUID } from "crypto";
+import { isDeepStrictEqual } from "util";
 import { createWriteStream } from "fs";
 import { link, lstat, unlink } from "fs/promises";
 import { dirname, isAbsolute as isAbsolute2, join } from "path";
@@ -40297,7 +40298,8 @@ var listSchema = external_exports.object({
   name: external_exports.string(),
   deleted: external_exports.boolean(),
   item_ids: external_exports.array(external_exports.string()),
-  parent_id: identifier.nullish()
+  parent_id: identifier.nullish(),
+  public_id: external_exports.string().nullish()
 });
 var smartListSchema = external_exports.object({
   id: identifier,
@@ -40309,7 +40311,8 @@ var smartListSchema = external_exports.object({
   search_mode: external_exports.string().nullish(),
   created: external_exports.string().nullish(),
   modified: external_exports.string().nullish(),
-  incomplete: external_exports.boolean().nullish()
+  incomplete: external_exports.boolean().nullish(),
+  public_id: external_exports.string().nullish()
 });
 var point = external_exports.tuple([external_exports.number(), external_exports.number()]);
 var annotationSchema = external_exports.object({
@@ -40604,11 +40607,11 @@ function safeProvenance(value) {
 }
 function validateBinding(header, checkpoint) {
   need(header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id, "journal_attempt_mismatch");
-  need(isDeepStrictEqual2(header.preview.document, checkpoint.document), "journal_document_mismatch");
-  need(isDeepStrictEqual2(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
+  need(isDeepStrictEqual3(header.preview.document, checkpoint.document), "journal_document_mismatch");
+  need(isDeepStrictEqual3(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
   need(header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256, "journal_source_mismatch");
   need(header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256, "journal_expected_integrity_mismatch");
-  need(isDeepStrictEqual2(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
+  need(isDeepStrictEqual3(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
   need(checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size, "journal_size_mismatch");
   need(checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes, "journal_source_integrity_mismatch");
   need(checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(), "journal_source_integrity_mismatch");
@@ -40675,7 +40678,7 @@ async function inspectAcquisitionAttempt(directory2, afterFileInspection) {
     const first = rows[0];
     need(typeof first === "object" && first !== null && "schema_version" in first && first.schema_version === 2, "legacy_journal_lacks_durable_publication_proof");
     const header = headerSchema.parse(first);
-    need(isDeepStrictEqual2(header.directory_identity, directoryIdentity) && isDeepStrictEqual2(header.journal_identity, journal.identity), "journal_or_directory_substituted");
+    need(isDeepStrictEqual3(header.directory_identity, directoryIdentity) && isDeepStrictEqual3(header.journal_identity, journal.identity), "journal_or_directory_substituted");
     report.attempt_id = header.attempt_id;
     report.paper_title = header.paper_title;
     need(lines.length >= 2, "journal_lacks_durable_publication_checkpoint");
@@ -40692,16 +40695,16 @@ async function inspectAcquisitionAttempt(directory2, afterFileInspection) {
       need(Date.parse(finished.observed_at) >= Date.parse(validated.observed_at), "journal_timestamp_order_invalid");
       const receipt = finished.receipt;
       need(receipt.status === "verified-local" && receipt.reason === null, "journal_contradictory_finished_receipt");
-      need(receipt.path === checkpoint.document.path && receipt.bytes === checkpoint.bytes && receipt.sha256 === checkpoint.sha256 && receipt.role === checkpoint.document.role && receipt.version === checkpoint.document.version && receipt.sourceKind === checkpoint.sourceKind && receipt.sourceUrl === checkpoint.document.sourceUrl && receipt.sourceUrlSha256 === checkpoint.sourceUrlSha256 && isDeepStrictEqual2(receipt.checkedSources, checkpoint.checkedSources), "journal_finished_receipt_mismatch");
+      need(receipt.path === checkpoint.document.path && receipt.bytes === checkpoint.bytes && receipt.sha256 === checkpoint.sha256 && receipt.role === checkpoint.document.role && receipt.version === checkpoint.document.version && receipt.sourceKind === checkpoint.sourceKind && receipt.sourceUrl === checkpoint.document.sourceUrl && receipt.sourceUrlSha256 === checkpoint.sourceUrlSha256 && isDeepStrictEqual3(receipt.checkedSources, checkpoint.checkedSources), "journal_finished_receipt_mismatch");
       need(receipt.supplementCoverage === acquisitionCoverage(checkpoint.supplementCoverage) && receipt.identityVerification === acquisitionIdentityVerification, "journal_finished_provenance_mismatch");
     }
-    need(isDeepStrictEqual2(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity), "publication_file_substituted_or_changed");
+    need(isDeepStrictEqual3(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity), "publication_file_substituted_or_changed");
     const inspection = await inspectAttachmentFile(checkpoint.document);
     need(inspection.local.bytes === checkpoint.bytes && inspection.local.sha256 === checkpoint.sha256 && inspection.local.pages === checkpoint.pages, "publication_bytes_or_parser_mismatch");
     if (afterFileInspection !== null) await afterFileInspection();
-    need(isDeepStrictEqual2(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity) && isDeepStrictEqual2(await acquisitionDirectoryIdentity(directory2), directoryIdentity), "publication_changed_during_inspection");
+    need(isDeepStrictEqual3(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity) && isDeepStrictEqual3(await acquisitionDirectoryIdentity(directory2), directoryIdentity), "publication_changed_during_inspection");
     const after = await readJournal(journalPath);
-    need(after.sha256 === journal.sha256 && isDeepStrictEqual2(after.identity, journal.identity) && after.size === journal.size && after.mtimeNs === journal.mtimeNs, "journal_changed_during_inspection");
+    need(after.sha256 === journal.sha256 && isDeepStrictEqual3(after.identity, journal.identity) && after.size === journal.size && after.mtimeNs === journal.mtimeNs, "journal_changed_during_inspection");
     report.status = finished === null ? "verified-recovered-local" : "verified-local";
     report.download_observed_at = finished === null ? null : finished.observed_at;
     report.validated_at = validated.observed_at;

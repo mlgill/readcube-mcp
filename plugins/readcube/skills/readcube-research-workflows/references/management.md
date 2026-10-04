@@ -1,0 +1,24 @@
+# Guarded management workflows
+
+Check the running `get_status` version and use current explicit library/record IDs. Archived libraries remain archived unless the user separately requests a supported lifecycle change. These tools add no implicit authority to delete, share, invite, copy, move, or merge.
+
+## Choose the narrow workflow
+
+- Tags: `inventory_tags` performs complete stable scans but distinguishes missing tag metadata from empty tags. `preview_tag_consolidation` requires explicit from/to mappings and a nonempty selection of exact record IDs; do not infer synonyms or consolidate a taxonomy automatically. Mapping chains/cycles need user resolution. `preview_tag_restoration` requires an exact verified receipt and unchanged current state, followed by normal confirmation.
+- Ordinary lists: `preview_list_management` supports explicit parent mappings (null means top-level) and deleting an empty, childless, explicitly unshared list. Flattening changes hierarchy, not paper memberships. A missing public-state field blocks deletion. Nonempty/cascading deletion is unsupported; no guaranteed undo.
+- Smart lists: `preview_smart_list_management` separates definition edits, deletion and public-sharing actions. Both old and proposed queries must return stable complete members. Supply the fallback sort explicitly. Missing public state blocks sharing and deletion. Public sharing exposes library content; it needs explicit approval of that disclosure, not just approval to rename.
+- Papers: `inspect_paper_management` reads permissions and field definitions; `find_duplicate_candidates` reports exact DOI/title candidates without merging, including possible versions. `preview_paper_management` handles flags, supported palette colors, same-work evidence-backed DOI correction, and declared text/textarea custom fields. No resolver or automatic merge runs. Other field types and clearing custom fields are unsupported.
+- Shared libraries: `inspect_shared_library` reads settings, role and members. `preview_library_settings` changes only name/description; explicit null preserves a field. Requires active shared-library owner/admin and an explicit capability. Rename also requires complete accessible-library inventory; missing count/completeness evidence can block it. No invitation or notification request is sent, but do not claim the provider never sends notifications independently.
+- Cross-library copy: `preview_cross_library_copy` names exactly one source record and destination, scan budgets and `destinationMembershipPolicy: "none"`. It discloses destination visibility. Ordinary folders do not transfer; source memberships remain unchanged. Only the acknowledged new ID can be verified. Requested source retention and empty destination memberships are policies, not observations; check `sourceUnchanged` and `observedDestinationListIds`. Content/annotation geometry and file manifests are compared, but destination bytes are not independently downloaded. A partial copy can remain when verification fails. No source deletion, automatic cleanup, merge or move occurs.
+
+Readiness tools are explanations, not executable plans. Paper deletion/restore/merge, cross-library moves, library creation/invites/roles/public controls/archive/restore/delete remain unavailable. For copies use the dedicated preview, not generic paper readiness.
+
+## Confirm, preserve receipts, reconcile
+
+Review the exact preview with the user's requested scope. Confirmation takes its process-local token and `confirmation: "apply"`. It rechecks account, session, permissions and content; independently reads back changed state and preservation. Do not confirm live changes merely to prove a feature works without approval of the exact test records and side effects.
+
+Management journals use the fixed private `~/.local/state/readcube-management-journals` directory. Write-ahead intent, per-item outcomes and copy identity checkpoints survive process restarts. Raw secret-bearing snapshots stay in process memory. Keep this directory; moving it to bypass an unresolved target lock is not recovery. Failed or lost acknowledgments remain uncertain even if diagnostic state matches. Stop the batch and use the matching read-only `reconcile_*` tool; it never retries, releases unresolved locks or upgrades contradictory evidence. New action after investigation requires new authorization/preview.
+
+## Bulk review
+
+`export_bulk_review` creates a private offline HTML snapshot with selectable/editable JSON proposals and per-item results. Exported selections are untrusted proposed input, not permission or executable tokens: validate them and obtain fresh previews before confirmation. The page never writes to ReadCube and does not show live progress. Restoration is offered only where the exact-state workflow supports it; there is no universal undo.
