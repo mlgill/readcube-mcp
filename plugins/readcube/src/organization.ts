@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { ReadCubeError } from "./readcube.js";
-import { organizationActionSchema, type OrganizationAction, type MetadataRepairFields } from "./organization-schema.js";
+import { organizationActionSchema, type OrganizationAction, type MetadataRepairFields, type RecordMetadataFields } from "./organization-schema.js";
 export { organizationActionSchema, type OrganizationAction, type MetadataRepairFields } from "./organization-schema.js";
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
@@ -20,6 +20,8 @@ export type OrganizationSource = {
   addOrganizationTags(libraryId: string, paperId: string, tags: string[]): Promise<unknown>;
   setOrganizationRating(libraryId: string, paperId: string, rating: number | null): Promise<unknown>;
   repairOrganizationMetadata(libraryId: string, paperId: string, fields: MetadataRepairFields): Promise<unknown>;
+  repairOrganizationRecordFields?(libraryId: string, paperId: string, fields: RecordMetadataFields): Promise<unknown>;
+  reparentOrganizationList?(libraryId: string, listId: string, parentId: string | null): Promise<unknown>;
 };
 export type OrganizationSnapshot = { lists: OrganizationList[] | null; papers: OrganizationPaper[] };
 type Snapshot = OrganizationSnapshot;
@@ -35,6 +37,7 @@ const sorted = (values: string[]) => unique(values).sort();
 function comparablePaper(paper: OrganizationPaper) {
   const value = structuredClone(paper);
   delete value.user_data.modified;
+  if (typeof value.article.year === "number") value.article.year = String(value.article.year);
   value.list_ids = sorted(value.list_ids);
   if (Array.isArray(value.user_data.tags)) value.user_data.tags = sorted(value.user_data.tags);
   return value;
@@ -43,6 +46,9 @@ function comparableList(list: OrganizationList) {
   // List enumeration's item_ids is shallow (observed empty for populated lists).
   // Only affected current paper.list_ids establish membership in this workflow.
   const { item_ids: _shallowMembership, ...metadata } = list;
+  // Published mapListData and live root-list rename both use absent/null parent
+  // to represent a root list. A non-null parent still compares exactly.
+  if (metadata.parent_id === undefined) metadata.parent_id = null;
   return metadata;
 }
 const comparableLists = (lists: OrganizationList[]) => lists.map(comparableList).sort((a, b) => a.id.localeCompare(b.id));
@@ -52,13 +58,14 @@ function targetKey(libraryId: string, action: OrganizationAction) {
     : [JSON.stringify([libraryId, "list", action.kind === "create-list" ? action.name : action.listId])];
 }
 
-const usesLists = (action: OrganizationAction) => ["create-list", "rename-list", "add-list-items", "remove-list-items", "move-list-items"].includes(action.kind);
+const usesLists = (action: OrganizationAction) => ["create-list", "rename-list", "reparent-list", "add-list-items", "remove-list-items", "move-list-items"].includes(action.kind);
 function paperIds(action: OrganizationAction) {
   return "paperIds" in action ? unique(action.paperIds) : "paperId" in action ? [action.paperId] : [];
 }
 function expectedSnapshot(action: OrganizationAction, before: Snapshot): Snapshot {
   const expected = structuredClone(before);
   if (action.kind === "rename-list") expected.lists!.find(list => list.id === action.listId)!.name = action.name;
+  if (action.kind === "reparent-list") expected.lists!.find(list => list.id === action.listId)!.parent_id = action.parentId;
   for (const paper of expected.papers) {
     if (action.kind === "add-list-items") paper.list_ids = unique([...paper.list_ids, action.listId]);
     if (action.kind === "remove-list-items") paper.list_ids = paper.list_ids.filter(id => id !== action.listId);
@@ -68,6 +75,18 @@ function expectedSnapshot(action: OrganizationAction, before: Snapshot): Snapsho
     if (action.kind === "rename-tag" && Array.isArray(paper.user_data.tags)) paper.user_data.tags = unique(paper.user_data.tags.map(tag => tag === action.tag ? action.renameTo : tag));
     if (action.kind === "set-rating") paper.user_data.rating = action.rating;
     if (action.kind === "repair-metadata") paper.article = { ...paper.article, ...action.fields };
+    if (action.kind === "repair-record-fields") {
+      const record = paper as OrganizationPaper & { ext_ids?: Record<string, unknown>; custom_metadata?: Record<string, unknown> | null };
+      for (const group of ["article", "ext_ids", "custom_metadata"] as const) if (action.fields[group]) {
+        record[group] = { ...record[group] };
+        // The published editor clears by empty string; live scoped restoration
+        // established that the service removes these keys, preserving others.
+        for (const [field, value] of Object.entries(action.fields[group]!)) {
+          if (value === "") delete record[group]![field];
+          else record[group]![field] = value;
+        }
+      }
+    }
   }
   return expected;
 }
@@ -88,6 +107,20 @@ export class OrganizationPlans {
     if (action.kind === "create-list" && lists!.some(list => list.name === action.name)) throw new ReadCubeError("organization_list_name_exists");
     if ((action.kind === "rename-list" || action.kind === "add-list-items" || action.kind === "remove-list-items") && !lists!.some(list => list.id === action.listId)) throw new ReadCubeError("organization_list_not_found");
     if (action.kind === "rename-list" && lists!.some(list => list.id !== action.listId && list.name === action.name)) throw new ReadCubeError("organization_list_name_exists");
+    if (action.kind === "reparent-list") {
+      if (!lists!.some(list => list.id === action.listId) || action.parentId !== null && !lists!.some(list => list.id === action.parentId)) throw new ReadCubeError("organization_list_not_found");
+      const visited = new Set<string>([action.listId]);
+      let parent = action.parentId;
+      while (parent !== null) {
+        if (visited.has(parent)) throw new ReadCubeError("organization_list_parent_cycle");
+        visited.add(parent);
+        const node = lists!.find(list => list.id === parent);
+        if (!node) throw new ReadCubeError("organization_list_parent_unknown");
+        parent = node.parent_id === undefined ? null : node.parent_id;
+      }
+      if (!this.source.reparentOrganizationList) throw new ReadCubeError("organization_action_unavailable");
+    }
+    if (action.kind === "repair-record-fields" && !this.source.repairOrganizationRecordFields) throw new ReadCubeError("organization_action_unavailable");
     if (action.kind === "move-list-items" && [action.destinationListId, ...action.sourceListIds].some(id => !lists!.some(list => list.id === id))) throw new ReadCubeError("organization_list_not_found");
     if (action.kind === "move-list-items" && action.sourceListIds.includes(action.destinationListId)) throw new ReadCubeError("organization_destination_is_source");
     const papers = [];
@@ -180,6 +213,9 @@ export class OrganizationPlans {
         case "rename-list":
           if (before.lists!.find(list => list.id === action.listId)!.name !== action.name) await this.source.renameOrganizationList(libraryId, action.listId, action.name);
           break;
+        case "reparent-list":
+          if (before.lists!.find(list => list.id === action.listId)!.parent_id !== action.parentId) await this.source.reparentOrganizationList!(libraryId, action.listId, action.parentId);
+          break;
         case "add-list-items": {
           const additions = before.papers.filter(paper => !paper.list_ids.includes(action.listId)).map(paper => paper.id);
           if (additions.length) { for (const paperId of additions) attempted.add(paperId); await this.source.addOrganizationListItems(libraryId, action.listId, additions); }
@@ -226,6 +262,13 @@ export class OrganizationPlans {
           const article = before.papers[0]!.article;
           const changes = Object.fromEntries(Object.entries(action.fields).filter(([field, value]) => !same(article[field], value))) as MetadataRepairFields;
           if (Object.keys(changes).length) { attempted.add(action.paperId); await this.source.repairOrganizationMetadata(libraryId, action.paperId, changes); }
+          break;
+        }
+        case "repair-record-fields": {
+          if (!same(comparablePaper(before.papers[0]!), comparablePaper(expectedState.papers[0]!))) {
+            attempted.add(action.paperId);
+            await this.source.repairOrganizationRecordFields!(libraryId, action.paperId, action.fields);
+          }
           break;
         }
       }

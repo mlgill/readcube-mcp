@@ -8,7 +8,8 @@ import { CookieJar } from "tough-cookie";
 import { z } from "zod";
 import type { CredentialProvider } from "./credentials.js";
 import { normalizeDoi } from "./doi.js";
-import { metadataRepairFieldsSchema, type MetadataRepairFields } from "./organization-schema.js";
+import { metadataRepairFieldsSchema, recordMetadataFieldsSchema, type MetadataRepairFields, type RecordMetadataFields } from "./organization-schema.js";
+import { manualRecordSchema, type ManualRecord } from "./record-schema.js";
 import { verifyDownload } from "./documents.js";
 import type { AttachmentRequest, AttachmentReply, PendingUpload } from "./attachment.js";
 
@@ -238,11 +239,21 @@ export class ReadCubeClient {
   async createDoiRecord(libraryId: string, paperId: string, doi: string) {
     checkedId(libraryId); checkedId(paperId);
     if (normalizeDoi(doi).normalized !== doi) throw new ReadCubeError("invalid_doi");
+    return this.#createBulkRecord(libraryId, paperId, { id: paperId, ext_ids: { doi }, resolve: true, resolve_files: false, merge: false }, doi);
+  }
+
+  async createManualRecord(libraryId: string, paperId: string, input: ManualRecord) {
+    checkedId(libraryId); checkedId(paperId);
+    const parsed = manualRecordSchema.safeParse(input);
+    if (!parsed.success) throw new ReadCubeError("invalid_manual_record");
+    return this.#createBulkRecord(libraryId, paperId, { ...parsed.data, id: paperId, ext_ids: {}, resolve: false, skip_resolve: true, resolve_files: false, merge: false }, null);
+  }
+
+  async #createBulkRecord(libraryId: string, paperId: string, item: unknown, doi: string | null) {
     if (!this.#connected) throw new ReadCubeError("authentication_required");
     const url = `${SYNC}/collections/${libraryId}/bulk`;
     const cookie = await this.#jar.getCookieString(url);
     if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
-    const item = { id: paperId, ext_ids: { doi }, resolve: true, resolve_files: false, merge: false };
     const response = await this.#request(url, { method: "POST",
       headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify({ data: [{ type: "item", action: "create", id: paperId, data: item }], include_lists: true }) });
@@ -266,8 +277,10 @@ export class ReadCubeClient {
           if ("deleted" in object && object.deleted === true) fields.push("result.[].object.deleted");
           if ("ext_ids" in object && typeof object.ext_ids === "object" && object.ext_ids !== null && "doi" in object.ext_ids) {
             const responseDoi = object.ext_ids.doi;
-            if (typeof responseDoi !== "string" || normalizeDoi(responseDoi).normalized !== doi) fields.push("result.[].object.ext_ids.doi");
+            if (doi === null ? responseDoi !== null && responseDoi !== "" && responseDoi !== undefined : typeof responseDoi !== "string" || normalizeDoi(responseDoi).normalized !== doi) fields.push("result.[].object.ext_ids.doi");
           }
+          if (doi === null && "ext_ids" in object && typeof object.ext_ids === "object" && object.ext_ids !== null &&
+              Object.values(object.ext_ids).some(value => value !== undefined && value !== null && value !== "")) fields.push("result.[].object.ext_ids");
         }
         if (fields.length) {
           const conflict = new ReadCubeError("import_response_identity_mismatch");
@@ -281,7 +294,7 @@ export class ReadCubeClient {
     const saved = data.result[0];
     if (data.result.length !== 1 || !saved?.saved || saved.merged === true || !saved.object ||
         saved.object.id !== paperId || saved.object.collection_id !== libraryId || saved.object.deleted ||
-        typeof saved.object.ext_ids.doi !== "string" || normalizeDoi(saved.object.ext_ids.doi).normalized !== doi) {
+        (doi === null ? Object.values(saved.object.ext_ids).some(value => value !== null && value !== "") : typeof saved.object.ext_ids.doi !== "string" || normalizeDoi(saved.object.ext_ids.doi).normalized !== doi)) {
       throw new ReadCubeError("import_response_identity_mismatch");
     }
     return { paperId };
@@ -362,6 +375,18 @@ export class ReadCubeClient {
     const parsed = metadataRepairFieldsSchema.safeParse(fields);
     if (!parsed.success) throw new ReadCubeError("invalid_metadata_repair");
     return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: { article: parsed.data } });
+  }
+
+  async repairOrganizationRecordFields(libraryId: string, paperId: string, fields: RecordMetadataFields) {
+    checkedId(libraryId); checkedId(paperId);
+    const parsed = recordMetadataFieldsSchema.safeParse(fields);
+    if (!parsed.success) throw new ReadCubeError("invalid_metadata_repair");
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}`, "PATCH", { item: parsed.data });
+  }
+
+  async reparentOrganizationList(libraryId: string, listId: string, parentId: string | null) {
+    checkedId(libraryId); checkedId(listId); if (parentId !== null) checkedId(parentId);
+    return this.#organizationWrite(`/collections/${libraryId}/lists/${listId}`, "PATCH", { list: { id: listId, collection_id: libraryId, parent_id: parentId } });
   }
 
   attachmentUploadCapability() {

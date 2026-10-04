@@ -5,7 +5,7 @@ import { OrganizationPlans } from "../src/organization.js";
 
 function fixture() {
   const state = {
-    paper: { id: "p1", collection_id: "lib", deleted: false, article: { title: "Preserved" }, ext_ids: {},
+    paper: { id: "p1", collection_id: "lib", deleted: false, article: { title: "Preserved" }, ext_ids: {}, custom_metadata: { publisher: "Preserved" },
       user_data: { rating: 2, notes: "Preserved note", tags: ["existing"] }, list_ids: ["old-list"], files: [] },
     lists: [{ id: "old-list", collection_id: "lib", name: "Old", deleted: false, parent_id: null, item_ids: [] as string[] }],
     writes: [] as Array<{ method: string; path: string; body: unknown }>, lostResponse: false,
@@ -27,7 +27,9 @@ function fixture() {
       else if (url.pathname.endsWith("/add_items")) state.paper.list_ids.push("new-list");
       else if (url.pathname.endsWith("/lists")) state.lists.push({ id: "new-list", deleted: false, item_ids: [], ...body.list });
       else if (body.list) Object.assign(state.lists.find(list => list.id === body.list.id)!, body.list);
-      else if (body.item.article) Object.assign(state.paper.article, body.item.article);
+      else if (body.item.article || body.item.ext_ids || body.item.custom_metadata) {
+        for (const group of ["article", "ext_ids", "custom_metadata"] as const) if (body.item[group]) Object.assign(state.paper[group], body.item[group]);
+      }
       else state.paper.user_data.rating = body.item.user_data.rating;
       if (state.lostResponse) throw new Error("PRIVATE_WRITE_RESPONSE");
       return json(url.pathname.endsWith("/lists") ? { status: "ok", list: state.lists.at(-1) } : { status: "ok" }, {});
@@ -61,6 +63,24 @@ test("organization wire contract uses narrow fixed-origin envelopes and independ
   ]);
   assert.equal(state.paper.user_data.notes, "Preserved note");
   assert.deepEqual(state.lists[0]!.item_ids, []);
+});
+
+test("nested list and separate metadata wire contracts patch only selected fields", async () => {
+  const { state, client } = fixture();
+  await client.connect("fixture", "fixture");
+  const plans = new OrganizationPlans(client);
+  const create = await plans.preview("lib", { kind: "create-list", name: "New" });
+  assert.equal((await plans.confirm(create.planToken, "apply")).status, "verified");
+  const nested = await plans.preview("lib", { kind: "reparent-list", listId: "new-list", parentId: "old-list" });
+  assert.equal((await plans.confirm(nested.planToken, "apply")).status, "verified");
+  const fields = { article: { year: "2026" }, ext_ids: { pmid: "12345" }, custom_metadata: { date: "2026-10-04", language: "en" } };
+  const preview = await plans.preview("lib", { kind: "repair-record-fields", paperId: "p1", fields, evidence: "Synthetic fixture" });
+  assert.equal((await plans.confirm(preview.planToken, "apply")).status, "verified");
+  assert.deepEqual(state.writes.slice(1), [
+    { method: "PATCH", path: "/collections/lib/lists/new-list", body: { list: { id: "new-list", collection_id: "lib", parent_id: "old-list" } } },
+    { method: "PATCH", path: "/collections/lib/items/p1", body: { item: fields } },
+  ]);
+  assert.equal(state.paper.custom_metadata.publisher, "Preserved");
 });
 
 test("a committed write with lost network response is reconciled without another dispatch", async () => {
