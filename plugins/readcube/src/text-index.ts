@@ -97,7 +97,21 @@ export const searchTextIndexSchema = z.object({ indexPath: absolute, currentSnap
   query: z.string().trim().min(1), mode: z.enum(["phrase", "all_terms"]), maxResults: z.number().int().positive(),
   maxIndexBytes: z.number().int().positive(), maxVerifyFileBytes: z.number().int().positive(),
   maxPassageChars: z.number().int().min(100) }).strict();
+export const conceptTextIndexSchema = searchTextIndexSchema.omit({ query: true, mode: true }).extend({
+  concepts: z.array(z.object({ label: z.string().trim().min(1).max(200),
+    alternatives: z.array(z.string().trim().min(1).max(200)).min(1).max(20) }).strict()).min(1).max(10),
+}).strict();
 export async function searchTextIndex(request: z.infer<typeof searchTextIndexSchema>) {
+  return searchIndex(searchTextIndexSchema.parse(request), null);
+}
+/** Caller-reviewed expansions, not embeddings or automatic semantic inference.
+ * Every concept must have an explicit phrase match on the same physical page. */
+export async function searchConceptTextIndex(request: z.infer<typeof conceptTextIndexSchema>) {
+  const input = conceptTextIndexSchema.parse(request);
+  const { concepts, ...base } = input;
+  return searchIndex({ ...base, query: concepts[0]!.alternatives[0]!, mode: "all_terms" }, concepts);
+}
+async function searchIndex(request: z.infer<typeof searchTextIndexSchema>, concepts: z.infer<typeof conceptTextIndexSchema>["concepts"] | null) {
   const input = searchTextIndexSchema.parse(request);
   const info = await lstat(input.indexPath);
   if (!info.isFile() || info.size > input.maxIndexBytes) throw new Error("index_not_regular_or_over_budget");
@@ -122,7 +136,7 @@ export async function searchTextIndex(request: z.infer<typeof searchTextIndexSch
     else usable.add(`${file.recordId}:${file.fileSha256}`);
   }
   const terms = input.query.toLowerCase().split(/\s+/);
-  const matches: Array<Omit<z.infer<typeof passageSchema>, "text"> & { passage: string }> = [];
+  const matches: Array<Omit<z.infer<typeof passageSchema>, "text"> & { passage: string; matchedConcepts?: { label: string; alternatives: string[] }[] }> = [];
   let staleNotes = 0;
   for (const passage of index.passages) {
     const current = records.get(passage.recordId);
@@ -131,17 +145,33 @@ export async function searchTextIndex(request: z.infer<typeof searchTextIndexSch
     if (passage.kind === "notes" && (current.notes === null || digest(current.notes) !== passage.notesSha256)) { staleNotes++; continue; }
     const searchable = passage.text.toLowerCase().replace(/\s+/g, " ");
     const query = input.query.toLowerCase().replace(/\s+/g, " ");
-    if (!(input.mode === "phrase" ? searchable.includes(query) : terms.every(term => searchable.includes(term)))) continue;
-    const start = Math.max(0, searchable.indexOf(input.mode === "phrase" ? query : terms[0]!) - Math.min(100, Math.floor(input.maxPassageChars / 3)));
+    const matchedConcepts = concepts?.map(concept => ({ label: concept.label, alternatives: concept.alternatives.filter(alternative => {
+      const normalized = alternative.toLowerCase().replace(/\s+/g, " ");
+      let at = searchable.indexOf(normalized);
+      while (at >= 0) {
+        const left = at === 0 ? "" : searchable[at - 1]!;
+        const right = searchable[at + normalized.length] ?? "";
+        if (!/[\p{L}\p{N}_]/u.test(left) && !/[\p{L}\p{N}_]/u.test(right)) return true;
+        at = searchable.indexOf(normalized, at + 1);
+      }
+      return false;
+    }) }));
+    if (matchedConcepts ? matchedConcepts.some(concept => concept.alternatives.length === 0)
+      : !(input.mode === "phrase" ? searchable.includes(query) : terms.every(term => searchable.includes(term)))) continue;
+    const anchor = matchedConcepts ? matchedConcepts[0]!.alternatives[0]!.toLowerCase().replace(/\s+/g, " ") : input.mode === "phrase" ? query : terms[0]!;
+    const start = Math.max(0, searchable.indexOf(anchor) - Math.min(100, Math.floor(input.maxPassageChars / 3)));
     const { text: _, ...metadata } = passage;
-    matches.push({ ...metadata, title: current.title, passage: passage.text.replace(/\s+/g, " ").slice(start, start + input.maxPassageChars) });
+    matches.push({ ...metadata, title: current.title, passage: passage.text.replace(/\s+/g, " ").slice(start, start + input.maxPassageChars),
+      ...(matchedConcepts ? { matchedConcepts } : {}) });
   }
   const unindexed = input.currentSnapshot.records.flatMap(record => record.files.filter(file => !usable.has(`${record.id}:${file.sha256.toLowerCase()}`)
     || index.coverage.find(c => c.recordId === record.id && c.fileSha256 === file.sha256.toLowerCase())?.status !== "indexed").map(file => ({ recordId: record.id, fileSha256: file.sha256 })));
   const missingNotes = input.currentSnapshot.records.filter(r => r.notes !== null && r.notes.length > 0 && !index.passages.some(p => p.recordId === r.id && p.kind === "notes" && p.notesSha256 === digest(r.notes!))).map(r => r.id);
   const complete = input.currentSnapshot.complete && unindexed.length === 0 && missingNotes.length === 0;
   return { libraryId: index.libraryId, sourceObservedAt: index.sourceObservedAt, currentObservedAt: input.currentSnapshot.observedAt,
-    retrieval: "lexical_only", mode: input.mode, scopeComplete: complete, matchingPassages: matches.length,
+    retrieval: "lexical_only", mode: concepts ? "explicit_concept_expansion" : input.mode,
+    ...(concepts ? { concepts, expansionBoundary: "Explicit caller-reviewed alternatives; not semantic similarity, model inference or conceptual absence proof" } : {}),
+    scopeComplete: complete, matchingPassages: matches.length,
     resultsTruncated: matches.length > input.maxResults, results: matches.slice(0, input.maxResults), staleFiles: stale,
     removedRecordIds: input.currentSnapshot.complete ? index.recordIds.filter(id => !records.has(id)) : [],
     staleNotes, unindexedFiles: unindexed, unindexedNotesRecordIds: missingNotes,
