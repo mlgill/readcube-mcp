@@ -16,7 +16,8 @@ test("standalone bundle exposes truthful status and read-only verification over 
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 20);
+    assert.ok(tools.tools.length >= 20, "Existing tools remain available alongside added capabilities");
+    assert.equal(new Set(tools.tools.map(tool => tool.name)).size, tools.tools.length);
     assert.equal(tools.tools.find(tool => tool.name === "preview_recommendations")?.annotations?.readOnlyHint, true);
     assert.equal(tools.tools.find(tool => tool.name === "preview_doi_import")?.annotations?.readOnlyHint, true);
     assert.equal(tools.tools.find(tool => tool.name === "confirm_doi_import")?.annotations?.readOnlyHint, false);
@@ -28,10 +29,32 @@ test("standalone bundle exposes truthful status and read-only verification over 
     }
     assert.equal(tools.tools.find(tool => tool.name === "download_document")?.annotations?.readOnlyHint, false);
     assert.equal(tools.tools.find(tool => tool.name === "export_paper_bundle")?.annotations?.readOnlyHint, false);
+    assert.equal(tools.tools.find(tool => tool.name === "search_library")?.annotations?.readOnlyHint, true);
+    assert.equal(tools.tools.find(tool => tool.name === "build_local_text_index")?.annotations?.readOnlyHint, false);
+    assert.equal(tools.tools.find(tool => tool.name === "search_local_text_index")?.annotations?.readOnlyHint, true);
+    assert.equal(tools.tools.find(tool => tool.name === "export_list_bibliography")?.annotations?.readOnlyHint, false);
+    assert.equal(tools.tools.find(tool => tool.name === "reconcile_organization_receipt")?.annotations?.readOnlyHint, true);
+    for (const name of ["resolve_document_input", "preview_document_acquisition", "preview_document_attachment", "preview_paper_save"]) {
+      assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, true);
+    }
+    for (const name of ["confirm_document_acquisition", "confirm_document_attachment", "resume_document_attachment", "confirm_paper_save", "resume_paper_save"]) {
+      assert.equal(tools.tools.find(tool => tool.name === name)?.annotations?.readOnlyHint, false);
+    }
     const status = await client.callTool({ name: "get_status", arguments: {} });
+    const statusContent = status.content as Array<{ type: string; text: string }>;
+    const statusData = JSON.parse(statusContent[0]!.text);
+    assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
+      "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.6\.2/);
+    assert.match(statusText, /0\.7\.0/);
     assert.match(statusText, /Unofficial ReadCube web services/);
+    assert.equal(statusData.attachmentUpload.enabled, false);
+    assert.match(statusData.attachmentUpload.reason, /upload_origin_not_yet_verified/);
+    const resolved = await client.callTool({ name: "resolve_document_input", arguments: { input: { kind: "doi", doi: "10.1000/Test?part#one" } } });
+    assert.notEqual(resolved.isError, true);
+    const resolvedData = JSON.parse((resolved.content as Array<{ text: string }>)[0]!.text);
+    assert.equal(resolvedData.discoveryPerformed, false);
+    assert.equal(decodeURIComponent(new URL(resolvedData.resolverUrl).pathname.slice(1)), "10.1000/test?part#one");
     const unauthenticated = await client.callTool({ name: "list_libraries", arguments: {} });
     assert.equal(unauthenticated.isError, true);
     assert.match(JSON.stringify(unauthenticated), /authentication_required/);
@@ -49,6 +72,24 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.match(JSON.stringify(missing), /not_found/);
     const doi = await client.callTool({ name: "normalize_dois", arguments: { dois: ["10.1000/Test;"] } });
     assert.match(JSON.stringify(doi), /10.1000\/test;/);
+    const snapshot = { libraryId: "fixture-library", observedAt: "2026-10-03T00:00:00Z", complete: true,
+      records: [{ id: "fixture-record", title: "Synthetic paper", notes: "Distinct private local phrase", files: [] }] };
+    const index = await client.callTool({ name: "build_local_text_index", arguments: {
+      destination: join(directory, "notes-index"), snapshot, pdftotextPath: process.execPath,
+      maxFileBytes: 1000, maxPagesPerFile: 10, maxTextBytesPerFile: 1000,
+    } });
+    assert.notEqual(index.isError, true);
+    const indexData = JSON.parse((index.content as Array<{ text: string }>)[0]!.text);
+    assert.equal(indexData.complete, true);
+    const textSearch = await client.callTool({ name: "search_local_text_index", arguments: {
+      indexPath: indexData.path, currentSnapshot: snapshot, query: "private local", mode: "phrase",
+      maxResults: 10, maxIndexBytes: 10000, maxVerifyFileBytes: 1000, maxPassageChars: 100,
+    } });
+    assert.notEqual(textSearch.isError, true);
+    const searchData = JSON.parse((textSearch.content as Array<{ text: string }>)[0]!.text);
+    assert.equal(searchData.results[0].recordId, "fixture-record");
+    assert.equal(searchData.results[0].kind, "notes");
+    assert.equal(searchData.retrieval, "lexical_only");
   } finally {
     await client.close();
   }

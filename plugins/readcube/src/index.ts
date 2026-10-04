@@ -11,12 +11,21 @@ import { exportPaperBundle } from "./export.js";
 import { RENDER_STYLE } from "./render.js";
 import { DoiImporter } from "./import.js";
 import { candidateSchema, previewCurrentRecommendations } from "./recommendations.js";
-import { OrganizationPlans, organizationActionSchema } from "./organization.js";
+import { OrganizationPlans, organizationActionSchema, reconcileOrganizationReceipt } from "./organization.js";
+import { bibliographyInputSchema, exportListBibliography } from "./bibliography.js";
+import { searchLibrary, librarySearchSchema } from "./library-search.js";
+import { buildTextIndex, buildTextIndexSchema, searchTextIndex, searchTextIndexSchema } from "./text-index.js";
+import { AttachmentPlans, attachmentInputSchema } from "./attachment.js";
+import { DocumentAcquisitions, acquisitionInputSchema, publicDnsResolver, publicHttpsTransport, resolveDocumentInput } from "./acquisition.js";
+import { PaperSavePlans, saveInputSchema } from "./save.js";
 
-const server = new McpServer({ name: "readcube", version: "0.6.2" });
+const server = new McpServer({ name: "readcube", version: "0.7.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
+const attachments = new AttachmentPlans(readcube);
+const acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport);
+const saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
 // Serialize session operations so reconnect/disconnect cannot mix accounts with
 // an in-flight operation. Local helper tools remain independent of this queue.
 let sessionQueue: Promise<unknown> = Promise.resolve();
@@ -47,16 +56,17 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.6.2",
+        version: "0.7.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change"],
+          "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save"],
+        attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
-          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair"],
-          syntheticOnly: ["merged:null validator fix and batch continuation", "title/journal repair", "rotated/cropped source-page extension"],
-          pending: ["live server import acceptance after merged:null validator fix", "user recommendation-quality evaluation", "source-exact annotation styling"],
+          live: ["current reads and complete scans", "original/PDF/XLSX retrieval", "notes and supported annotated bundles", "DOI and recommendation previews", "explicit top-level list creation and empty-list readback", "approved DOI creation and instrumented merged:null response recovery on 0.6.1", "approved additive membership/tag edits, rating set/clear and author repair", "combined filters over 1979 current records", "four bibliography formats with exact count/hash verification", "public acquisition of two repository PDFs with parsing/hash and visual identity checks"],
+          syntheticOnly: ["merged:null validator fix and batch continuation", "title/journal repair", "rotated/cropped source-page extension", "list rename and selected membership/tag removal or moves", "local PDF/record-note lexical index", "attachment and combined-save recovery"],
+          pending: ["live server import acceptance after merged:null validator fix", "scoped new organization write acceptance", "verified upload origin and live attachment acceptance", "user-reviewed local text-search coverage", "user recommendation-quality evaluation", "source-exact annotation styling"],
         },
         planned: ["additional PDF geometry and source-style support", "identifier/custom-field/date metadata repair", "publisher-file discovery and figure extraction"],
       }),
@@ -132,6 +142,8 @@ server.registerTool("connect_readcube", {
 }, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => {
   doiImporter.clearPlans();
   organization.clear();
+  attachments.clear();
+  saves.clear();
   return readcube.connect(onePasswordItemId, onePasswordVaultId);
 }));
 
@@ -158,10 +170,64 @@ server.registerTool("preview_recommendations", {
 server.registerTool("disconnect_readcube", {
   description: "Clear the MCP's in-memory ReadCube session and search cursors. Does not log other devices out or revoke the server-side session.",
   inputSchema: {}, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); return readcube.disconnect(); }));
+}, async () => withSession(() => { doiImporter.clearPlans(); organization.clear(); attachments.clear(); saves.clear(); return readcube.disconnect(); }));
+
+server.registerTool("resolve_document_input", {
+  description: "Normalize an explicit DOI or a caller-identified URL/local file. Does not fetch sources, extract a DOI, prove identity, or create a record; unresolved identity needs inspected evidence before a save preview.",
+  inputSchema: { input: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("doi"), doi: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal("url"), url: z.string().url(), expectedDoi: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal("local-file"), path: z.string().min(1), expectedDoi: z.string().min(1) }).strict(),
+  ]) }, annotations: { readOnlyHint: true, openWorldHint: false },
+}, async ({ input }) => withSession(() => resolveDocumentInput(input)));
+
+server.registerTool("preview_document_acquisition", {
+  description: "Preview one explicitly inspected public HTTPS document download to a NEW local path. Requires exact approved redirect origins, limits, DOI/version evidence and scoped supplement coverage. No download or library writes. No automatic publisher crawl, institutional authentication, or exhaustive supplement claim.",
+  inputSchema: acquisitionInputSchema.shape, annotations: { readOnlyHint: true, openWorldHint: false },
+}, async input => withSession(() => acquisitions.preview(input)));
+
+server.registerTool("confirm_document_acquisition", {
+  description: "Download an approved source once with pinned public DNS, bounded redirects/bytes, structural file validation and optional independent checksum. Publishes a private non-overwriting local file, not a ReadCube attachment. Cached receipts prevent token replay; failed downloads require a fresh preview.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("download") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => acquisitions.confirm(planToken, confirmation)));
+
+server.registerTool("preview_document_attachment", {
+  description: "Preview attaching one inspected local file to an exact DOI-bearing record. Binds local bytes, current descriptors and primary identity. Report blockedReason: new uploads are disabled until an exact upload origin is live-verified. Existing same-hash files are verified without reupload; primary replacement must be explicit.",
+  inputSchema: attachmentInputSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => attachments.preview(input)));
+
+server.registerTool("confirm_document_attachment", {
+  description: "Apply an explicitly approved attachment preview once. Verify exact saved descriptors, roles and redownloaded bytes. Never repeat uncertain initiation or upload; no deletion/rollback. Check blocked/pending/outcome-unknown receipts. Current production upload-origin gate blocks new attachments before initiation.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("attach") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => attachments.confirm(planToken, confirmation)));
+
+server.registerTool("resume_document_attachment", {
+  description: "Explicitly resume a retained attachment receipt: read known pending upload once and finalize only its exact completed hash. May finalize/promote approved work, so this is not read-only. Never retransmits bytes or repeats an uncertain initiation/finalization. Restarted processes require manual exact-state reconciliation.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("resume") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => attachments.reconcile(planToken, confirmation)));
+
+server.registerTool("preview_paper_save", {
+  description: "Preview existing-record or DOI import plus explicitly selected local files and additive list/tags as one approved scope. Discovery/download happen first. Preserves versions, local hashes, source coverage and current-record preconditions. No writes. An unavailable primary can be explicit record-only partial work; disabled upload blocks file-bearing saves before import.",
+  inputSchema: saveInputSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => saves.preview(input)));
+
+server.registerTool("confirm_paper_save", {
+  description: "Apply one explicitly approved combined save. Reuses guarded DOI import, attachment and organization operations, retaining nested per-step receipts. Never merges/deletes/rolls back or silently adopts concurrent changes. Partial/unavailable and uncertain outcomes are not complete success; preserve receipt before disconnect.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("save") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => saves.confirm(planToken, confirmation)));
+
+server.registerTool("resume_paper_save", {
+  description: "Explicitly resume retained unfinished file steps in the same process after inspecting their receipt. Reconciles known upload state without duplicate record/byte submission; uncertain import or organization steps require manual reconciliation. Terminal verified/partial receipts are returned unchanged.",
+  inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("resume") },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async ({ planToken, confirmation }) => withSession(() => saves.resume(planToken, confirmation)));
 
 server.registerTool("preview_organization_change", {
-  description: "Preview one explicit action: create a top-level list, add selected records to a list, add tags, set/clear a rating, or repair title/authors/journal using stated evidence. Reads current preconditions and returns a session-bound token; no library writes. Membership comes from selected paper.list_ids; shallow list item_ids is not total membership evidence. No deletion, tag replacement or identifier/custom-field/date repair.",
+  description: "Preview one explicit action: create/rename a list, add/remove/move selected memberships, add/remove/rename selected tags, set/clear a rating, or repair title/authors/journal using stated evidence. Moves verify the destination before removing named sources; unrelated memberships/tags remain. Reads current preconditions and returns a session-bound token; no library writes. Membership comes from paper.list_ids, not shallow list.item_ids. No record/list deletion, nested-list reparenting or identifier/custom-field/date repair.",
   inputSchema: { libraryId: sourceId, action: organizationActionSchema }, annotations: readAnnotations,
 }, async ({ libraryId, action }) => withSession(() => organization.preview(libraryId, action)));
 
@@ -170,6 +236,17 @@ server.registerTool("confirm_organization_change", {
   inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("apply") },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 }, async ({ planToken, confirmation }) => withSession(() => organization.confirm(planToken, confirmation)));
+
+server.registerTool("reconcile_organization_receipt", {
+  description: "Read-only comparison of a saved organization receipt with exact current targets, including after restart. Reports matching approved/before, partial/changed or unavailable records separately. Never repeats writes, reactivates plans, rolls back or infers ownership from list names. Preserve the original receipt and obtain a fresh approval for any further changes.",
+  inputSchema: { receipt: z.record(z.string(), z.unknown()) }, annotations: readAnnotations,
+}, async ({ receipt }) => withSession(() => reconcileOrganizationReceipt(readcube, receipt)));
+
+server.registerTool("export_list_bibliography", {
+  description: "Export one selected list as BibTeX, RIS, CSL JSON or a plain paper list into a NEW absolute directory. Two complete current-library scans establish stable membership and metadata; never use shallow list.item_ids. Private bibliography/manifest files are read back and hashed. Preserves DOI-less/duplicate-DOI record identities and reports missing metadata. No library changes or overwrites; inspect partial status and manifest warnings.",
+  inputSchema: bibliographyInputSchema.shape,
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+}, async input => withSession(() => exportListBibliography(readcube, input)));
 
 server.registerTool("list_libraries", {
   description: "List the current authenticated ReadCube personal/shared libraries. A null source name is preserved; never select the first library implicitly.",
@@ -191,6 +268,23 @@ server.registerTool("search_papers", {
   inputSchema: { ...scanSchema, query: z.string().min(1).max(1000), field: z.enum(["title", "doi", "authors"]) },
   annotations: readAnnotations,
 }, async (input) => withSession(() => readcube.search(input)));
+
+server.registerTool("search_library", {
+  description: "Combine list/tag/author/year/journal/rating/read-state and file/PDF/annotation filters. AND across filters and every supplied list/tag. Two bounded full-record scans must agree; no per-paper fetch loop. Explicit page/result limits, missing metadata and partial results remain visible. Unknown is not false; incomplete results cannot prove absence.",
+  inputSchema: librarySearchSchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => searchLibrary(readcube, input)));
+
+server.registerTool("build_local_text_index", {
+  description: "Build a private local lexical PDF/record-note index from an explicit current scoped snapshot and verified local files. Requires a NEW absolute destination, explicit installed pdftotext path and byte/page limits. No downloads, external models, OCR, annotation extraction or library writes. Caller snapshot freshness is not independently verified. Reports missing, invalid and textless sources rather than claiming full coverage; earlier generations are retained.",
+  inputSchema: buildTextIndexSchema.shape,
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+}, async input => withSession(() => buildTextIndex(input)));
+
+server.registerTool("search_local_text_index", {
+  description: "Search a selected private local index by phrase or all terms within a page/note. Requires a fresh explicitly supplied current scoped snapshot and byte/result/passage limits. Verifies local source identities, suppresses stale/removed files and notes, and returns record/hash/page passages with coverage. Lexical only, not semantic retrieval; incomplete coverage cannot prove absence. No library or local writes.",
+  inputSchema: searchTextIndexSchema.shape,
+  annotations: { readOnlyHint: true, openWorldHint: false },
+}, async input => withSession(() => searchTextIndex(input)));
 
 server.registerTool("get_paper", {
   description: "Read one current paper's bibliographic fields, identifiers, available user metadata, list memberships, and file descriptors. Missing fields stay missing. Omits account ownership metadata, signed URLs and credentials. Use get_annotations for annotation bodies.",

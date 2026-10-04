@@ -67,6 +67,16 @@ test("original record and primary preconditions are retained through combined ap
   const receipt = await f.plans.confirm(preview.planToken, "save"); assert.equal(receipt.status, "outcome-unknown"); assert.equal(f.calls.attachment, 0);
 }));
 
+test("unverified upload origin blocks a file-bearing new-record save before any writes", () => using(async f => {
+  f.input.record = { kind: "doi", doi: "10.1000/test", pageSize: 100, maxPages: 20 };
+  f.controls.enabled = false;
+  const preview = await f.plans.preview(f.input);
+  assert.equal(preview.blockedReason, "unverified_origin");
+  const receipt = await f.plans.confirm(preview.planToken, "save");
+  assert.equal(receipt.status, "blocked");
+  assert.deepEqual(f.calls, { import: 0, attachment: 0, organization: 0 });
+}));
+
 test("concurrent same-hash descriptor drift and destination rename cannot be adopted into refreshed approval", async () => {
   for (const mode of ["mutateDescriptorAfterFirst", "mutateListAfterFirst"] as const) await using(async f => {
     f.controls[mode] = true; const preview = await f.plans.preview(f.input);

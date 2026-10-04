@@ -7,7 +7,7 @@ description: Coordinate ReadCube library, document-retrieval, DOI-import, organi
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
-Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.6.2 accepts the observed `merged: null` no-merge DOI-create response, retaining conservative exact-record readback and failure reconciliation. Unsupported merge values remain uncertain. Write implementation and synthetic tests do not establish successful live writes. Recommendation quality and scheduling remain separate acceptance gates.
+Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.7.0 adds organization/export, combined search, local lexical indexing and guarded acquisition/save tools. New upload initiation remains disabled until an exact upload origin is verified. Write implementation and synthetic tests do not establish successful live writes; inspect `releaseVerification` and `attachmentUpload`. Recommendation quality and scheduling remain separate acceptance gates.
 
 ## Direct access
 
@@ -27,12 +27,15 @@ If the installed tools lack a requested capability, or the user wants the UI fal
 
 Prefer capabilities in this order unless the user asks otherwise:
 
-1. Read the current library and its records.
-2. Retrieve original PDFs, annotated PDFs, supplemental files, and figures.
-3. Import records by DOI and repair metadata.
-4. Manage lists, ratings, flags, and explicit interest signals.
-5. Export verified local bundles.
-6. Preview recommendation intake when requested. Cross-service synchronization and scheduling require separate authorization and evaluation.
+1. Add and organize papers: lists, moves, tags, evidence-backed metadata repair, bibliography and paper-list exports.
+2. Obtain and attach the paper and available supplements, coordinating those operations with organization into a complete save workflow. Record creation and local download alone do not establish attachment.
+3. Find papers with combined library filters and locally indexed text. Keep unavailable, unindexed and absent results distinct.
+4. Read, compare and export papers with source-grounded evidence.
+5. Discover and review new papers from available sources.
+6. Automate only explicitly approved, proven workflows.
+7. Extend annotation extraction and editing, then reading-state changes.
+
+Current-library reads and exact record identity underpin every phase. Consult `get_status` and the relevant tool schema before promising an operation; a roadmap priority is not proof of implementation or live acceptance. Cross-service synchronization and scheduling require separate authorization and evaluation.
 
 ## Invariants
 
@@ -56,6 +59,26 @@ Use `export_paper_bundle` for the current attached-file bundle. Supply a new abs
 
 Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports `html5`/`pspdfios` PDF-space highlights, freehand and notes, plus verified `pdfjs` highlights only. Right-angle rotation and crop boxes preserve native PDF coordinates on zero-origin media boxes; that extension is synthetically verified, not live-confirmed on rotated/cropped ReadCube records. Yellow highlights/red ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
 
+## Acquire attach and save
+
+Use `resolve_document_input` to normalize a DOI or associate an explicitly identified URL/local file with an expected DOI. It does not extract an identifier or discover full text. Inspect publisher and legitimate repository pages yourself: compare title/authors/DOI, record the version, enumerate linked supplemental files, and retain checked/inaccessible sources. An inaccessible publisher page does not prove no supplements exist. Keep preprints and published versions separate; never bypass access restrictions or purchase access without approval.
+
+For an inspected public file URL, use `preview_document_acquisition` then `confirm_document_acquisition` with the exact source, approved redirect origins, new destination and byte limits. The downloader does not use institutional/browser authentication. Null source size/hash means no independent source check was available. It validates PDF structure or supported archive/text bytes, but paper identity remains based on your inspected evidence; XLSX validation covers the ZIP container, not workbook semantics. Check the resulting document identity and representative rendered pages where appropriate. A `verified-local` receipt does not mean the file is attached to ReadCube.
+
+Use `preview_document_attachment` for a local file and exact record. Retain original filename, source URL, primary/supplement role, version and DOI evidence. Inspect `blockedReason` before confirmation. Do not guess an upload host or bypass the current disabled upload-origin gate. A same-hash existing file can be verified without upload; promoting it to primary is a separate write included in the preview. Replacing an existing primary requires the explicit `replace-exact-previewed` policy and user approval.
+
+For the combined workflow, obtain/inspect files first, then use `preview_paper_save` with an existing record or DOI, exact local files, an existing destination list and additive tags. Review that complete scope before `confirm_paper_save`. Broader metadata repair, list creation, moves and removals remain separate organization previews. If the PDF is unavailable, supply no primary and explicit unavailability evidence; the record-only result must remain partial. DOI-less creation, uncertain identity and automatic taxonomy selection are not implemented.
+
+Preserve the full private receipt, including nested import/organization outcomes, requested files and unfinished steps. `resume_document_attachment` and `resume_paper_save` may finalize approved uploads or continue approved work; they are not read-only checks. They never retransmit uncertain bytes or recreate a record. Resume only after inspecting the receipt; unknown import/organization outcomes require manual exact-state reconciliation. Tokens are process-local, and reconnect invalidates library plans. No automatic rollback/deletion occurs. A verified save covers only the requested scope and stated sources, never all possible publisher supplements.
+
+## Library and local text search
+
+Use `search_library` for combined list, tag, author, year, journal, rating, read-state and file/annotation filters. Supply every unused filter explicitly as null or an empty list. Filters are ANDed, including all supplied list/tag values. Two bounded full-record scans must agree. Check `complete`, `scanComplete`, `unknownRecordIds` and `resultsTruncated`; missing metadata is not a negative match, and partial results do not prove absence. Ordinary title/DOI lookup remains available through `search_papers`.
+
+Use `build_local_text_index` only with an explicit new local directory, installed `pdftotext` path and byte/page limits. The index contains private PDF text, record notes and local paths; confirm the intended storage and paper scope before broad indexing. Construct its snapshot from fresh current records and verified local downloads, retaining expected PDFs with null local paths when unavailable. Do not use the legacy database or pretend the caller-supplied snapshot is independently verified by the indexing tool.
+
+`search_local_text_index` requires a fresh current scoped snapshot on every query. It validates local file identities and suppresses stale/removed records, files and notes. Results identify the record, file hash, one-based physical PDF page and passage. Phrase and all-terms modes are lexical, not semantic search; OCR and annotation-context extraction are unavailable. Report coverage gaps. Refresh by publishing a new generation; old private generations remain until separately authorized cleanup. No library content is sent to an external model.
+
 ## DOI imports
 
 Use `preview_doi_import` with the explicit library, input DOIs and scan budget. It requires a complete scan, preserves duplicate record identities, and returns normalized inputs, existing records and a process-local plan token. Syntax validation does not establish DOI registration or metadata accuracy.
@@ -66,11 +89,15 @@ Keep the receipt, including attempted IDs and sanitized reasons. After any creat
 
 ## Organization and metadata
 
-Use `preview_organization_change` for one explicit action: create a named top-level list, add selected paper IDs to a list, add tags, set a rating from 1–5 (or null to clear), or repair nonempty title/authors/journal fields. Metadata repair requires a stated evidence source; verify that evidence yourself before proposing the change. Identifier, date, custom-field, removal and deletion operations are not exposed.
+Use `preview_organization_change` for one explicit action: create a named top-level list, rename a list, add/remove/move selected memberships, add/remove/rename selected tags, set a rating from 1–5 (or null to clear), or repair nonempty title/authors/journal fields. Tag removal and rename affect only the named records, not the whole library. A move verifies the destination before removing only the approved sources. Metadata repair requires a stated evidence source; verify that evidence yourself before proposing the change. Identifier, date, custom-field, nested-list reparenting and record/list deletion operations are not exposed.
 
 Confirm the approved token with `confirmation: "apply"`. The workflow rereads preconditions, sends only the requested changes and independently checks the result and preserved projected fields. Membership is verified on each selected paper's `list_ids`. List creation verifies the exact returned ID, name and top-level parent; proving emptiness requires a complete paper scan, not list `item_ids`.
 
 Keep receipts and stop on `outcome-unknown`. At most 20 receipts are cached; repeating a retained token returns its receipt without another write. A lost list-creation response can leave candidate IDs for investigation, not proof of ownership or permission to remove them. Reconnect/restart clears plans and receipts, so reconcile exact targets before any manually approved retry. No automatic rollback or deletion is performed.
+
+Receipts include before/expected state, attempted and unattempted targets, stage results and individual readback outcomes. Preserve them privately. `reconcile_organization_receipt` compares a saved receipt with current state after restart without repeating writes or reactivating a plan; a new change still needs its own preview and approval.
+
+Use `export_list_bibliography` for BibTeX, RIS, CSL JSON or a plain paper list. Supply the exact list/library, explicit scan budget and a new absolute destination. Two complete scans verify member identities and bibliographic stability; the private manifest retains original metadata, missing-field warnings, citation keys and hashes. Generic publication types and literal author names avoid invented metadata. Check completion, member/export counts and manifest warnings; do not describe these citation files as a restorable library backup.
 
 ## Recommendations
 
