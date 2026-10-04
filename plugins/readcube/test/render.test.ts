@@ -30,7 +30,7 @@ test("pdfjs highlights retain bottom-left PDF rectangles and zero-based pages", 
   assert.deepEqual(numbers(native, "QuadPoints"), [40, 93, 140, 93, 40, 77, 140, 77, 40, 78, 140, 78, 40, 62, 140, 62]);
 });
 
-test("pdfjs evidence covers highlights only and does not relax geometry validation", async () => {
+test("pdfjs markup evidence does not relax unknown ink/note or geometry validation", async () => {
   const result = await renderAnnotations(await fixture(0, false), [
     { ...marks[1]!, renderer: "pdfjs" }, { ...marks[2]!, renderer: "pdfjs" },
     { ...base, id: "outside", renderer: "pdfjs", rects: [[500, 80, 10, 16]] },
@@ -38,6 +38,12 @@ test("pdfjs evidence covers highlights only and does not relax geometry validati
   ], RENDER_STYLE);
   assert.deepEqual(result.rendered, []);
   assert.deepEqual(result.skipped.map(mark => mark.reason), ["unverified_coordinate_renderer", "unverified_coordinate_renderer", "missing_or_out_of_bounds_rectangles", "multi_page_geometry_unsupported"]);
+});
+test("published pdfjs underline rectangles render a normalized red native underline without changing bounds", async () => {
+  const result = await renderAnnotations(await fixture(0, false), [{ ...base, id: "underline", type: "underline", renderer: "pdfjs" }], RENDER_STYLE);
+  assert.deepEqual(result.rendered, ["underline"]); assert.deepEqual(result.skipped, []);
+  const doc = await PDFDocument.load(result.bytes); const mark = doc.context.lookup(doc.getPage(0).node.Annots()!.asArray()[0]!, PDFDict);
+  assert.equal(mark.lookup(PDFName.of("Subtype"), PDFName).asString(), "/Underline"); assert.deepEqual(numbers(mark, "C"), [1, 0, 0]); assert.deepEqual(numbers(mark, "Rect"), [40, 60, 140, 110]);
 });
 function numbers(dict: PDFDict, key: string): number[] {
   return dict.lookup(PDFName.of(key), PDFArray).asArray().map(value => (value as PDFNumber).asNumber());

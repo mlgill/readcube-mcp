@@ -15,10 +15,11 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
   const rendered: string[] = [];
   for (const annotation of annotations) {
     const skip = (reason: string) => { skipped.push({ id: annotation.id, reason }); };
-    // pdfjs highlight rectangles have independently matched PDF text bounds.
-    // That evidence does not establish pdfjs note positions or ink paths.
-    const verifiedPdfjsHighlight = annotation.renderer === "pdfjs" && annotation.type === "highlight";
-    if (annotation.renderer !== "html5" && annotation.renderer !== "pspdfios" && !verifiedPdfjsHighlight) { skip("unverified_coordinate_renderer"); continue; }
+    // The published viewer uses the same sync rectangles for highlights and
+    // underlines; underline display draws only their bottom edge. This does
+    // not establish arbitrary pdfjs ink geometry or source-exact colors.
+    const verifiedPdfjsMarkup = annotation.renderer === "pdfjs" && (annotation.type === "highlight" || annotation.type === "underline");
+    if (annotation.renderer !== "html5" && annotation.renderer !== "pspdfios" && !verifiedPdfjsMarkup) { skip("unverified_coordinate_renderer"); continue; }
     if (annotation.page_start == null || !Number.isInteger(annotation.page_start) || !pages[annotation.page_start]) { skip("missing_or_invalid_page"); continue; }
     if (annotation.page_end != null && annotation.page_end !== annotation.page_start) { skip("multi_page_geometry_unsupported"); continue; }
     const page = pages[annotation.page_start]!;
@@ -42,14 +43,14 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
     const base = { Type: "Annot", P: page.ref, F: 4, NM: PDFHexString.fromText(`readcube:${annotation.id}`),
       Contents: PDFHexString.fromText(contents), T: PDFHexString.fromText("ReadCube export") };
     let native: PDFDict;
-    if (annotation.type === "highlight") {
+    if (annotation.type === "highlight" || annotation.type === "underline") {
       const rects = annotation.rects;
       if (!rects?.length || rects.some(([x, y, w, h]) => w <= 0 || h <= 0 || !inBounds(x, y) || !inBounds(x + w, y + h))) {
         skip("missing_or_out_of_bounds_rectangles"); continue;
       }
       const xs = rects.flatMap(([x, , w]) => [x, x + w]);
       const ys = rects.flatMap(([, y, , h]) => [y, y + h]);
-      native = doc.context.obj({ ...base, Subtype: "Highlight", C: [1, 1, 0], CA: 0.3,
+      native = doc.context.obj({ ...base, Subtype: annotation.type === "underline" ? "Underline" : "Highlight", C: annotation.type === "underline" ? [1, 0, 0] : [1, 1, 0], CA: annotation.type === "underline" ? 1 : 0.3,
         Rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
         QuadPoints: rects.flatMap(([x, y, w, h]) => [x, y + h, x + w, y + h, x, y, x + w, y]) });
     } else if (annotation.type === "freehand") {
