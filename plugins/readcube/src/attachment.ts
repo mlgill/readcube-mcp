@@ -8,9 +8,10 @@ import { PDFDocument } from "pdf-lib";
 import { inflateRawSync } from "node:zlib";
 import { normalizeDoi } from "./doi.js";
 import { ReadCubeError } from "./readcube.js";
-import { attachmentInputSchema, type AttachmentInput } from "./attachment-schema.js";
+import { attachmentInputSchema, pendingAttachmentRecoverySchema, type AttachmentInput } from "./attachment-schema.js";
 import { sourceProvenance } from "./source-provenance.js";
 export { attachmentInputSchema, type AttachmentInput } from "./attachment-schema.js";
+export { pendingAttachmentRecoverySchema } from "./attachment-schema.js";
 
 export type AttachmentFile = { name?: string | null | undefined; size: number; sha256: string; file_type?: string | null | undefined; type?: string | null | undefined; pages?: number | null | undefined };
 export type AttachmentPaper = { id: string; collection_id: string; deleted: boolean; ext_ids: Record<string, unknown>; files: AttachmentFile[]; primary_file_hash?: string | null | undefined; user_data: Record<string, unknown>; [key: string]: unknown };
@@ -139,6 +140,56 @@ export class AttachmentPlans {
   #locks = new Map<string, string>();
   constructor(private readonly source: AttachmentSource) {}
   clear() { this.#plans.clear(); /* uncertain locks deliberately survive reconnect */ }
+  async restorePending(value: unknown) {
+    const parsed = pendingAttachmentRecoverySchema.safeParse(value);
+    if (!parsed.success) throw new ReadCubeError("invalid_pending_attachment_recovery");
+    const { preview, receipt, paperBefore } = parsed.data;
+    const parsedInput = attachmentInputSchema.safeParse(preview.input);
+    if (!parsedInput.success) throw new ReadCubeError("invalid_pending_attachment_recovery");
+    const input = parsedInput.data;
+    const token = preview.planToken;
+    if (typeof token !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(token) ||
+      preview.blockedReason !== null || input.primaryPolicy !== "require-missing" || this.#plans.has(token) || this.#plans.size >= 20) {
+      throw new ReadCubeError("pending_attachment_recovery_plan_invalid");
+    }
+    input.sourceUrl = sourceUrl(input.sourceUrl);
+    const before = paperBefore as AttachmentPaper;
+    if (!before.ext_ids || !before.user_data || !Array.isArray(before.files)) throw new ReadCubeError("pending_attachment_recovery_before_invalid");
+    this.#identity(input, before);
+    const generation = this.source.sessionGeneration;
+    const { local } = await inspectAttachmentFile(input);
+    if (!isDeepStrictEqual(local, preview.local) || preview.beforePrimarySha256 !== (before.primary_file_hash ?? null) ||
+      receipt.status !== "pending" || receipt.stage !== "pending" || receipt.planToken !== token ||
+      typeof receipt.uploadId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(receipt.uploadId) ||
+      receipt.libraryId !== input.libraryId || receipt.paperId !== input.paperId || receipt.doi !== input.identity.doi ||
+      receipt.sha256 !== local.sha256 || receipt.bytes !== local.bytes || receipt.fileName !== input.fileName ||
+      receipt.role !== input.role || receipt.version !== input.version || receipt.sourceUrl !== input.sourceUrl ||
+      receipt.retryAllowed !== false || receipt.downloadEquivalent !== false ||
+      receipt.verifiedDescriptors !== null || receipt.verifiedPrimaryHash !== null || receipt.verifiedPrimaryType !== null ||
+      !isDeepStrictEqual(receipt.beforeDescriptors, before.files) || receipt.beforePrimaryHash !== (before.primary_file_hash ?? null) ||
+      receipt.beforePrimaryType !== (typeof before.primary_file_type === "string" ? before.primary_file_type : null) ||
+      typeof receipt.reason !== "string" || !(receipt.writeFailureReason === null || typeof receipt.writeFailureReason === "string")) {
+      throw new ReadCubeError("pending_attachment_recovery_evidence_mismatch");
+    }
+    const lockKey = key(input, local);
+    if (this.#locks.has(lockKey)) throw new ReadCubeError("attachment_requires_reconciliation");
+    const current = await this.source.getPaper(input.libraryId, input.paperId);
+    this.#identity(input, current);
+    if (!isDeepStrictEqual(current, before)) throw new ReadCubeError("pending_attachment_recovery_record_changed");
+    const pending = await this.source.readPendingUpload(input.libraryId, receipt.uploadId);
+    if (generation !== this.source.sessionGeneration) throw new ReadCubeError("attachment_session_changed");
+    if (!pending || pending.status === "failed" || (pending.status === "completed" && pending.hash?.toLowerCase() !== local.sha256) ||
+      (pending.hash !== null && pending.hash.toLowerCase() !== local.sha256)) throw new ReadCubeError("pending_attachment_recovery_upload_unverified");
+    // Reads above yield; another recovery may have claimed this plan meanwhile.
+    if (this.#plans.has(token) || this.#locks.has(lockKey) || this.#plans.size >= 20) throw new ReadCubeError("pending_attachment_recovery_plan_invalid");
+    const plan: Plan = { input: structuredClone(input), generation, before: structuredClone(before), verifiedPaper: null,
+      local, stage: "pending", uploadId: receipt.uploadId, receipt: null, busy: false, contradictory: false };
+    this.#receipt(token, plan, "pending", receipt.reason, receipt.writeFailureReason);
+    this.#plans.set(token, plan); this.#locks.set(lockKey, token);
+    return { status: "restored-pending-plan", planToken: token, libraryId: input.libraryId, paperId: input.paperId,
+      sha256: local.sha256, uploadId: receipt.uploadId, pendingStatus: pending.status,
+      libraryWritten: false, bytesUploaded: false, nextStep: "Explicit resume only; original bytes will not be retransmitted" };
+  }
   discardPreview(token: string) { const plan = this.#plans.get(token); if (plan?.stage === "preview" && plan.receipt === null && !plan.busy) this.#plans.delete(token); }
   async preview(value: AttachmentInput) {
     const parsed = attachmentInputSchema.safeParse(value);

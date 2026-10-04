@@ -23150,6 +23150,11 @@ var attachmentInputSchema = external_exports.object({
     external_exports.object({ doi: external_exports.null(), title: external_exports.string().trim().min(1).max(2e3), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict()
   ])
 }).strict();
+var pendingAttachmentRecoverySchema = external_exports.object({
+  preview: external_exports.record(external_exports.string(), external_exports.unknown()),
+  receipt: external_exports.record(external_exports.string(), external_exports.unknown()),
+  paperBefore: external_exports.record(external_exports.string(), external_exports.unknown())
+}).strict();
 
 // src/attachment.ts
 import { createHash as createHash3, randomUUID as randomUUID2 } from "crypto";

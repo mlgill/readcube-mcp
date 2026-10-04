@@ -82,6 +82,64 @@ test("pending uploads resume by exact known upload status without retransmission
   assert.equal(f.calls.initiate, 1); assert.equal(f.calls.upload, 1); assert.equal(f.calls.finalize, 1);
 }));
 
+test("restart restores only a known pending plan and resumes without another upload", () => using(async f => {
+  f.controls.pending = { status: "uploading", hash: null };
+  const paperBefore = structuredClone(f.getPaper());
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "attach");
+  const restarted = new AttachmentPlans(f.source);
+  f.controls.pending = { status: "completed", hash: f.sha256 };
+  const callsBefore = { ...f.calls };
+  const restored = await restarted.restorePending({ preview, receipt, paperBefore });
+  assert.equal(restored.planToken, preview.planToken); assert.equal(restored.libraryWritten, false); assert.equal(restored.bytesUploaded, false);
+  assert.equal(f.calls.initiate, callsBefore.initiate); assert.equal(f.calls.upload, callsBefore.upload); assert.equal(f.calls.finalize, 0);
+  assert.equal((await restarted.reconcile(restored.planToken, "resume")).status, "verified");
+  assert.equal(f.calls.initiate, 1); assert.equal(f.calls.upload, 1); assert.equal(f.calls.finalize, 1);
+  await assert.rejects(restarted.restorePending({ preview, receipt, paperBefore }), /recovery_plan_invalid/);
+}));
+
+test("concurrent pending recovery claims the original plan only once", () => using(async f => {
+  f.controls.pending = { status: "uploading", hash: null };
+  const paperBefore = structuredClone(f.getPaper());
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "attach");
+  const restarted = new AttachmentPlans(f.source);
+  const outcomes = await Promise.allSettled([
+    restarted.restorePending({ preview, receipt, paperBefore }),
+    restarted.restorePending({ preview, receipt, paperBefore }),
+  ]);
+  assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(outcomes.filter(result => result.status === "rejected").length, 1);
+  assert.equal(f.calls.initiate, 1); assert.equal(f.calls.upload, 1); assert.equal(f.calls.finalize, 0);
+  f.controls.pending = { status: "completed", hash: f.sha256 };
+  assert.equal((await restarted.reconcile(preview.planToken, "resume")).status, "verified");
+  assert.equal(f.calls.finalize, 1);
+}));
+
+test("pending plan recovery rejects uncertain receipts, changed evidence and unknown server state without writes", async () => {
+  for (const change of ["unknown", "failed", "missing-upload", "changed-file", "changed-record", "changed-before", "wrong-hash", "wrong-token", "server-missing", "server-failed", "server-wrong-hash", "session"] as const) await using(async f => {
+    f.controls.pending = { status: "uploading", hash: null };
+    const paperBefore = structuredClone(f.getPaper());
+    const preview = await f.plans.preview(f.input);
+    const receipt = await f.plans.confirm(preview.planToken, "attach");
+    if (change === "unknown") receipt.status = "outcome-unknown";
+    if (change === "failed") receipt.stage = "finalizing";
+    if (change === "missing-upload") receipt.uploadId = null;
+    if (change === "changed-file") await writeFile(f.path, "not a PDF");
+    if (change === "changed-record") f.getPaper().user_data.notes = "User changed this";
+    if (change === "changed-before") paperBefore.user_data.notes = "Wrong saved snapshot";
+    if (change === "wrong-hash") receipt.sha256 = "0".repeat(64);
+    if (change === "wrong-token") receipt.planToken = "00000000-0000-4000-8000-000000000099";
+    if (change === "server-missing") f.controls.pending = null;
+    if (change === "server-failed") f.controls.pending = { status: "failed", hash: null };
+    if (change === "server-wrong-hash") f.controls.pending = { status: "completed", hash: "0".repeat(64) };
+    if (change === "session") f.source.readPendingUpload = async () => { Object.defineProperty(f.source, "sessionGeneration", { value: 2 }); return { status: "uploading", hash: null }; };
+    const callsBefore = { ...f.calls };
+    await assert.rejects(new AttachmentPlans(f.source).restorePending({ preview, receipt, paperBefore }));
+    assert.equal(f.calls.initiate, callsBefore.initiate); assert.equal(f.calls.upload, callsBefore.upload); assert.equal(f.calls.finalize, 0);
+  });
+});
+
 test("lost upload acknowledgement reconciles known pending state, never repeats PUT", () => using(async f => {
   f.controls.uploadLost = true;
   const preview = await f.plans.preview(f.input);
@@ -205,6 +263,27 @@ test("extra descriptors and unproved supplement/primary-type role changes cannot
     const preview = await f.plans.preview(f.input); assert.equal((await f.plans.confirm(preview.planToken, "attach")).status, "outcome-unknown");
   });
 });
+
+test("provider auto-promotion of the first supplement remains unresolved even when bytes match", () => using(async f => {
+  const original = f.source.requestFileAttachment;
+  f.source.requestFileAttachment = async (...args) => {
+    const reply = await original(...args);
+    if (reply.kind === "attached") {
+      f.getPaper().primary_file_hash = f.sha256;
+      f.getPaper().primary_file_type = "pdf";
+      f.getPaper().files[0]!.type = "article";
+    }
+    return reply;
+  };
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "attach");
+  assert.equal(receipt.status, "outcome-unknown");
+  assert.equal(receipt.reason, "attachment_primary_role_changed");
+  assert.equal(receipt.downloadEquivalent, false);
+  assert.equal(f.calls.upload, 1); assert.equal(f.calls.finalize, 1); assert.equal(f.calls.promote, 0);
+  assert.deepEqual(await f.plans.confirm(preview.planToken, "attach"), receipt);
+  assert.equal(f.calls.upload, 1); assert.equal(f.calls.finalize, 1);
+}));
 
 test("existing identical content preserves its original filename instead of attempting a rename", () => using(async f => {
   f.attach(); f.getPaper().files[0]!.name = "original.pdf";

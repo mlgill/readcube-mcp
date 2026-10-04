@@ -19,3 +19,9 @@ export const attachmentInputSchema = z.object({
   ]),
 }).strict();
 export type AttachmentInput = z.infer<typeof attachmentInputSchema>;
+
+export const pendingAttachmentRecoverySchema = z.object({
+  preview: z.record(z.string(), z.unknown()),
+  receipt: z.record(z.string(), z.unknown()),
+  paperBefore: z.record(z.string(), z.unknown()),
+}).strict();

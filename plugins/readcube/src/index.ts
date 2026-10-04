@@ -18,7 +18,7 @@ import { OrganizationPlans, organizationActionSchema, reconcileOrganizationRecei
 import { bibliographyInputSchema, exportListBibliography } from "./bibliography.js";
 import { searchLibrary, librarySearchSchema } from "./library-search.js";
 import { buildTextIndex, buildTextIndexSchema, searchTextIndex, searchTextIndexSchema } from "./text-index.js";
-import { AttachmentPlans, attachmentInputSchema } from "./attachment.js";
+import { AttachmentPlans, attachmentInputSchema, pendingAttachmentRecoverySchema } from "./attachment.js";
 import { DocumentAcquisitions, acquisitionInputSchema, publicDnsResolver, publicHttpsTransport, resolveDocumentInput } from "./acquisition.js";
 import { PaperSavePlans, saveInputSchema } from "./save.js";
 import { ManualRecordPlans, manualRecordSchema, reconcileManualRecordReceipt } from "./record.js";
@@ -98,6 +98,7 @@ server.registerTool(
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
+          "restore_pending_attachment",
           "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save", "preview_manual_record", "confirm_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "build_current_text_index", "search_current_text_index", "search_current_concept_index",
           "export_reading_packet", "read_reading_evidence", "export_reading_region", "extract_annotation_context", "preview_reading_change", "confirm_reading_change", "reconcile_reading_receipt",
           "list_smart_lists", "query_library", "get_smart_list_papers", "preview_smart_list", "confirm_smart_list",
@@ -438,6 +439,11 @@ server.registerTool("resume_document_attachment", {
   inputSchema: { planToken: z.string().uuid(), confirmation: z.literal("resume") },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 }, async ({ planToken, confirmation }) => withSession(() => attachments.reconcile(planToken, confirmation)));
+
+server.registerTool("restore_pending_attachment", {
+  description: "Read-only recovery of a known pending upload after a process restart. Requires its original full preview, pending receipt and exact pre-upload get_paper snapshot. Revalidates local bytes, unchanged current record, original upload ID and current server status before restoring the original plan token. Never creates a record, initiates an upload, retransmits bytes or finalizes. Unknown/failed receipts and changed state stay blocked. A separately checkpointed resume is still required.",
+  inputSchema: pendingAttachmentRecoverySchema.shape, annotations: readAnnotations,
+}, async input => withSession(() => attachments.restorePending(input)));
 
 server.registerTool("preview_paper_save", {
   description: "Preview existing-record or DOI import plus explicitly selected local files and additive list/tags as one approved scope. Discovery/download happen first. Preserves versions, local hashes, source coverage and current-record preconditions. No writes. An unavailable primary can be explicit record-only partial work; disabled upload blocks file-bearing saves before import.",
