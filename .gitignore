@@ -5,3 +5,14 @@ coverage/
 *.har
 *.cookies.json
 *.session.json
+__pycache__/
+*.py[cod]
+# Machine configuration and research state are private, not source artifacts.
+workflow-settings.json
+deployment.local.json
+provision.local.json
+pb_data/
+*.db
+*.db-wal
+*.db-shm
+discovery-pilot-results/
