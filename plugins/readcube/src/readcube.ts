@@ -456,6 +456,75 @@ export class ReadCubeClient {
     return data.item;
   }
 
+  /** Internal write preconditions retain every returned JSON field. These raw
+   * snapshots are never registered as a tool or included in public receipts. */
+  async getReadingSnapshot(libraryId: string, paperId: string) {
+    checkedId(libraryId); checkedId(paperId);
+    const rawPaper = await this.#get(SYNC, `/collections/${libraryId}/items/${paperId}`);
+    const paper = parse(z.object({ status: z.literal("ok"), item: paperSchema }), rawPaper).item;
+    if (paper.id !== paperId || paper.collection_id !== libraryId || paper.deleted) throw new ReadCubeError("record_identity_mismatch");
+    const rawAnnotations = await this.#get(SYNC, `/collections/${libraryId}/items/${paperId}/annotations`);
+    const rows = parse(z.object({ status: z.literal("ok"), annotations: z.array(annotationSchema) }), rawAnnotations).annotations;
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (row.item_id !== `${libraryId}:${paperId}` || seen.has(row.id)) throw new ReadCubeError("record_identity_mismatch");
+      seen.add(row.id);
+    }
+    return { paper: structuredClone((rawPaper as { item: Record<string, unknown> }).item),
+      annotations: structuredClone((rawAnnotations as { annotations: Record<string, unknown>[] }).annotations) };
+  }
+
+  async #readingWrite(libraryId: string, paperId: string, path: string, method: "POST" | "PATCH", body: unknown, bulk: boolean, annotationId: string | null) {
+    checkedId(libraryId); checkedId(paperId);
+    if (!this.#connected) throw new ReadCubeError("authentication_required");
+    const url = SYNC + path;
+    const cookie = await this.#jar.getCookieString(url);
+    if (!cookie) { this.disconnect(); throw new ReadCubeError("authentication_required"); }
+    const response = await this.#request(url, { method, headers: { Cookie: cookie, Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    for (const value of response.headers.getSetCookie()) await this.#jar.setCookie(value, url);
+    const raw = await readJson(response);
+    if (annotationId !== null && typeof raw === "object" && raw !== null) {
+      const annotation = "annotation" in raw ? raw.annotation : raw;
+      if (typeof annotation === "object" && annotation !== null && ("id" in annotation && annotation.id !== annotationId ||
+          "item_id" in annotation && annotation.item_id !== `${libraryId}:${paperId}` || "deleted" in annotation && annotation.deleted === true)) throw new ReadCubeError("reading_response_identity_mismatch");
+    }
+    const candidates = bulk && typeof raw === "object" && raw !== null && "result" in raw && Array.isArray(raw.result) ? raw.result : [raw];
+    for (const candidate of candidates) {
+      if (typeof candidate !== "object" || candidate === null) continue;
+      if ("saved" in candidate && candidate.saved === false || "merged" in candidate && candidate.merged !== undefined && candidate.merged !== null && candidate.merged !== false) throw new ReadCubeError("reading_response_identity_mismatch");
+      const object = "object" in candidate ? candidate.object : "item" in candidate ? candidate.item : undefined;
+      if (typeof object === "object" && object !== null && ("id" in object && object.id !== paperId || "collection_id" in object && object.collection_id !== libraryId || "deleted" in object && object.deleted === true || "type" in object && object.type !== "item")) throw new ReadCubeError("reading_response_identity_mismatch");
+    }
+    if (bulk) {
+      const result = parse(z.object({ result: z.array(z.object({ saved: z.literal(true), object: z.object({ id: identifier, collection_id: identifier }) })) }), raw).result;
+      if (result.length !== 1 || result[0]!.object.id !== paperId || result[0]!.object.collection_id !== libraryId) throw new ReadCubeError("reading_response_identity_mismatch");
+    } else parse(z.object({ status: z.literal("ok") }), raw);
+  }
+
+  async setReadingState(libraryId: string, paperId: string, unread: boolean) {
+    if (typeof unread !== "boolean") throw new ReadCubeError("invalid_reading_action");
+    return this.#readingWrite(libraryId, paperId, `/collections/${checkedId(libraryId)}/bulk_single`, "POST",
+      { type: "item", action_name: unread ? "unview" : "view", data: [{ id: checkedId(paperId), data: {} }], include_lists: true }, true, null);
+  }
+
+  async setReadingNotes(libraryId: string, paperId: string, notes: string | null) {
+    if (notes !== null && (typeof notes !== "string" || notes.length > 100000)) throw new ReadCubeError("invalid_reading_action");
+    return this.#readingWrite(libraryId, paperId, `/collections/${checkedId(libraryId)}/items/${checkedId(paperId)}/set_notes`, "POST", { notes }, false, null);
+  }
+
+  async editReadingAnnotation(libraryId: string, paperId: string, annotationId: string, note: string, selectedType: string) {
+    checkedId(annotationId);
+    if (typeof note !== "string" || note.length > 100000 || !["note", "highlight", "underline", "strikethrough"].includes(selectedType)) throw new ReadCubeError("invalid_reading_action");
+    return this.#readingWrite(libraryId, paperId, `/collections/${checkedId(libraryId)}/items/${checkedId(paperId)}/annotations/${annotationId}`, "PATCH",
+      selectedType === "note" ? { note } : { note, has_note: Boolean(note) }, false, annotationId);
+  }
+
+  async createReadingNote(libraryId: string, paperId: string, note: { id: string; sha256: string; page_start: number; position: [number, number]; note: string; color_id: number; renderer: "pdfjs"; source: "reader"; type: "note" }) {
+    parse(annotationSchema.omit({ item_id: true }).extend({ type: z.literal("note"), sha256: hash, note: z.string().max(100000), color_id: z.number().int().min(1).max(12), renderer: z.literal("pdfjs"), source: z.literal("reader"), position: point }), note);
+    return this.#readingWrite(libraryId, paperId, `/collections/${checkedId(libraryId)}/bulk_single`, "POST",
+      { type: "item", action_name: "add_annotation", data: [{ id: checkedId(paperId), data: note }] }, true, null);
+  }
+
   async listDocuments(libraryId: string, paperId: string) {
     const paper = await this.getPaper(libraryId, paperId);
     return { libraryId, paperId, title: paper.article.title, documents: paper.files.map(file => ({
