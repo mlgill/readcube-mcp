@@ -102,6 +102,37 @@ test("interrupted multi-record move names every unattempted target in the receip
   assert.deepEqual(state.writes, ["add-items"]);
 });
 
+test("one inaccessible final readback preserves other records' verified outcomes", async () => {
+  const { source, plans, state } = fixture();
+  const second = structuredClone(state.paper); second.id = "p2";
+  const getPaper = source.getPaper;
+  source.getPaper = async (library, id) => {
+    if (id !== "p2") return getPaper(library, id);
+    if (state.writes.length) throw new ReadCubeError("permission_denied");
+    return structuredClone(second);
+  };
+  const plan = await plans.preview("library-1", { kind: "add-list-items", listId: "list-1", paperIds: ["p1", "p2"] });
+  const receipt = await plans.confirm(plan.planToken, "apply");
+  assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.reason, "permission_denied");
+  assert.deepEqual(receipt.paperOutcomes, [{ paperId: "p1", status: "verified" }, { paperId: "p2", status: "readback-unavailable" }]);
+  assert.deepEqual(receipt.attemptedPaperIds, ["p1", "p2"]); assert.deepEqual(receipt.notAttemptedPaperIds, []);
+  const reconciled = await reconcileOrganizationReceipt(source, receipt);
+  assert.equal(reconciled.status, "requires-investigation");
+  if (!("outcomes" in reconciled)) return;
+  assert.deepEqual(reconciled.outcomes.map(outcome => ({ paperId: outcome.paperId, status: outcome.status })), [{ paperId: "p1", status: "matches-approved-result" }, { paperId: "p2", status: "readback-unavailable" }]);
+  assert.deepEqual(await plans.confirm(plan.planToken, "apply"), receipt); assert.deepEqual(state.writes, ["add-items"]);
+});
+
+test("reordered list enumeration does not invalidate equivalent preview or reconciliation", async () => {
+  const { source, plans, state } = fixture();
+  const plan = await plans.preview("library-1", { kind: "rename-list", listId: "list-1", name: "Renamed" });
+  state.lists.reverse();
+  const receipt = await plans.confirm(plan.planToken, "apply"); assert.equal(receipt.status, "verified");
+  state.lists.reverse();
+  assert.equal((await reconcileOrganizationReceipt(source, receipt)).status, "matches-approved-result");
+  assert.deepEqual(state.writes, ["rename-list"]);
+});
+
 test("preview is read-only; confirmation creates one explicit list and prevents replay", async () => {
   const { state, plans } = fixture();
   const preview = await plans.preview("library-1", { kind: "create-list", name: "New research" });

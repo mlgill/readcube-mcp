@@ -45,6 +45,7 @@ function comparableList(list: OrganizationList) {
   const { item_ids: _shallowMembership, ...metadata } = list;
   return metadata;
 }
+const comparableLists = (lists: OrganizationList[]) => lists.map(comparableList).sort((a, b) => a.id.localeCompare(b.id));
 const same = isDeepStrictEqual;
 function targetKey(libraryId: string, action: OrganizationAction) {
   return "paperId" in action || "paperIds" in action ? paperIds(action).map(paperId => JSON.stringify([libraryId, "paper", paperId]))
@@ -130,7 +131,7 @@ export class OrganizationPlans {
     if (key.some(key => this.#uncertain.has(key))) throw new ReadCubeError("organization_outcome_requires_reconciliation");
     const current = await this.#snapshot(plan.libraryId, plan.action);
     if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("organization_session_changed");
-    if (!same(current.papers, plan.before.papers) || !same(current.lists?.map(comparableList), plan.before.lists?.map(comparableList))) throw new ReadCubeError("organization_precondition_changed");
+    if (!same(current.papers, plan.before.papers) || !same(current.lists === null ? null : comparableLists(current.lists), plan.before.lists === null ? null : comparableLists(plan.before.lists))) throw new ReadCubeError("organization_precondition_changed");
     if (key.some(key => this.#uncertain.has(key))) throw new ReadCubeError("organization_outcome_requires_reconciliation");
     for (const target of key) this.#uncertain.add(target);
     const { libraryId, action, before } = plan;
@@ -156,7 +157,7 @@ export class OrganizationPlans {
       if (!same(comparablePaper(current), comparablePaper(paper))) throw new ReadCubeError("organization_precondition_changed");
       if (before.lists) {
         const lists = await this.source.listLists(libraryId);
-        if (!same(lists.map(comparableList), before.lists.map(comparableList))) throw new ReadCubeError("organization_precondition_changed");
+        if (!same(comparableLists(lists), comparableLists(before.lists))) throw new ReadCubeError("organization_precondition_changed");
       }
       let failure: string | null = null;
       if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("organization_session_changed");
@@ -234,9 +235,16 @@ export class OrganizationPlans {
       if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
       const afterLists = before.lists === null ? null : await this.source.listLists(libraryId);
       const afterPapers: OrganizationPaper[] = [];
-      for (const paper of before.papers) afterPapers.push(await this.source.getPaper(libraryId, paper.id));
+      const readFailures: string[] = [];
+      for (const paper of before.papers) {
+        try {
+          const after = await this.source.getPaper(libraryId, paper.id);
+          if (after.id !== paper.id || after.collection_id !== libraryId || after.deleted) throw new ReadCubeError("record_identity_mismatch");
+          afterPapers.push(after);
+        } catch (error) { readFailures.push(error instanceof ReadCubeError ? error.code : "organization_readback_failed"); }
+      }
       if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
-      if (afterLists?.some(list => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map(list => list.id)).size !== afterLists.length || afterPapers.some((paper, i) => paper.id !== before.papers[i]!.id || paper.collection_id !== libraryId || paper.deleted)) throw new Error("identity_mismatch");
+      if (afterLists?.some(list => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map(list => list.id)).size !== afterLists.length) throw new Error("identity_mismatch");
       let verified: boolean;
       if (action.kind === "create-list") {
         const previous = new Set(before.lists!.map(list => list.id));
@@ -246,7 +254,10 @@ export class OrganizationPlans {
           && before.lists!.every(list => same(comparableList(list), comparableList(afterLists!.find(after => after.id === list.id)!)));
       } else {
         const expected = expectedState.papers;
-        verified = expected.every((paper, i) => same(comparablePaper(paper), comparablePaper(afterPapers[i]!)));
+        verified = expected.every(paper => {
+          const after = afterPapers.find(after => after.id === paper.id);
+          return after !== undefined && same(comparablePaper(paper), comparablePaper(after));
+        });
         if (before.lists !== null) {
           const expectedLists = expectedState.lists!;
           verified = verified && afterLists!.length === expectedLists.length
@@ -254,12 +265,15 @@ export class OrganizationPlans {
         }
       }
       if (verified) for (const target of key) this.#uncertain.delete(target);
-      const paperOutcomes: OrganizationResult["paperOutcomes"] = before.papers.map((paper, index) => ({ paperId: paper.id,
-        status: same(comparablePaper(afterPapers[index]!), comparablePaper(expectedState.papers[index]!)) ? "verified"
-          : same(comparablePaper(afterPapers[index]!), comparablePaper(paper)) ? "unchanged" : "partial-or-changed" }));
+      const paperOutcomes: OrganizationResult["paperOutcomes"] = before.papers.map((paper, index) => {
+        const after = afterPapers.find(after => after.id === paper.id);
+        return { paperId: paper.id, status: after === undefined ? "readback-unavailable"
+          : same(comparablePaper(after), comparablePaper(expectedState.papers[index]!)) ? "verified"
+          : same(comparablePaper(after), comparablePaper(paper)) ? "unchanged" : "partial-or-changed" };
+      });
       return saveReceipt({ status: verified ? "verified" : "outcome-unknown", libraryId, action, before, expected: expectedState, steps, writeResponseFailed, writeFailureReason,
         paperOutcomes, ...dispatchLedger(),
-        retryAllowed: false, after: { lists: afterLists, papers: afterPapers }, ...(!verified ? { reason: action.kind === "create-list" && createdListId === null ? "organization_created_list_id_unavailable" : "organization_readback_mismatch",
+        retryAllowed: false, after: { lists: afterLists, papers: afterPapers }, ...(!verified ? { reason: readFailures[0] ?? (action.kind === "create-list" && createdListId === null ? "organization_created_list_id_unavailable" : "organization_readback_mismatch"),
           ...(candidateListIds === undefined ? {} : { candidateListIds }),
           recovery: "Preserve this receipt. Inspect affected get_paper list_ids/tags/rating and list_lists metadata; reconcile before any manual retry. Candidate list IDs are not ownership or cleanup authorization." } : {}) });
     } catch (error) {
@@ -294,13 +308,15 @@ export async function reconcileOrganizationReceipt(source: OrganizationSource, r
   const generation = source.sessionGeneration;
   const outcomes = [];
   for (const before of receipt.before.papers) {
-    const current = await source.getPaper(receipt.libraryId, before.id);
-    if (current.id !== before.id || current.collection_id !== receipt.libraryId || current.deleted) throw new ReadCubeError("record_identity_mismatch");
-    outcomes.push({ paperId: before.id, status: same(comparablePaper(current), comparablePaper(expected.papers.find(paper => paper.id === before.id)!)) ? "matches-approved-result"
-      : same(comparablePaper(current), comparablePaper(before)) ? "matches-before" : "partial-or-changed", current });
+    try {
+      const current = await source.getPaper(receipt.libraryId, before.id);
+      if (current.id !== before.id || current.collection_id !== receipt.libraryId || current.deleted) throw new ReadCubeError("record_identity_mismatch");
+      outcomes.push({ paperId: before.id, status: same(comparablePaper(current), comparablePaper(expected.papers.find(paper => paper.id === before.id)!)) ? "matches-approved-result"
+        : same(comparablePaper(current), comparablePaper(before)) ? "matches-before" : "partial-or-changed", current });
+    } catch (error) { outcomes.push({ paperId: before.id, status: "readback-unavailable", reason: error instanceof ReadCubeError ? error.code : "organization_readback_failed", current: null }); }
   }
   const currentLists = receipt.before.lists === null ? null : await source.listLists(receipt.libraryId);
-  const listsMatch = currentLists === null ? expected.lists === null : same(currentLists.map(comparableList), expected.lists!.map(comparableList));
+  const listsMatch = currentLists === null ? expected.lists === null : same(comparableLists(currentLists), comparableLists(expected.lists!));
   if (generation !== source.sessionGeneration) throw new ReadCubeError("organization_session_changed");
   return { status: listsMatch && outcomes.every(outcome => outcome.status === "matches-approved-result") ? "matches-approved-result" : "requires-investigation",
     libraryId: receipt.libraryId, outcomes, listsMatch, currentLists, retryAllowed: false,
