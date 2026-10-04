@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { ReadCubeError, type ReadCubeClient } from "./readcube.js";
 import { normalizeDoi } from "./doi.js";
+import { readCompleteLibrary } from "./library-search.js";
 
 export const bibliographyInputSchema = z.object({
   libraryId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
@@ -15,7 +16,7 @@ export const bibliographyInputSchema = z.object({
 }).strict();
 export type BibliographyInput = z.infer<typeof bibliographyInputSchema>;
 type Paper = Awaited<ReturnType<ReadCubeClient["getPaper"]>>;
-type Source = Pick<ReadCubeClient, "listLists" | "getPaper" | "search" | "discardSearch" | "sessionGeneration">;
+type Source = Pick<ReadCubeClient, "listLists" | "scanPapers" | "discardSearch" | "sessionGeneration">;
 type Problem = { paperId: string; field: string; reason: string };
 
 // Citation data is plain text, never executable BibTeX/RIS structure. Original
@@ -104,23 +105,18 @@ export async function exportListBibliography(source: Source, rawInput: Bibliogra
   const list = (await source.listLists(input.libraryId)).find(list => list.id === input.listId && list.collection_id === input.libraryId && !list.deleted);
   if (!list) throw new ReadCubeError("bibliography_list_not_found");
   const scan = async () => {
-    const result = await source.search({ libraryId: input.libraryId, query: null, field: "title", cursor: null, pageSize: input.pageSize, maxPages: input.maxPages });
-    if (!result.complete) { source.discardSearch(result.nextCursor); throw new ReadCubeError("bibliography_requires_complete_library_scan"); }
-    return result;
-  };
-  const fullMembers = async (result: Awaited<ReturnType<typeof scan>>) => {
-    const papers: Paper[] = [];
-    for (const summary of result.papers.filter(paper => paper.list_ids.includes(input.listId))) {
-      const paper = await source.getPaper(input.libraryId, summary.id);
-      if (!paper.list_ids.includes(input.listId)) throw new ReadCubeError("bibliography_source_changed");
-      papers.push(paper);
+    try {
+      return await readCompleteLibrary(source, { libraryId: input.libraryId, pageSize: input.pageSize, maxPages: input.maxPages });
+    } catch (error) {
+      if (error instanceof ReadCubeError && error.code === "library_scan_incomplete") throw new ReadCubeError("bibliography_requires_complete_library_scan");
+      throw error;
     }
-    return papers.sort((a, b) => a.id.localeCompare(b.id));
   };
-  const first = await scan(); const firstMembers = await fullMembers(first);
-  const second = await scan(); const papers = await fullMembers(second);
+  const first = await scan(); const second = await scan();
+  const members = (records: Paper[]) => records.filter(paper => paper.list_ids.includes(input.listId)).sort((a, b) => a.id.localeCompare(b.id));
+  const firstMembers = members(first.papers); const papers = members(second.papers);
   const signature = (papers: typeof first.papers) => papers.map(paper => ({ id: paper.id, member: paper.list_ids.includes(input.listId),
-    ...(paper.list_ids.includes(input.listId) ? { title: paper.title, ext_ids: paper.ext_ids } : {}) })).sort((a, b) => a.id.localeCompare(b.id));
+    ...(paper.list_ids.includes(input.listId) ? { title: paper.article.title, ext_ids: paper.ext_ids } : {}) })).sort((a, b) => a.id.localeCompare(b.id));
   const bibliographic = (records: Paper[]) => records.map(paper => ({ id: paper.id, article: paper.article, ext_ids: paper.ext_ids, custom_metadata: paper.custom_metadata }));
   if (!isDeepStrictEqual(signature(first.papers), signature(second.papers)) || !isDeepStrictEqual(bibliographic(firstMembers), bibliographic(papers))) throw new ReadCubeError("bibliography_source_changed");
   const current = (await source.listLists(input.libraryId)).find(list => list.id === input.listId);
@@ -142,5 +138,10 @@ export async function exportListBibliography(source: Source, rawInput: Bibliogra
   } catch {
     return { status: "partial" as const, directory: input.destinationDirectory, complete: false, reason: "bibliography_local_write_failed", recovery: "Preserve the partial directory; retry only into a new directory. No ReadCube changes occurred." };
   }
-  return { status: "complete" as const, directory: input.destinationDirectory, ...manifest };
+  return { status: "complete" as const, directory: input.destinationDirectory,
+    libraryId: manifest.libraryId, list: manifest.list, complete: true, observationTime: manifest.observationTime,
+    libraryRecordCount: manifest.libraryRecordCount, memberCount: manifest.memberCount, exportedCount: manifest.exportedCount,
+    format: manifest.format, file: manifest.file, manifest: { name: "manifest.json", bytes: Buffer.byteLength(manifestText), sha256: createHash("sha256").update(manifestText).digest("hex") },
+    problemCount: rendered.problems.length, citationKeyCount: rendered.citationKeys.length, interpretation: rendered.interpretation,
+    scope: "The private manifest contains exact member IDs, original projected metadata and per-field problems; the tool receipt returns counts and verified file hashes, not the entire library content." };
 }

@@ -14,16 +14,15 @@ function fixture() {
   const source = {
     sessionGeneration: 1,
     async listLists() { return [{ id: "list", collection_id: "library", deleted: false, name: "Synthetic list", item_ids: [], parent_id: null }]; },
-    async getPaper(_library: string, id: string) { return structuredClone(state.records.find(record => record.id === id)!); },
     discardSearch(cursor: string | null) { state.discarded.push(cursor); },
-    async search() {
+    async scanPapers() {
       state.scans++;
       if (state.changed && state.scans === 2) state.records[0]!.list_ids = [];
-      return { papers: state.records.map(paper => ({ ...paper.article, id: paper.id, ext_ids: paper.ext_ids, list_ids: paper.list_ids, fileCount: 0 })),
+      return { papers: structuredClone(state.records),
         complete: !state.partial, nextCursor: state.partial ? "cursor" : null, total: state.records.length, pagesScanned: 1, observationTime: "2026-10-03T12:00:00Z" };
     },
   };
-  return { state, source: source as unknown as Pick<ReadCubeClient, "getPaper" | "listLists" | "search" | "discardSearch" | "sessionGeneration"> };
+  return { state, source: source as unknown as Pick<ReadCubeClient, "scanPapers" | "listLists" | "discardSearch" | "sessionGeneration"> };
 }
 
 test("all citation formats preserve DOI-less identities and report missing metadata", () => {
