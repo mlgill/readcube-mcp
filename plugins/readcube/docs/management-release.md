@@ -2,6 +2,8 @@
 
 This increment integrates 26 management tools with the existing connector. Implementation, synthetic testing, live acceptance, and installation are separate statuses.
 
+Code delivery is complete: [PR #22](https://github.com/example/private-archive/pull/22) merged release commit `0466d9b64813c0a4428814e5dc6a678fd0a4d95b` into main at merge commit `18e10fe8f1dc1c590089afd54abcf6993309777c`. GitHub merge state and the local fast-forward were independently checked. Tests ran locally; this repository has no configured PR check suite. Installation and the live acceptance gaps below remain open.
+
 ## Implemented
 
 | Area | Included | Boundary |
