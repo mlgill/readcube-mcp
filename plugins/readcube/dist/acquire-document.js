@@ -4244,21 +4244,21 @@ var require_pako = __commonJS({
     var assign = require_common().assign;
     var deflate = require_deflate2();
     var inflate = require_inflate2();
-    var constants3 = require_constants();
+    var constants5 = require_constants();
     var pako5 = {};
-    assign(pako5, deflate, inflate, constants3);
+    assign(pako5, deflate, inflate, constants5);
     module.exports = pako5;
   }
 });
 
 // scripts/acquire-document.ts
-import { readFile, open as open4 } from "fs/promises";
-import { join as join4 } from "path";
+import { readFile } from "fs/promises";
 
 // src/acquisition.ts
 import { createHash as createHash4, randomUUID as randomUUID3 } from "crypto";
+import { constants as constants3 } from "fs";
 import { lookup as lookup3 } from "dns/promises";
-import { link as link2, lstat as lstat2, mkdtemp as mkdtemp2, rm as rm2, writeFile } from "fs/promises";
+import { link as link2, lstat as lstat2, mkdtemp as mkdtemp2, open as open4, realpath, rm as rm2, writeFile } from "fs/promises";
 import { request as httpsRequest } from "https";
 import { isIP } from "net";
 import { dirname as dirname2, isAbsolute as isAbsolute4, join as join3 } from "path";
@@ -23194,11 +23194,11 @@ function __rest(s, e) {
 }
 function __awaiter(thisArg, _arguments, P, generator) {
   function adopt(value) {
-    return value instanceof P ? value : new P(function(resolve) {
-      resolve(value);
+    return value instanceof P ? value : new P(function(resolve2) {
+      resolve2(value);
     });
   }
-  return new (P || (P = Promise))(function(resolve, reject) {
+  return new (P || (P = Promise))(function(resolve2, reject) {
     function fulfilled(value) {
       try {
         step(generator.next(value));
@@ -23214,7 +23214,7 @@ function __awaiter(thisArg, _arguments, P, generator) {
       }
     }
     function step(result) {
-      result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected);
+      result.done ? resolve2(result.value) : adopt(result.value).then(fulfilled, rejected);
     }
     step((generator = generator.apply(thisArg, _arguments || [])).next());
   });
@@ -23619,9 +23619,9 @@ var toUint8Array = function(input2) {
 
 // node_modules/pdf-lib/es/utils/async.js
 var waitForTick = function() {
-  return new Promise(function(resolve) {
+  return new Promise(function(resolve2) {
     setTimeout(function() {
-      return resolve();
+      return resolve2();
     }, 0);
   });
 };
@@ -27480,12 +27480,12 @@ var CustomFontSubsetEmbedder = (
     };
     CustomFontSubsetEmbedder2.prototype.serializeFont = function() {
       var _this = this;
-      return new Promise(function(resolve, reject) {
+      return new Promise(function(resolve2, reject) {
         var parts = [];
         _this.subset.encodeStream().on("data", function(bytes) {
           return parts.push(bytes);
         }).on("end", function() {
-          return resolve(mergeUint8Arrays(parts));
+          return resolve2(mergeUint8Arrays(parts));
         }).on("error", function(err) {
           return reject(err);
         });
@@ -39228,11 +39228,11 @@ for (let node2 = 0, offset = 0; node2 < numberOfNodes; node2 += 1) {
   for (let edge = edgeStart[node2]; edge < edgeStart[node2 + 1]; edge += 1) {
     edgeOffset[edge] = offset;
     const end = offset + edgeLength[edge];
-    let hash3 = 5381;
+    let hash4 = 5381;
     for (let i = end - 1; i >= offset; i -= 1) {
-      hash3 = hash3 * 33 ^ labelText.charCodeAt(i);
+      hash4 = hash4 * 33 ^ labelText.charCodeAt(i);
     }
-    edgeHash[edge] = hash3 >>> 0;
+    edgeHash[edge] = hash4 >>> 0;
     if (edgeLength[edge] === 1 && labelText.charCodeAt(offset) === 42) {
       wildcardEdge[node2] = edge;
     }
@@ -39254,22 +39254,22 @@ function labelEquals(edge, hostname3, start, length) {
   }
   return true;
 }
-function findEdge(node2, hash3, hostname3, start, length) {
+function findEdge(node2, hash4, hostname3, start, length) {
   let lo = edgeStart[node2];
   let hi = edgeStart[node2 + 1];
   while (lo < hi) {
     const mid = lo + hi >>> 1;
     const value = edgeHash[mid];
-    if (value < hash3) {
+    if (value < hash4) {
       lo = mid + 1;
-    } else if (value > hash3) {
+    } else if (value > hash4) {
       hi = mid;
     } else {
-      for (let e = mid; e >= lo && edgeHash[e] === hash3; e -= 1) {
+      for (let e = mid; e >= lo && edgeHash[e] === hash4; e -= 1) {
         if (labelEquals(e, hostname3, start, length))
           return e;
       }
-      for (let e = mid + 1; e < hi && edgeHash[e] === hash3; e += 1) {
+      for (let e = mid + 1; e < hi && edgeHash[e] === hash4; e += 1) {
         if (labelEquals(e, hostname3, start, length))
           return e;
       }
@@ -39281,13 +39281,13 @@ function findEdge(node2, hash3, hostname3, start, length) {
 function walk(hostname3, root, allowedMask) {
   let node2 = root;
   let end = hostname3.length;
-  let hash3 = 5381;
+  let hash4 = 5381;
   matchNode = -1;
   for (let i = hostname3.length - 1; i >= 0; i -= 1) {
     const code = hostname3.charCodeAt(i);
     if (code === 46) {
       const start = i + 1;
-      let edge2 = findEdge(node2, hash3 >>> 0, hostname3, start, end - start);
+      let edge2 = findEdge(node2, hash4 >>> 0, hostname3, start, end - start);
       if (edge2 === -1) {
         edge2 = wildcardEdge[node2];
       }
@@ -39301,12 +39301,12 @@ function walk(hostname3, root, allowedMask) {
         matchEnd = end;
       }
       end = i;
-      hash3 = 5381;
+      hash4 = 5381;
     } else {
-      hash3 = hash3 * 33 ^ code;
+      hash4 = hash4 * 33 ^ code;
     }
   }
-  let edge = findEdge(node2, hash3 >>> 0, hostname3, 0, end);
+  let edge = findEdge(node2, hash4 >>> 0, hostname3, 0, end);
   if (edge === -1) {
     edge = wildcardEdge[node2];
   }
@@ -40488,9 +40488,10 @@ async function inspectAttachmentFile(input2) {
 // src/acquisition.ts
 async function allocateDownloadDirectory(root, identity) {
   if (!isAbsolute4(root)) throw new ReadCubeError("absolute_destination_required");
+  const canonicalRoot = await realpath(root);
   const key = identity.doi === null ? `title:${identity.title}` : `doi:${normalizeDoi(identity.doi).normalized}`;
   const prefix = createHash4("sha256").update(key).digest("hex").slice(0, 20);
-  return mkdtemp2(join3(root, `paper-${prefix}-`));
+  return mkdtemp2(join3(canonicalRoot, `paper-${prefix}-`));
 }
 var httpsUrl = external_exports.string().url();
 var acquisitionDocumentSchema = attachmentInputSchema.omit({ libraryId: true, paperId: true, primaryPolicy: true }).extend({
@@ -40534,7 +40535,7 @@ function publicUrl(url2) {
   return sourceProvenance(url2).url;
 }
 var failure = (error62) => error62 instanceof ReadCubeError ? error62.code : "acquisition_failed";
-var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve, reject) => {
+var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve2, reject) => {
   const req = httpsRequest(url2, {
     method: "GET",
     headers: { Accept: "application/pdf,application/octet-stream,text/plain,text/csv" },
@@ -40542,7 +40543,7 @@ var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve, reject
       if (typeof options === "object" && options.all) callback(null, [pinnedAddress]);
       else callback(null, pinnedAddress.address, pinnedAddress.family);
     }
-  }, (response) => resolve({
+  }, (response) => resolve2({
     status: response.statusCode ?? 0,
     location: response.headers.location ?? null,
     mediaType: typeof response.headers["content-type"] === "string" ? response.headers["content-type"].split(";")[0].trim().toLowerCase() : null,
@@ -40555,13 +40556,36 @@ var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve, reject
   req.end();
 });
 var publicDnsResolver = (hostname3) => lookup3(hostname3, { all: true, verbatim: true });
+var acquisitionIdentityVerification = "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent";
+var acquisitionCoverage = (coverage) => coverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established";
+async function syncDirectory(directory) {
+  const handle = await open4(directory, constants3.O_RDONLY | constants3.O_DIRECTORY | constants3.O_NOFOLLOW);
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+async function publicationIdentity(path) {
+  const stat = await lstat2(path, { bigint: true });
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new ReadCubeError("acquisition_publication_not_regular");
+  return { dev: stat.dev.toString(), ino: stat.ino.toString(), size: stat.size.toString(), mtimeNs: stat.mtimeNs.toString() };
+}
+async function acquisitionDirectoryIdentity(path) {
+  const stat = await lstat2(path, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(path) !== path) throw new ReadCubeError("acquisition_directory_not_canonical");
+  return { dev: stat.dev.toString(), ino: stat.ino.toString() };
+}
+var sameIdentity = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 var DocumentAcquisitions = class {
-  constructor(resolve, transport) {
-    this.resolve = resolve;
+  constructor(resolve2, transport, publication) {
+    this.resolve = resolve2;
     this.transport = transport;
+    this.publication = publication;
   }
   resolve;
   transport;
+  publication;
   #plans = /* @__PURE__ */ new Map();
   #receipts = /* @__PURE__ */ new Map();
   async preview(value) {
@@ -40626,9 +40650,9 @@ var DocumentAcquisitions = class {
         sourceUrl: publicUrl(initial),
         sourceUrlSha256: createHash4("sha256").update(initial.toString()).digest("hex"),
         checkedSources: input2.checkedSources.map((row) => ({ ...row, url: publicUrl(new URL(row.url)) })),
-        supplementCoverage: input2.supplementCoverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established",
+        supplementCoverage: acquisitionCoverage(input2.supplementCoverage),
         reason,
-        identityVerification: "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent",
+        identityVerification: acquisitionIdentityVerification,
         libraryWritten: false,
         retryAllowed: false
       };
@@ -40673,8 +40697,43 @@ var DocumentAcquisitions = class {
         directory = await mkdtemp2(join3(dirname2(input2.document.path), ".readcube-acquisition-"));
         const temporary = join3(directory, "file");
         await writeFile(temporary, data, { flag: "wx", mode: 384 });
-        await inspectAttachmentFile({ ...input2.document, path: temporary });
+        const captured = await inspectAttachmentFile({ ...input2.document, path: temporary });
+        if (captured.local.bytes !== bytes || captured.local.sha256 !== sha256) throw new ReadCubeError("acquisition_validated_bytes_changed");
+        if (this.publication === null) {
+          await link2(temporary, input2.document.path);
+          return finish("verified-local", null, bytes, sha256);
+        }
+        const fileHandle = await open4(temporary, constants3.O_RDONLY | constants3.O_NOFOLLOW);
+        try {
+          await fileHandle.sync();
+        } finally {
+          await fileHandle.close();
+        }
+        const fileIdentity = await publicationIdentity(temporary);
+        const destinationDirectory = await realpath(dirname2(input2.document.path));
+        const directoryIdentity = await acquisitionDirectoryIdentity(destinationDirectory);
+        const checkpoint = {
+          planToken: token,
+          document: { ...input2.document, sourceUrl: publicUrl(initial) },
+          bytes,
+          sha256,
+          pages: captured.local.pages,
+          fileIdentity,
+          directoryIdentity,
+          sourceKind: input2.sourceKind,
+          sourceUrlSha256: createHash4("sha256").update(initial.toString()).digest("hex"),
+          expectedBytes: input2.expectedBytes,
+          expectedSha256: input2.expectedSha256,
+          checkedSources: input2.checkedSources.map((row) => ({ ...row, url: publicUrl(new URL(row.url)) })),
+          supplementCoverage: input2.supplementCoverage
+        };
+        await this.publication.beforePublish(structuredClone(checkpoint));
+        if (!sameIdentity(fileIdentity, await publicationIdentity(temporary)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)) || await realpath(dirname2(input2.document.path)) !== destinationDirectory) throw new ReadCubeError("acquisition_publication_changed");
         await link2(temporary, input2.document.path);
+        await syncDirectory(destinationDirectory);
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || await realpath(dirname2(input2.document.path)) !== destinationDirectory || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
+        await this.publication.afterPublish(structuredClone(checkpoint));
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
         return finish("verified-local", null, bytes, sha256);
       } finally {
         response.cancel();
@@ -40687,6 +40746,206 @@ var DocumentAcquisitions = class {
   }
 };
 
+// src/acquisition-runner.ts
+import { join as join5 } from "path";
+
+// src/acquisition-journal.ts
+import { createHash as createHash5 } from "crypto";
+import { constants as constants4 } from "fs";
+import { lstat as lstat3, open as open5, realpath as realpath2 } from "fs/promises";
+import { dirname as dirname3, isAbsolute as isAbsolute5, join as join4, resolve, sep } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
+var hash3 = (data) => createHash5("sha256").update(data).digest("hex");
+function need(ok, code) {
+  if (!ok) throw new ReadCubeError(code);
+}
+var digest = external_exports.string().regex(/^[a-f0-9]{64}$/);
+var decimal = external_exports.string().regex(/^(?:0|[1-9][0-9]*)$/);
+var timestamp = external_exports.iso.datetime({ precision: 3 });
+var directoryIdentitySchema = external_exports.object({ dev: decimal, ino: decimal }).strict();
+var fileIdentitySchema = directoryIdentitySchema.extend({ size: decimal, mtimeNs: decimal }).strict();
+var previewSchema = external_exports.object({
+  planToken: external_exports.uuid(),
+  document: acquisitionDocumentSchema,
+  approvedOrigins: acquisitionInputSchema.shape.approvedOrigins,
+  expectedBytes: acquisitionInputSchema.shape.expectedBytes,
+  expectedSha256: acquisitionInputSchema.shape.expectedSha256,
+  checkedSources: acquisitionInputSchema.shape.checkedSources,
+  supplementCoverage: acquisitionInputSchema.shape.supplementCoverage,
+  discoveryBoundary: external_exports.string().min(1),
+  requiresConfirmation: external_exports.literal(true)
+}).strict();
+var headerSchema = external_exports.object({
+  schema_version: external_exports.literal(2),
+  status: external_exports.literal("started"),
+  attempt_id: external_exports.uuid(),
+  observed_at: timestamp,
+  paper_title: external_exports.string().trim().min(1).max(2e3),
+  preview: previewSchema,
+  sourceKind: acquisitionInputSchema.shape.sourceKind,
+  sourceUrlSha256: digest,
+  directory_identity: directoryIdentitySchema,
+  journal_identity: directoryIdentitySchema
+}).strict();
+var publicationSchema = external_exports.object({
+  planToken: external_exports.uuid(),
+  document: acquisitionDocumentSchema,
+  bytes: external_exports.number().int().positive(),
+  sha256: digest,
+  pages: external_exports.number().int().positive().nullable(),
+  fileIdentity: fileIdentitySchema,
+  directoryIdentity: directoryIdentitySchema,
+  sourceKind: acquisitionInputSchema.shape.sourceKind,
+  sourceUrlSha256: digest,
+  expectedBytes: acquisitionInputSchema.shape.expectedBytes,
+  expectedSha256: acquisitionInputSchema.shape.expectedSha256,
+  checkedSources: acquisitionInputSchema.shape.checkedSources,
+  supplementCoverage: acquisitionInputSchema.shape.supplementCoverage
+}).strict();
+var checkpointSchema = external_exports.object({
+  schema_version: external_exports.literal(2),
+  status: external_exports.literal("validated-before-publication"),
+  attempt_id: external_exports.uuid(),
+  observed_at: timestamp,
+  started_sha256: digest,
+  checkpoint: publicationSchema
+}).strict();
+var receiptSchema = external_exports.object({
+  status: external_exports.enum(["verified-local", "failed"]),
+  path: external_exports.string().min(1),
+  bytes: external_exports.number().int().positive().nullable(),
+  sha256: digest.nullable(),
+  version: acquisitionDocumentSchema.shape.version,
+  role: acquisitionDocumentSchema.shape.role,
+  sourceKind: acquisitionInputSchema.shape.sourceKind,
+  sourceUrl: external_exports.string().url(),
+  sourceUrlSha256: digest,
+  checkedSources: acquisitionInputSchema.shape.checkedSources,
+  supplementCoverage: external_exports.string().min(1),
+  reason: external_exports.string().nullable(),
+  identityVerification: external_exports.string().min(1),
+  libraryWritten: external_exports.literal(false),
+  retryAllowed: external_exports.literal(false)
+}).strict();
+var finishedSchema = external_exports.object({
+  schema_version: external_exports.literal(2),
+  status: external_exports.literal("finished"),
+  attempt_id: external_exports.uuid(),
+  observed_at: timestamp,
+  checkpoint_sha256: digest.nullable(),
+  receipt: receiptSchema
+}).strict();
+var AcquisitionJournal = class _AcquisitionJournal {
+  constructor(file2, header, headerHash) {
+    this.file = file2;
+    this.header = header;
+    this.headerHash = headerHash;
+  }
+  file;
+  header;
+  headerHash;
+  #checkpointHash = null;
+  #closed = false;
+  static async create(directory, title, preview, input2) {
+    const directoryIdentity = await acquisitionDirectoryIdentity(directory);
+    need(preview.document.path === join4(directory, preview.document.fileName), "journal_destination_scope_mismatch");
+    const file2 = await open5(join4(directory, "acquisition.jsonl"), "wx", 384);
+    try {
+      const stat = await file2.stat({ bigint: true });
+      const header = headerSchema.parse({
+        schema_version: 2,
+        status: "started",
+        attempt_id: preview.planToken,
+        observed_at: (/* @__PURE__ */ new Date()).toISOString(),
+        paper_title: title,
+        preview,
+        sourceKind: input2.sourceKind,
+        sourceUrlSha256: sourceProvenance(new URL(input2.document.sourceUrl)).sourceUrlSha256,
+        directory_identity: directoryIdentity,
+        journal_identity: { dev: stat.dev.toString(), ino: stat.ino.toString() }
+      });
+      const line = JSON.stringify(header) + "\n";
+      await file2.writeFile(line);
+      await file2.sync();
+      await syncDirectory(directory);
+      return new _AcquisitionJournal(file2, header, hash3(line));
+    } catch (error62) {
+      await file2.close();
+      throw error62;
+    }
+  }
+  async beforePublish(value) {
+    need(!this.#closed && this.#checkpointHash === null, "journal_checkpoint_already_recorded");
+    const checkpoint = publicationSchema.parse(value);
+    validateBinding(this.header, checkpoint);
+    const record2 = checkpointSchema.parse({ schema_version: 2, status: "validated-before-publication", attempt_id: this.header.attempt_id, observed_at: (/* @__PURE__ */ new Date()).toISOString(), started_sha256: this.headerHash, checkpoint });
+    const line = JSON.stringify(record2) + "\n";
+    await this.file.writeFile(line);
+    await this.file.sync();
+    this.#checkpointHash = hash3(line);
+  }
+  async finish(receipt) {
+    need(!this.#closed, "journal_closed");
+    const observedAt = (/* @__PURE__ */ new Date()).toISOString();
+    const row = finishedSchema.parse({ schema_version: 2, status: "finished", attempt_id: this.header.attempt_id, observed_at: observedAt, checkpoint_sha256: this.#checkpointHash, receipt });
+    await this.file.writeFile(JSON.stringify(row) + "\n");
+    await this.file.sync();
+    return observedAt;
+  }
+  async close() {
+    if (!this.#closed) {
+      this.#closed = true;
+      await this.file.close();
+    }
+  }
+};
+function safeProvenance(value) {
+  const url2 = new URL(value);
+  return url2.protocol === "https:" && !url2.username && !url2.password && !url2.hash && sourceProvenance(url2).url === value;
+}
+function validateBinding(header, checkpoint) {
+  need(header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id, "journal_attempt_mismatch");
+  need(isDeepStrictEqual2(header.preview.document, checkpoint.document), "journal_document_mismatch");
+  need(isDeepStrictEqual2(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
+  need(header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256, "journal_source_mismatch");
+  need(header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256, "journal_expected_integrity_mismatch");
+  need(isDeepStrictEqual2(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
+  need(checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size, "journal_size_mismatch");
+  need(checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes, "journal_source_integrity_mismatch");
+  need(checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(), "journal_source_integrity_mismatch");
+  need(checkpoint.document.sourceUrl !== null && safeProvenance(checkpoint.document.sourceUrl) && checkpoint.checkedSources.every((row) => safeProvenance(row.url)), "journal_unsafe_source_provenance");
+  need(checkpoint.document.role === "primary" ? checkpoint.document.mediaType === "pdf" && checkpoint.document.version !== "supplement" : checkpoint.document.version === "supplement", "journal_role_version_mismatch");
+}
+var journalLimit = 1024 * 1024;
+
+// src/acquisition-runner.ts
+async function runStandaloneAcquisition(request, outputRoot2, dependencies) {
+  if (typeof request !== "object" || request === null || !("paper_title" in request) || typeof request.paper_title !== "string" || !request.paper_title.trim() || !("acquisition" in request) || typeof request.acquisition !== "object" || request.acquisition === null || !("document" in request.acquisition) || typeof request.acquisition.document !== "object" || request.acquisition.document === null) throw new Error("verified_paper_title_and_acquisition_required");
+  const input2 = acquisitionInputSchema.parse({ ...request.acquisition, document: { ...request.acquisition.document, path: outputRoot2 } });
+  if (input2.document.fileName === "acquisition.jsonl") throw new Error("reserved_receipt_filename");
+  const directory = await allocateDownloadDirectory(outputRoot2, input2.document.identity);
+  input2.document.path = join5(directory, input2.document.fileName);
+  let journal = null;
+  const acquisition = new DocumentAcquisitions(dependencies.resolve, dependencies.transport, {
+    beforePublish: async (checkpoint) => {
+      if (journal === null) throw new Error("durable_acquisition_journal_required");
+      await journal.beforePublish(checkpoint);
+    },
+    afterPublish: async (checkpoint) => {
+      if (dependencies.afterPublish !== null) await dependencies.afterPublish(checkpoint);
+    }
+  });
+  const preview = await acquisition.preview(input2);
+  journal = await AcquisitionJournal.create(directory, request.paper_title, preview, input2);
+  try {
+    const receipt = await acquisition.confirm(preview.planToken, "download");
+    const observedAt = await journal.finish(receipt);
+    return { status: receipt.status, reason: receipt.reason, path: receipt.path, observed_at: observedAt, directory, receipt };
+  } finally {
+    await journal.close();
+  }
+}
+
 // scripts/acquire-document.ts
 var [requestPath, outputRoot, ...extra] = process.argv.slice(2);
 var usage = "Usage: node dist/acquire-document.js REQUEST_JSON EXISTING_PRIVATE_OUTPUT_DIRECTORY";
@@ -40697,26 +40956,9 @@ REQUEST_JSON contains paper_title and an acquisition object. The output director
 } else if (!requestPath || !outputRoot || extra.length) throw new Error(usage);
 else {
   const request = JSON.parse(await readFile(requestPath, "utf8"));
-  if (typeof request.paper_title !== "string" || !request.paper_title.trim()) throw new Error("verified_paper_title_required");
-  const input2 = acquisitionInputSchema.parse({ ...request.acquisition, document: { ...request.acquisition.document, path: outputRoot } });
-  const directory = await allocateDownloadDirectory(outputRoot, input2.document.identity);
-  input2.document.path = join4(directory, input2.document.fileName);
-  const receiptPath = join4(directory, "acquisition.jsonl");
-  if (input2.document.fileName === "acquisition.jsonl") throw new Error("reserved_receipt_filename");
-  const acquisition = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport);
-  const preview = await acquisition.preview(input2);
-  const receiptFile = await open4(receiptPath, "wx", 384);
-  try {
-    await receiptFile.writeFile(JSON.stringify({ status: "started", paper_title: request.paper_title, preview }) + "\n");
-    await receiptFile.sync();
-    const receipt = await acquisition.confirm(preview.planToken, "download");
-    await receiptFile.writeFile(JSON.stringify({ status: "finished", receipt }) + "\n");
-    await receiptFile.sync();
-    console.log(JSON.stringify({ status: receipt.status, reason: receipt.reason, path: receipt.path }));
-    if (receipt.status !== "verified-local") process.exitCode = 1;
-  } finally {
-    await receiptFile.close();
-  }
+  const result = await runStandaloneAcquisition(request, outputRoot, { resolve: publicDnsResolver, transport: publicHttpsTransport, afterPublish: null });
+  console.log(JSON.stringify({ status: result.status, reason: result.reason, path: result.path, observed_at: result.observed_at }));
+  if (result.status !== "verified-local") process.exitCode = 1;
 }
 /*! Bundled license information:
 

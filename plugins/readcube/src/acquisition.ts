@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
 import { lookup } from "node:dns/promises";
-import { link, lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, lstat, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { dirname, isAbsolute, join } from "node:path";
@@ -13,10 +14,11 @@ import { sourceProvenance } from "./source-provenance.js";
 
 export async function allocateDownloadDirectory(root: string, identity: AttachmentInput["identity"]) {
   if (!isAbsolute(root)) throw new ReadCubeError("absolute_destination_required");
+  const canonicalRoot = await realpath(root);
   const key = identity.doi === null ? `title:${identity.title}` : `doi:${normalizeDoi(identity.doi).normalized}`;
   const prefix = createHash("sha256").update(key).digest("hex").slice(0,20);
   // Each attempt is isolated even if journal filenames and paper titles collide.
-  return mkdtemp(join(root, `paper-${prefix}-`));
+  return mkdtemp(join(canonicalRoot, `paper-${prefix}-`));
 }
 
 const httpsUrl = z.string().url();
@@ -79,7 +81,37 @@ export const publicHttpsTransport: PublicTransport = (url, pinnedAddress) => new
 });
 export const publicDnsResolver: PublicResolver = hostname => lookup(hostname, { all: true, verbatim: true });
 
-type AcquisitionReceipt = { status: "verified-local" | "failed"; path: string; bytes: number | null; sha256: string | null; version: AttachmentInput["version"]; role: AttachmentInput["role"]; sourceKind: AcquisitionInput["sourceKind"]; sourceUrl: string; sourceUrlSha256: string; checkedSources: { url: string; status: string; evidence: string }[]; supplementCoverage: string; reason: string | null; identityVerification: string; libraryWritten: false; retryAllowed: false };
+export type AcquisitionReceipt = { status: "verified-local" | "failed"; path: string; bytes: number | null; sha256: string | null; version: AttachmentInput["version"]; role: AttachmentInput["role"]; sourceKind: AcquisitionInput["sourceKind"]; sourceUrl: string; sourceUrlSha256: string; checkedSources: { url: string; status: string; evidence: string }[]; supplementCoverage: string; reason: string | null; identityVerification: string; libraryWritten: false; retryAllowed: false };
+export const acquisitionIdentityVerification = "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent";
+export const acquisitionCoverage = (coverage: AcquisitionInput["supplementCoverage"]) => coverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established";
+export type PublicationIdentity = { dev: string; ino: string; size: string; mtimeNs: string };
+export type DirectoryIdentity = { dev: string; ino: string };
+export type AcquisitionPublication = {
+  planToken: string; document: AcquisitionInput["document"]; bytes: number; sha256: string; pages: number | null;
+  fileIdentity: PublicationIdentity; directoryIdentity: DirectoryIdentity;
+  sourceKind: AcquisitionInput["sourceKind"]; sourceUrlSha256: string;
+  expectedBytes: number | null; expectedSha256: string | null;
+  checkedSources: AcquisitionInput["checkedSources"]; supplementCoverage: AcquisitionInput["supplementCoverage"];
+};
+export type AcquisitionPublicationObserver = {
+  beforePublish(checkpoint: AcquisitionPublication): Promise<void>;
+  afterPublish(checkpoint: AcquisitionPublication): Promise<void>;
+};
+export async function syncDirectory(directory: string) {
+  const handle = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try { await handle.sync(); } finally { await handle.close(); }
+}
+export async function publicationIdentity(path: string): Promise<PublicationIdentity> {
+  const stat = await lstat(path, { bigint: true });
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new ReadCubeError("acquisition_publication_not_regular");
+  return { dev: stat.dev.toString(), ino: stat.ino.toString(), size: stat.size.toString(), mtimeNs: stat.mtimeNs.toString() };
+}
+export async function acquisitionDirectoryIdentity(path: string): Promise<DirectoryIdentity> {
+  const stat = await lstat(path, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(path) !== path) throw new ReadCubeError("acquisition_directory_not_canonical");
+  return { dev: stat.dev.toString(), ino: stat.ino.toString() };
+}
+const sameIdentity = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Source discovery is deliberately separate from file acquisition: the caller
  * inspects DOI/publisher/repository pages, supplies exact source/file evidence
@@ -87,7 +119,7 @@ type AcquisitionReceipt = { status: "verified-local" | "failed"; path: string; b
 export class DocumentAcquisitions {
   #plans = new Map<string, AcquisitionInput>();
   #receipts = new Map<string, AcquisitionReceipt>();
-  constructor(private readonly resolve: PublicResolver, private readonly transport: PublicTransport) {}
+  constructor(private readonly resolve: PublicResolver, private readonly transport: PublicTransport, private readonly publication: AcquisitionPublicationObserver | null) {}
   async preview(value: AcquisitionInput) {
     const parsed = acquisitionInputSchema.safeParse(value);
     if (!parsed.success) throw new ReadCubeError("invalid_acquisition_input");
@@ -124,8 +156,8 @@ export class DocumentAcquisitions {
     let directory: string | null = null;
     const finish = (status: AcquisitionReceipt["status"], reason: string | null, bytes: number | null, sha256: string | null) => {
       const result: AcquisitionReceipt = { status, path: input.document.path, bytes, sha256, role: input.document.role, version: input.document.version, sourceKind: input.sourceKind, sourceUrl: publicUrl(initial), sourceUrlSha256: createHash("sha256").update(initial.toString()).digest("hex"),
-        checkedSources: input.checkedSources.map(row => ({ ...row, url: publicUrl(new URL(row.url)) })), supplementCoverage: input.supplementCoverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established",
-        reason, identityVerification: "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent", libraryWritten: false, retryAllowed: false };
+        checkedSources: input.checkedSources.map(row => ({ ...row, url: publicUrl(new URL(row.url)) })), supplementCoverage: acquisitionCoverage(input.supplementCoverage),
+        reason, identityVerification: acquisitionIdentityVerification, libraryWritten: false, retryAllowed: false };
       this.#receipts.set(token, result); return structuredClone(result);
     };
     try {
@@ -155,8 +187,27 @@ export class DocumentAcquisitions {
         if (bytes === 0 || input.expectedBytes !== null && bytes !== input.expectedBytes || input.expectedSha256 !== null && sha256 !== input.expectedSha256.toLowerCase()) throw new ReadCubeError("acquisition_source_integrity_mismatch");
         directory = await mkdtemp(join(dirname(input.document.path), ".readcube-acquisition-"));
         const temporary = join(directory, "file"); await writeFile(temporary, data, { flag: "wx", mode: 0o600 });
-        await inspectAttachmentFile({ ...input.document, path: temporary });
+        const captured = await inspectAttachmentFile({ ...input.document, path: temporary });
+        if (captured.local.bytes !== bytes || captured.local.sha256 !== sha256) throw new ReadCubeError("acquisition_validated_bytes_changed");
+        if (this.publication === null) {
+          await link(temporary, input.document.path);
+          return finish("verified-local", null, bytes, sha256);
+        }
+        const fileHandle = await open(temporary, constants.O_RDONLY | constants.O_NOFOLLOW);
+        try { await fileHandle.sync(); } finally { await fileHandle.close(); }
+        const fileIdentity = await publicationIdentity(temporary);
+        const destinationDirectory = await realpath(dirname(input.document.path));
+        const directoryIdentity = await acquisitionDirectoryIdentity(destinationDirectory);
+        const checkpoint: AcquisitionPublication = { planToken: token, document: { ...input.document, sourceUrl: publicUrl(initial) }, bytes, sha256, pages: captured.local.pages,
+          fileIdentity, directoryIdentity, sourceKind: input.sourceKind, sourceUrlSha256: createHash("sha256").update(initial.toString()).digest("hex"), expectedBytes: input.expectedBytes, expectedSha256: input.expectedSha256,
+          checkedSources: input.checkedSources.map(row => ({ ...row, url: publicUrl(new URL(row.url)) })), supplementCoverage: input.supplementCoverage };
+        await this.publication.beforePublish(structuredClone(checkpoint));
+        if (!sameIdentity(fileIdentity, await publicationIdentity(temporary)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)) || await realpath(dirname(input.document.path)) !== destinationDirectory) throw new ReadCubeError("acquisition_publication_changed");
         await link(temporary, input.document.path); // no overwrite, even a racing destination
+        await syncDirectory(destinationDirectory);
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input.document.path)) || await realpath(dirname(input.document.path)) !== destinationDirectory || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
+        await this.publication.afterPublish(structuredClone(checkpoint));
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input.document.path)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
         return finish("verified-local", null, bytes, sha256);
       } finally { response.cancel(); }
     } catch (error) { return finish("failed", failure(error), null, null); }

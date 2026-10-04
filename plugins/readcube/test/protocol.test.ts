@@ -114,7 +114,7 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.9\.1/);
+    assert.match(statusText, /0\.9\.2/);
     assert.match(statusText, /Unofficial ReadCube web services/);
     assert.equal(statusData.attachmentUpload.enabled, true);
     assert.equal(statusData.attachmentUpload.reason, null);

@@ -6,6 +6,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     "acquire-document": "scripts/acquire-document.ts",
+    "reconcile-acquisition": "scripts/reconcile-acquisition.ts",
   },
   format: ["esm"],
   platform: "node",
@@ -14,7 +15,7 @@ export default defineConfig({
   clean: true,
   noExternal: [/.*/],
   onSuccess: async () => {
-    for (const path of ["dist/index.js", "dist/acquire-document.js"]) {
+    for (const path of ["dist/index.js", "dist/acquire-document.js", "dist/reconcile-acquisition.js"]) {
       const bundle = await readFile(path, "utf8");
       await writeFile(path, bundle.replace(/[ \t]+$/gm, ""));
     }

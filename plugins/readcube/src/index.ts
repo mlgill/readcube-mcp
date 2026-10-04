@@ -25,12 +25,12 @@ import { exportReadingPacket, readingPacketSchema, readReadingEvidence, readRead
 import { ReadingPlans, readingActionSchema, readingReceiptSchema } from "./reading-state.js";
 import { extractAnnotationContext, annotationContextSchema } from "./annotation-context.js";
 
-const server = new McpServer({ name: "readcube", version: "0.9.1" });
+const server = new McpServer({ name: "readcube", version: "0.9.2" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
 const attachments = new AttachmentPlans(readcube);
-const acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport);
+const acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport, null);
 const saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
 const manualRecords = new ManualRecordPlans(readcube);
 const readingPlans = new ReadingPlans(readcube);
@@ -65,7 +65,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.9.1",
+        version: "0.9.2",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",

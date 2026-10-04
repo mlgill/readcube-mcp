@@ -14,7 +14,7 @@ async function fixture() {
   const controls = { addresses: [{ address: "8.8.8.8", family: 4 }], status: 200, location: null as string | null, media: "application/pdf", body: bytes as Uint8Array };
   let calls = 0; let cancellations = 0;
   const transport: PublicTransport = async (url, pinned) => { calls++; assert.equal(url.hostname, "publisher.example"); assert.equal(pinned.address, "8.8.8.8"); return { status: controls.status, location: controls.location, mediaType: controls.media, body: (async function*() { yield controls.body; })(), cancel() { cancellations++; } }; };
-  return { dir, bytes, input, controls, acquisition: new DocumentAcquisitions(async () => controls.addresses, transport), calls: () => calls, cancellations: () => cancellations };
+  return { dir, bytes, input, controls, acquisition: new DocumentAcquisitions(async () => controls.addresses, transport, null), calls: () => calls, cancellations: () => cancellations };
 }
 async function using(run: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>) { const f = await fixture(); try { await run(f); } finally { await rm(f.dir, { recursive: true }); } }
 

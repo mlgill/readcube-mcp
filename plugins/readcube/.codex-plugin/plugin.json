@@ -1,6 +1,6 @@
 {
   "name": "readcube",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
   "author": {
     "name": "Michelle Gill",

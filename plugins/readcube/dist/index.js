@@ -406,11 +406,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants6) {
+      optimizeNames(names, constants7) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants6);
+          this.rhs = optimizeExpr(this.rhs, names, constants7);
         return this;
       }
       get names() {
@@ -427,10 +427,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants6) {
+      optimizeNames(names, constants7) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants6);
+        this.rhs = optimizeExpr(this.rhs, names, constants7);
         return this;
       }
       get names() {
@@ -491,8 +491,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants6) {
-        this.code = optimizeExpr(this.code, names, constants6);
+      optimizeNames(names, constants7) {
+        this.code = optimizeExpr(this.code, names, constants7);
         return this;
       }
       get names() {
@@ -521,12 +521,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants6) {
+      optimizeNames(names, constants7) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants6))
+          if (n.optimizeNames(names, constants7))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -579,12 +579,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants6) {
+      optimizeNames(names, constants7) {
         var _a3;
-        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants6);
-        if (!(super.optimizeNames(names, constants6) || this.else))
+        this.else = (_a3 = this.else) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants7);
+        if (!(super.optimizeNames(names, constants7) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants6);
+        this.condition = optimizeExpr(this.condition, names, constants7);
         return this;
       }
       get names() {
@@ -607,10 +607,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants6) {
-        if (!super.optimizeNames(names, constants6))
+      optimizeNames(names, constants7) {
+        if (!super.optimizeNames(names, constants7))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants6);
+        this.iteration = optimizeExpr(this.iteration, names, constants7);
         return this;
       }
       get names() {
@@ -646,10 +646,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants6) {
-        if (!super.optimizeNames(names, constants6))
+      optimizeNames(names, constants7) {
+        if (!super.optimizeNames(names, constants7))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants6);
+        this.iterable = optimizeExpr(this.iterable, names, constants7);
         return this;
       }
       get names() {
@@ -691,11 +691,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants6) {
+      optimizeNames(names, constants7) {
         var _a3, _b;
-        super.optimizeNames(names, constants6);
-        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants6);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants6);
+        super.optimizeNames(names, constants7);
+        (_a3 = this.catch) === null || _a3 === void 0 ? void 0 : _a3.optimizeNames(names, constants7);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants7);
         return this;
       }
       get names() {
@@ -996,7 +996,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants6) {
+    function optimizeExpr(expr, names, constants7) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1011,14 +1011,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants6[n.str];
+        const c = constants7[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants6[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants7[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -11411,9 +11411,9 @@ var require_pako = __commonJS({
     var assign = require_common().assign;
     var deflate = require_deflate2();
     var inflate = require_inflate2();
-    var constants6 = require_constants();
+    var constants7 = require_constants();
     var pako5 = {};
-    assign(pako5, deflate, inflate, constants6);
+    assign(pako5, deflate, inflate, constants7);
     module.exports = pako5;
   }
 });
@@ -61128,8 +61128,9 @@ var AttachmentPlans = class {
 
 // src/acquisition.ts
 import { createHash as createHash7, randomUUID as randomUUID5 } from "crypto";
+import { constants as constants3 } from "fs";
 import { lookup as lookup3 } from "dns/promises";
-import { link as link2, lstat as lstat4, mkdtemp as mkdtemp2, rm as rm2, writeFile as writeFile4 } from "fs/promises";
+import { link as link2, lstat as lstat4, mkdtemp as mkdtemp2, open as open4, realpath, rm as rm2, writeFile as writeFile4 } from "fs/promises";
 import { request as httpsRequest } from "https";
 import { isIP } from "net";
 import { dirname as dirname3, isAbsolute as isAbsolute7, join as join6 } from "path";
@@ -61196,13 +61197,36 @@ var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve, reject
   req.end();
 });
 var publicDnsResolver = (hostname3) => lookup3(hostname3, { all: true, verbatim: true });
+var acquisitionIdentityVerification = "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent";
+var acquisitionCoverage = (coverage) => coverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established";
+async function syncDirectory(directory) {
+  const handle = await open4(directory, constants3.O_RDONLY | constants3.O_DIRECTORY | constants3.O_NOFOLLOW);
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+async function publicationIdentity(path2) {
+  const stat2 = await lstat4(path2, { bigint: true });
+  if (!stat2.isFile() || stat2.isSymbolicLink()) throw new ReadCubeError("acquisition_publication_not_regular");
+  return { dev: stat2.dev.toString(), ino: stat2.ino.toString(), size: stat2.size.toString(), mtimeNs: stat2.mtimeNs.toString() };
+}
+async function acquisitionDirectoryIdentity(path2) {
+  const stat2 = await lstat4(path2, { bigint: true });
+  if (!stat2.isDirectory() || stat2.isSymbolicLink() || await realpath(path2) !== path2) throw new ReadCubeError("acquisition_directory_not_canonical");
+  return { dev: stat2.dev.toString(), ino: stat2.ino.toString() };
+}
+var sameIdentity = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 var DocumentAcquisitions = class {
-  constructor(resolve, transport2) {
+  constructor(resolve, transport2, publication) {
     this.resolve = resolve;
     this.transport = transport2;
+    this.publication = publication;
   }
   resolve;
   transport;
+  publication;
   #plans = /* @__PURE__ */ new Map();
   #receipts = /* @__PURE__ */ new Map();
   async preview(value) {
@@ -61267,9 +61291,9 @@ var DocumentAcquisitions = class {
         sourceUrl: publicUrl(initial),
         sourceUrlSha256: createHash7("sha256").update(initial.toString()).digest("hex"),
         checkedSources: input2.checkedSources.map((row) => ({ ...row, url: publicUrl(new URL(row.url)) })),
-        supplementCoverage: input2.supplementCoverage === "listed-sources-only" ? "caller-reported checked listed sources only; not all publisher files" : "not checked; absence not established",
+        supplementCoverage: acquisitionCoverage(input2.supplementCoverage),
         reason: reason2,
-        identityVerification: "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent",
+        identityVerification: acquisitionIdentityVerification,
         libraryWritten: false,
         retryAllowed: false
       };
@@ -61314,8 +61338,43 @@ var DocumentAcquisitions = class {
         directory = await mkdtemp2(join6(dirname3(input2.document.path), ".readcube-acquisition-"));
         const temporary = join6(directory, "file");
         await writeFile4(temporary, data, { flag: "wx", mode: 384 });
-        await inspectAttachmentFile({ ...input2.document, path: temporary });
+        const captured = await inspectAttachmentFile({ ...input2.document, path: temporary });
+        if (captured.local.bytes !== bytes2 || captured.local.sha256 !== sha256) throw new ReadCubeError("acquisition_validated_bytes_changed");
+        if (this.publication === null) {
+          await link2(temporary, input2.document.path);
+          return finish("verified-local", null, bytes2, sha256);
+        }
+        const fileHandle = await open4(temporary, constants3.O_RDONLY | constants3.O_NOFOLLOW);
+        try {
+          await fileHandle.sync();
+        } finally {
+          await fileHandle.close();
+        }
+        const fileIdentity = await publicationIdentity(temporary);
+        const destinationDirectory = await realpath(dirname3(input2.document.path));
+        const directoryIdentity = await acquisitionDirectoryIdentity(destinationDirectory);
+        const checkpoint = {
+          planToken: token,
+          document: { ...input2.document, sourceUrl: publicUrl(initial) },
+          bytes: bytes2,
+          sha256,
+          pages: captured.local.pages,
+          fileIdentity,
+          directoryIdentity,
+          sourceKind: input2.sourceKind,
+          sourceUrlSha256: createHash7("sha256").update(initial.toString()).digest("hex"),
+          expectedBytes: input2.expectedBytes,
+          expectedSha256: input2.expectedSha256,
+          checkedSources: input2.checkedSources.map((row) => ({ ...row, url: publicUrl(new URL(row.url)) })),
+          supplementCoverage: input2.supplementCoverage
+        };
+        await this.publication.beforePublish(structuredClone(checkpoint));
+        if (!sameIdentity(fileIdentity, await publicationIdentity(temporary)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)) || await realpath(dirname3(input2.document.path)) !== destinationDirectory) throw new ReadCubeError("acquisition_publication_changed");
         await link2(temporary, input2.document.path);
+        await syncDirectory(destinationDirectory);
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || await realpath(dirname3(input2.document.path)) !== destinationDirectory || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
+        await this.publication.afterPublish(structuredClone(checkpoint));
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
         return finish("verified-local", null, bytes2, sha256);
       } finally {
         response.cancel();
@@ -61713,8 +61772,8 @@ async function reconcileManualRecordReceipt(source, raw) {
 
 // src/source-inspection.ts
 import { createHash as createHash8 } from "crypto";
-import { constants as constants3 } from "fs";
-import { lstat as lstat5, mkdtemp as mkdtemp3, open as open4, realpath, rm as rm3, writeFile as writeFile5 } from "fs/promises";
+import { constants as constants4 } from "fs";
+import { lstat as lstat5, mkdtemp as mkdtemp3, open as open5, realpath as realpath2, rm as rm3, writeFile as writeFile5 } from "fs/promises";
 import { tmpdir as tmpdir2 } from "os";
 import { basename, isAbsolute as isAbsolute8, join as join7 } from "path";
 import { execFile as execFile4 } from "child_process";
@@ -61956,11 +62015,11 @@ var DocumentSourceInspector = class {
       const url2 = input2.kind === "doi" ? `https://doi.org/${encodeURIComponent(doi)}` : input2.url;
       return this.discover({ pages: [{ url: url2, kind: "publisher" }], expectedDoi: doi, approvedOrigins: input2.approvedOrigins, maxRedirects: input2.maxRedirects, maxBytes: input2.maxBytes, maxCandidates: input2.maxCandidates });
     }
-    const binary2 = await realpath(input2.pdftotextPath).catch(() => {
+    const binary2 = await realpath2(input2.pdftotextPath).catch(() => {
       throw new ReadCubeError("pdftotext_unavailable");
     });
     if (basename(binary2) !== "pdftotext" || !(await lstat5(binary2)).isFile()) throw new ReadCubeError("pdftotext_unavailable");
-    const handle = await open4(input2.path, constants3.O_RDONLY | constants3.O_NOFOLLOW | constants3.O_NONBLOCK).catch(() => {
+    const handle = await open5(input2.path, constants4.O_RDONLY | constants4.O_NOFOLLOW | constants4.O_NONBLOCK).catch(() => {
       throw new ReadCubeError("source_pdf_unreadable");
     });
     let bytes2;
@@ -62136,8 +62195,8 @@ async function searchCurrentConceptIndex(source, request) {
 
 // src/reading.ts
 import { createHash as createHash9 } from "crypto";
-import { constants as constants4 } from "fs";
-import { open as open5, mkdir as mkdir4, writeFile as writeFile6, lstat as lstat6, realpath as realpath2, mkdtemp as mkdtemp4, rm as rm4, chmod } from "fs/promises";
+import { constants as constants5 } from "fs";
+import { open as open6, mkdir as mkdir4, writeFile as writeFile6, lstat as lstat6, realpath as realpath3, mkdtemp as mkdtemp4, rm as rm4, chmod } from "fs/promises";
 import { isAbsolute as isAbsolute10, dirname as dirname4, join as join8, basename as basename2 } from "path";
 import { tmpdir as tmpdir3 } from "os";
 import { execFile as execFile5 } from "child_process";
@@ -62188,7 +62247,7 @@ var readingPacketSchema = external_exports.object({
   maxTextBytesPerFile: limit
 }).strict();
 async function bytes(path2, maxBytes) {
-  const handle = await open5(path2, constants4.O_RDONLY | constants4.O_NONBLOCK | constants4.O_NOFOLLOW);
+  const handle = await open6(path2, constants5.O_RDONLY | constants5.O_NONBLOCK | constants5.O_NOFOLLOW);
   try {
     const before = await handle.stat();
     if (!before.isFile() || before.size > maxBytes) throw new ReadCubeError("reading_file_type_or_budget");
@@ -62210,7 +62269,7 @@ async function bytes(path2, maxBytes) {
   }
 }
 async function binary(path2, name) {
-  const resolved = await realpath2(path2);
+  const resolved = await realpath3(path2);
   if (basename2(resolved) !== name || !(await lstat6(resolved)).isFile()) throw new ReadCubeError("reading_executable_unavailable");
 }
 function projection(paper) {
@@ -62914,15 +62973,15 @@ var ReadingPlans = class {
 
 // src/annotation-context.ts
 import { createHash as createHash11 } from "crypto";
-import { constants as constants5 } from "fs";
-import { open as open6 } from "fs/promises";
+import { constants as constants6 } from "fs";
+import { open as open7 } from "fs/promises";
 import { isAbsolute as isAbsolute12 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
 
 // src/pdf-geometry.ts
 import { execFile as execFile6 } from "child_process";
 import { promisify as promisify6 } from "util";
-import { lstat as lstat7, mkdtemp as mkdtemp5, realpath as realpath3, rm as rm5, writeFile as writeFile7 } from "fs/promises";
+import { lstat as lstat7, mkdtemp as mkdtemp5, realpath as realpath4, rm as rm5, writeFile as writeFile7 } from "fs/promises";
 import { tmpdir as tmpdir4 } from "os";
 import { basename as basename3, isAbsolute as isAbsolute11, join as join9 } from "path";
 var execute4 = promisify6(execFile6);
@@ -63001,7 +63060,7 @@ function parsePdfLayout(xml, geometries, maxWords) {
 }
 async function readPdfLayout(bytes2, input2) {
   if (!isAbsolute11(input2.pdftotextPath) || !Number.isInteger(input2.maxPages) || input2.maxPages < 1 || !Number.isInteger(input2.maxTextBytes) || input2.maxTextBytes < 1 || !Number.isInteger(input2.maxWords) || input2.maxWords < 1) throw new ReadCubeError("pdf_layout_explicit_limits_required");
-  const binary2 = await realpath3(input2.pdftotextPath).catch(() => {
+  const binary2 = await realpath4(input2.pdftotextPath).catch(() => {
     throw new ReadCubeError("pdftotext_unavailable");
   });
   if (basename3(binary2) !== "pdftotext" || !(await lstat7(binary2)).isFile()) throw new ReadCubeError("pdftotext_unavailable");
@@ -63049,7 +63108,7 @@ var annotationContextSchema = external_exports.object({
 }).strict();
 var digest5 = (bytes2) => createHash11("sha256").update(bytes2).digest("hex");
 async function capture(path2, maxBytes) {
-  const handle = await open6(path2, constants5.O_RDONLY | constants5.O_NOFOLLOW | constants5.O_NONBLOCK).catch(() => {
+  const handle = await open7(path2, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK).catch(() => {
     throw new ReadCubeError("annotation_pdf_unreadable");
   });
   try {
@@ -63226,12 +63285,12 @@ async function extractAnnotationContext(source, value) {
 }
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.9.1" });
+var server = new McpServer({ name: "readcube", version: "0.9.2" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
 var attachments = new AttachmentPlans(readcube);
-var acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport);
+var acquisitions = new DocumentAcquisitions(publicDnsResolver, publicHttpsTransport, null);
 var saves = new PaperSavePlans(readcube, doiImporter, attachments, organization);
 var manualRecords = new ManualRecordPlans(readcube);
 var readingPlans = new ReadingPlans(readcube);
@@ -63264,7 +63323,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.9.1",
+        version: "0.9.2",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
