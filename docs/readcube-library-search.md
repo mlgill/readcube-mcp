@@ -75,3 +75,9 @@ configuration was established for this work; this is design only, and no
 semantic retrieval capability is claimed. Evaluate known phrases, conceptual
 queries and deliberately absent queries on a small user-reviewed scope before
 enabling semantic retrieval or broad live indexing.
+
+Real-executable tests explicitly locate an already installed `pdftotext` on the
+test process's absolute PATH entries. When absent, those tests visibly skip with
+a coverage-unavailable reason; no software is installed. Schema, notes-only,
+unavailable-source and invalid-source checks still run without Poppler. Runtime
+indexing always requires the caller's explicit absolute executable path.
