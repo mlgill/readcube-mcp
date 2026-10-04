@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OrganizationPlans, type OrganizationSource, type OrganizationList, type OrganizationPaper } from "../src/organization.js";
+import { OrganizationPlans, reconcileOrganizationReceipt, type OrganizationSource, type OrganizationList, type OrganizationPaper } from "../src/organization.js";
 import { ReadCubeError } from "../src/readcube.js";
 
 function fixture() {
@@ -18,6 +18,9 @@ function fixture() {
     async getPaper() { if (state.failRead) throw new Error("read failed"); return structuredClone(state.paper); },
     async createOrganizationList(libraryId, name) { state.writes.push("create-list"); state.lists.push({ id: "new-list", collection_id: libraryId, name, deleted: false, item_ids: [], parent_id: null }); finish(); return { listId: "new-list" }; },
     async addOrganizationListItems(_library, listId, ids) { state.writes.push("add-items"); state.lists.find(list => list.id === listId)!.item_ids.push(...ids); state.paper.list_ids.push(listId); state.paper.user_data.modified = "after"; finish(); },
+    async renameOrganizationList(_library, listId, name) { state.writes.push("rename-list"); state.lists.find(list => list.id === listId)!.name = name; finish(); },
+    async removeOrganizationListItems(_library, listId) { state.writes.push("remove-items"); state.paper.list_ids = state.paper.list_ids.filter(id => id !== listId); finish(); },
+    async setOrganizationTags(_library, _paperId, tags) { state.writes.push("set-tags"); state.paper.user_data.tags = tags; finish(); },
     async addOrganizationTags(_library, _paperId, tags) { state.writes.push("add-tags"); state.paper.user_data.tags.push(...tags); state.paper.user_data.modified = "after"; finish(); },
     async setOrganizationRating(_library, _paperId, rating) { state.writes.push("rating"); (state.paper.user_data as OrganizationPaper["user_data"]).rating = rating; state.paper.user_data.modified = "after"; finish(); },
     async repairOrganizationMetadata(_library, _paperId, fields) { state.writes.push("repair-metadata"); Object.assign(state.paper.article, fields); finish(); },
@@ -25,6 +28,110 @@ function fixture() {
   return { state, source, plans: new OrganizationPlans(source) };
 }
 const expectCode = (action: Promise<unknown>, code: string) => assert.rejects(action, error => error instanceof ReadCubeError && error.code === code);
+
+test("list rename preserves parent and unrelated list metadata; duplicate names fail before writes", async () => {
+  const { plans, state } = fixture();
+  await expectCode(plans.preview("library-1", { kind: "rename-list", listId: "list-1", name: "Old" }), "organization_list_name_exists");
+  const plan = await plans.preview("library-1", { kind: "rename-list", listId: "list-1", name: "Renamed" });
+  const receipt = await plans.confirm(plan.planToken, "apply");
+  assert.equal(receipt.status, "verified"); assert.equal(state.lists[0]!.name, "Renamed");
+  assert.equal(state.lists[0]!.parent_id, null); assert.equal(state.lists[1]!.name, "Old");
+  assert.deepEqual(await plans.confirm(plan.planToken, "apply"), receipt);
+});
+
+test("move verifies destination before specified source removal and preserves other memberships", async () => {
+  const { source, plans, state } = fixture();
+  state.paper.list_ids.push("unrelated-list");
+  const plan = await plans.preview("library-1", { kind: "move-list-items", destinationListId: "list-1", sourceListIds: ["old-list"], paperIds: ["p1"] });
+  const remove = source.removeOrganizationListItems;
+  source.removeOrganizationListItems = async (...arguments_) => {
+    assert.ok(state.paper.list_ids.includes("list-1")); return remove(...arguments_);
+  };
+  const receipt = await plans.confirm(plan.planToken, "apply");
+  assert.equal(receipt.status, "verified"); assert.deepEqual(state.paper.list_ids, ["unrelated-list", "list-1"]);
+  assert.deepEqual(state.writes, ["add-items", "remove-items"]);
+  assert.deepEqual(receipt.steps.map(step => step.stage), ["add-destination", "remove-source:old-list"]);
+  assert.deepEqual(receipt.paperOutcomes, [{ paperId: "p1", status: "verified" }]);
+  assert.equal((await reconcileOrganizationReceipt(source, JSON.parse(JSON.stringify(receipt)))).status, "matches-approved-result");
+  assert.deepEqual(state.writes, ["add-items", "remove-items"]);
+});
+
+test("lost destination response leaves sources intact and a partial receipt; restart reconciliation never writes", async () => {
+  const { source, plans, state } = fixture();
+  const plan = await plans.preview("library-1", { kind: "move-list-items", destinationListId: "list-1", sourceListIds: ["old-list"], paperIds: ["p1"] });
+  state.failAfterWrite = true;
+  const receipt = await plans.confirm(plan.planToken, "apply");
+  assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.steps[0]!.status, "verified");
+  assert.deepEqual(state.paper.list_ids, ["old-list", "list-1"]); assert.deepEqual(state.writes, ["add-items"]);
+  assert.equal(receipt.paperOutcomes[0]!.status, "partial-or-changed");
+  assert.equal((await reconcileOrganizationReceipt(source, receipt)).status, "requires-investigation");
+  await expectCode(plans.preview("library-1", { kind: "remove-tags", paperIds: ["p1"], tags: ["existing"] }), "organization_outcome_requires_reconciliation");
+  assert.deepEqual(state.writes, ["add-items"]);
+});
+
+test("destination mismatch prevents source removal; removal and tag rename preserve unrelated data", async () => {
+  const first = fixture();
+  first.state.damage = true;
+  const move = await first.plans.preview("library-1", { kind: "move-list-items", destinationListId: "list-1", sourceListIds: ["old-list"], paperIds: ["p1"] });
+  assert.equal((await first.plans.confirm(move.planToken, "apply")).status, "outcome-unknown");
+  assert.deepEqual(first.state.writes, ["add-items"]); assert.ok(first.state.paper.list_ids.includes("old-list"));
+  const { plans, state } = fixture();
+  state.paper.user_data.tags.push("keep", "renamed");
+  const rename = await plans.preview("library-1", { kind: "rename-tag", paperIds: ["p1"], tag: "existing", renameTo: "renamed" });
+  assert.equal((await plans.confirm(rename.planToken, "apply")).status, "verified");
+  assert.deepEqual(state.paper.user_data.tags, ["renamed", "keep"]);
+  const remove = await plans.preview("library-1", { kind: "remove-tags", paperIds: ["p1"], tags: ["renamed"] });
+  assert.equal((await plans.confirm(remove.planToken, "apply")).status, "verified");
+  assert.deepEqual(state.paper.user_data.tags, ["keep"]); assert.equal(state.paper.user_data.notes, "Keep note");
+  const membership = await plans.preview("library-1", { kind: "remove-list-items", listId: "old-list", paperIds: ["p1"] });
+  assert.equal((await plans.confirm(membership.planToken, "apply")).status, "verified");
+  assert.deepEqual(state.paper.list_ids, []);
+});
+
+test("interrupted multi-record move names every unattempted target in the receipt", async () => {
+  const { source, plans, state } = fixture();
+  const second = structuredClone(state.paper); second.id = "p2";
+  const getPaper = source.getPaper;
+  source.getPaper = async (library, id) => id === "p2" ? structuredClone(second) : getPaper(library, id);
+  const plan = await plans.preview("library-1", { kind: "move-list-items", destinationListId: "list-1", sourceListIds: ["old-list"], paperIds: ["p1", "p2"] });
+  state.failAfterWrite = true;
+  const receipt = await plans.confirm(plan.planToken, "apply");
+  assert.deepEqual(receipt.attemptedPaperIds, ["p1"]);
+  assert.deepEqual(receipt.notAttemptedPaperIds, ["p2"]);
+  assert.deepEqual(receipt.paperOutcomes, [{ paperId: "p1", status: "partial-or-changed" }, { paperId: "p2", status: "unchanged" }]);
+  assert.deepEqual(state.writes, ["add-items"]);
+});
+
+test("one inaccessible final readback preserves other records' verified outcomes", async () => {
+  const { source, plans, state } = fixture();
+  const second = structuredClone(state.paper); second.id = "p2";
+  const getPaper = source.getPaper;
+  source.getPaper = async (library, id) => {
+    if (id !== "p2") return getPaper(library, id);
+    if (state.writes.length) throw new ReadCubeError("permission_denied");
+    return structuredClone(second);
+  };
+  const plan = await plans.preview("library-1", { kind: "add-list-items", listId: "list-1", paperIds: ["p1", "p2"] });
+  const receipt = await plans.confirm(plan.planToken, "apply");
+  assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.reason, "permission_denied");
+  assert.deepEqual(receipt.paperOutcomes, [{ paperId: "p1", status: "verified" }, { paperId: "p2", status: "readback-unavailable" }]);
+  assert.deepEqual(receipt.attemptedPaperIds, ["p1", "p2"]); assert.deepEqual(receipt.notAttemptedPaperIds, []);
+  const reconciled = await reconcileOrganizationReceipt(source, receipt);
+  assert.equal(reconciled.status, "requires-investigation");
+  if (!("outcomes" in reconciled)) return;
+  assert.deepEqual(reconciled.outcomes.map(outcome => ({ paperId: outcome.paperId, status: outcome.status })), [{ paperId: "p1", status: "matches-approved-result" }, { paperId: "p2", status: "readback-unavailable" }]);
+  assert.deepEqual(await plans.confirm(plan.planToken, "apply"), receipt); assert.deepEqual(state.writes, ["add-items"]);
+});
+
+test("reordered list enumeration does not invalidate equivalent preview or reconciliation", async () => {
+  const { source, plans, state } = fixture();
+  const plan = await plans.preview("library-1", { kind: "rename-list", listId: "list-1", name: "Renamed" });
+  state.lists.reverse();
+  const receipt = await plans.confirm(plan.planToken, "apply"); assert.equal(receipt.status, "verified");
+  state.lists.reverse();
+  assert.equal((await reconcileOrganizationReceipt(source, receipt)).status, "matches-approved-result");
+  assert.deepEqual(state.writes, ["rename-list"]);
+});
 
 test("preview is read-only; confirmation creates one explicit list and prevents replay", async () => {
   const { state, plans } = fixture();

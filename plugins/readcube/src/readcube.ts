@@ -311,6 +311,25 @@ export class ReadCubeClient {
     return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}/add_tags`, "POST", { tags });
   }
 
+  async renameOrganizationList(libraryId: string, listId: string, name: string) {
+    checkedId(libraryId); checkedId(listId);
+    if (typeof name !== "string" || !name.trim() || name !== name.trim() || name.length > 200) throw new ReadCubeError("invalid_organization_action");
+    return this.#organizationWrite(`/collections/${libraryId}/lists/${listId}`, "PATCH", { list: { id: listId, collection_id: libraryId, name } });
+  }
+
+  async removeOrganizationListItems(libraryId: string, listId: string, paperIds: string[]) {
+    checkedId(libraryId); checkedId(listId);
+    if (!Array.isArray(paperIds) || !paperIds.length || paperIds.length > 100) throw new ReadCubeError("invalid_organization_action");
+    for (const paperId of paperIds) checkedId(paperId);
+    return this.#organizationWrite(`/collections/${libraryId}/lists/${listId}/remove_items`, "POST", { item_ids: paperIds });
+  }
+
+  async setOrganizationTags(libraryId: string, paperId: string, tags: string[]) {
+    checkedId(libraryId); checkedId(paperId);
+    if (!Array.isArray(tags) || tags.length > 100 || tags.some(tag => typeof tag !== "string" || !tag.trim() || tag !== tag.trim() || tag.length > 200)) throw new ReadCubeError("invalid_organization_action");
+    return this.#organizationWrite(`/collections/${libraryId}/items/${paperId}/set_tags`, "POST", { tags });
+  }
+
   async setOrganizationRating(libraryId: string, paperId: string, rating: number | null) {
     checkedId(libraryId); checkedId(paperId);
     if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) throw new ReadCubeError("invalid_organization_action");
