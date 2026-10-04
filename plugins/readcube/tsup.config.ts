@@ -1,11 +1,22 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { defineConfig } from "tsup";
 
-// Bundle every dependency so dist/index.js runs from a plugin cache copy without node_modules.
+// Bundle each entry independently so either dist file runs without node_modules.
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: {
+    index: "src/index.ts",
+    "acquire-document": "scripts/acquire-document.ts",
+  },
   format: ["esm"],
   platform: "node",
   target: "node22",
+  splitting: false,
   clean: true,
   noExternal: [/.*/],
+  onSuccess: async () => {
+    for (const path of ["dist/index.js", "dist/acquire-document.js"]) {
+      const bundle = await readFile(path, "utf8");
+      await writeFile(path, bundle.replace(/[ \t]+$/gm, ""));
+    }
+  },
 });

@@ -18657,7 +18657,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
         doc.write(`
         if (${id9}.issues.length) {${prefixStr(id9, k)}
         }
-        
+
         if (${id9}.value === undefined) {
           if (${isPresent}) {
             newResult[${k}] = undefined;
@@ -61134,8 +61134,13 @@ import { request as httpsRequest } from "https";
 import { isIP } from "net";
 import { dirname as dirname3, isAbsolute as isAbsolute7, join as join6 } from "path";
 var httpsUrl = external_exports.string().url();
+var acquisitionDocumentSchema = attachmentInputSchema.omit({ libraryId: true, paperId: true, primaryPolicy: true }).extend({
+  libraryId: attachmentInputSchema.shape.libraryId.optional(),
+  paperId: attachmentInputSchema.shape.paperId.optional(),
+  primaryPolicy: attachmentInputSchema.shape.primaryPolicy.optional()
+}).strict();
 var acquisitionInputSchema = external_exports.object({
-  document: attachmentInputSchema,
+  document: acquisitionDocumentSchema,
   sourceKind: external_exports.enum(["publisher", "open-repository", "user-supplied"]),
   approvedOrigins: external_exports.array(httpsUrl).min(1).max(20),
   maxRedirects: external_exports.number().int().min(0).max(8),
@@ -63221,7 +63226,7 @@ async function extractAnnotationContext(source, value) {
 }
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.9.0" });
+var server = new McpServer({ name: "readcube", version: "0.9.1" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -63259,7 +63264,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.9.0",
+        version: "0.9.1",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
@@ -63693,10 +63698,10 @@ tough-cookie/dist/index.js:
 tslib/tslib.es6.js:
   (*! *****************************************************************************
   Copyright (c) Microsoft Corporation.
-  
+
   Permission to use, copy, modify, and/or distribute this software for any
   purpose with or without fee is hereby granted.
-  
+
   THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
   REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
   AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,

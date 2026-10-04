@@ -11,9 +11,24 @@ import { normalizeDoi } from "./doi.js";
 import { ReadCubeError } from "./readcube.js";
 import { sourceProvenance } from "./source-provenance.js";
 
+export async function allocateDownloadDirectory(root: string, identity: AttachmentInput["identity"]) {
+  if (!isAbsolute(root)) throw new ReadCubeError("absolute_destination_required");
+  const key = identity.doi === null ? `title:${identity.title}` : `doi:${normalizeDoi(identity.doi).normalized}`;
+  const prefix = createHash("sha256").update(key).digest("hex").slice(0,20);
+  // Each attempt is isolated even if journal filenames and paper titles collide.
+  return mkdtemp(join(root, `paper-${prefix}-`));
+}
+
 const httpsUrl = z.string().url();
+// Acquisition precedes library import. Optional legacy attachment fields remain
+// accepted for existing clients, but are neither required nor used to download.
+export const acquisitionDocumentSchema = attachmentInputSchema.omit({ libraryId: true, paperId: true, primaryPolicy: true }).extend({
+  libraryId: attachmentInputSchema.shape.libraryId.optional(),
+  paperId: attachmentInputSchema.shape.paperId.optional(),
+  primaryPolicy: attachmentInputSchema.shape.primaryPolicy.optional(),
+}).strict();
 export const acquisitionInputSchema = z.object({
-  document: attachmentInputSchema,
+  document: acquisitionDocumentSchema,
   sourceKind: z.enum(["publisher", "open-repository", "user-supplied"]),
   approvedOrigins: z.array(httpsUrl).min(1).max(20),
   maxRedirects: z.number().int().min(0).max(8),

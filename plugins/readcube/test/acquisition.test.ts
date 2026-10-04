@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { DocumentAcquisitions, isPublicAddress, resolveDocumentInput, type AcquisitionInput, type PublicTransport } from "../src/acquisition.js";
+import { DocumentAcquisitions, allocateDownloadDirectory, isPublicAddress, resolveDocumentInput, type AcquisitionInput, type PublicTransport } from "../src/acquisition.js";
 
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), "readcube-synthetic-acquisition-"));
@@ -35,6 +35,28 @@ test("DOI-less acquisition requires explicit title and keeps inspected identity 
   assert.match(receipt.identityVerification, /document identity/);
   assert.equal(f.calls(), 1);
   await assert.rejects(f.acquisition.preview({ ...f.input, document: { ...f.input.document, identity: { doi: null, evidence: "Inspected", confirmed: true } } } as any), /invalid_acquisition_input/);
+}));
+
+test("pre-import acquisition needs no library, paper or attachment policy", () => using(async f => {
+  delete f.input.document.libraryId;
+  delete f.input.document.paperId;
+  delete f.input.document.primaryPolicy;
+  const preview = await f.acquisition.preview(f.input);
+  assert.equal("paperId" in preview.document, false);
+  assert.equal("libraryId" in preview.document, false);
+  const receipt = await f.acquisition.confirm(preview.planToken, "download");
+  assert.equal(receipt.status, "verified-local");
+  assert.equal(receipt.libraryWritten, false);
+  assert.deepEqual(await readFile(f.input.document.path), Buffer.from(f.bytes));
+}));
+
+test("generic filenames and repeated downloads have distinct paper-scoped directories", () => using(async f => {
+  const a = await allocateDownloadDirectory(f.dir, f.input.document.identity);
+  const b = await allocateDownloadDirectory(f.dir, { doi: "10.1000/other", confirmed: true, evidence: "Other paper" });
+  const repeat = await allocateDownloadDirectory(f.dir, f.input.document.identity);
+  assert.notEqual(join(a, "main.pdf"), join(b, "main.pdf"));
+  assert.notEqual(join(a, "main.pdf"), join(repeat, "main.pdf"));
+  assert.equal(a.slice(0,-6), repeat.slice(0,-6));
 }));
 
 test("mixed public/private DNS, unsafe redirect and unapproved redirect reject before target fetch", async () => {

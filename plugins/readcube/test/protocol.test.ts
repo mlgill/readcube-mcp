@@ -1,10 +1,72 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+test("standalone acquisition preview needs no ReadCube record or session but retains explicit identity and limits", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "readcube-acquisition-protocol-"));
+  t.after(() => rm(directory, { recursive: true }));
+  const bundle = join(directory, "index.mjs");
+  await copyFile(new URL("../dist/index.js", import.meta.url), bundle);
+  const client = new Client({ name: "readcube-acquisition-test", version: "1.0.0" });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [bundle], cwd: directory });
+  try {
+    await client.connect(transport);
+    const tools = await client.listTools();
+    const acquisition = tools.tools.find(tool => tool.name === "preview_document_acquisition");
+    assert.ok(acquisition);
+    const documentSchema = acquisition.inputSchema.properties!.document as { required: string[] };
+    assert.deepEqual([...documentSchema.required].sort(),
+      ["path", "fileName", "maxBytes", "role", "mediaType", "version", "sourceUrl", "identity"].sort());
+    assert.deepEqual([...acquisition.inputSchema.required!].sort(),
+      ["document", "sourceKind", "approvedOrigins", "maxRedirects", "expectedSha256", "expectedBytes", "checkedSources", "supplementCoverage"].sort());
+    const attachment = tools.tools.find(tool => tool.name === "preview_document_attachment");
+    assert.ok(attachment);
+    for (const name of ["libraryId", "paperId", "primaryPolicy", "identity", "maxBytes"]) {
+      assert.ok(attachment.inputSchema.required!.includes(name), `Attachment still requires ${name}`);
+    }
+
+    // Preview only: the reserved example host must never be fetched, and no
+    // connection or confirmation is sent to the isolated server process.
+    const document = {
+      path: join(directory, "source.pdf"), fileName: "source.pdf", maxBytes: 1000000,
+      role: "primary", mediaType: "pdf", version: "preprint", sourceUrl: "https://publisher.example/source.pdf",
+      identity: { doi: "10.1000/TEST", evidence: "Synthetic inspected identity and version evidence", confirmed: true },
+    };
+    const input = {
+      document, sourceKind: "open-repository", approvedOrigins: ["https://publisher.example"], maxRedirects: 2,
+      expectedSha256: null, expectedBytes: null,
+      checkedSources: [{ url: "https://publisher.example/paper", status: "checked", evidence: "Synthetic scoped source evidence" }],
+      supplementCoverage: "not-checked",
+    };
+    const preview = await client.callTool({ name: "preview_document_acquisition", arguments: input });
+    assert.notEqual(preview.isError, true, JSON.stringify(preview));
+    const data = JSON.parse((preview.content as Array<{ text: string }>)[0]!.text);
+    assert.match(data.planToken, /^[0-9a-f-]{36}$/i);
+    assert.equal(data.requiresConfirmation, true);
+    assert.deepEqual(data.document, { ...document, identity: { ...document.identity, doi: "10.1000/test" } });
+    assert.deepEqual(data.approvedOrigins, input.approvedOrigins);
+    assert.equal(data.expectedBytes, null);
+    assert.equal(data.expectedSha256, null);
+    assert.equal(data.supplementCoverage, "not-checked");
+
+    for (const key of ["identity", "maxBytes"]) {
+      const incomplete: Record<string, unknown> = { ...document };
+      delete incomplete[key];
+      const rejected = await client.callTool({ name: "preview_document_acquisition", arguments: { ...input, document: incomplete } });
+      assert.equal(rejected.isError, true, `Acquisition must not infer missing ${key}`);
+    }
+    const unauthenticated = await client.callTool({ name: "list_libraries", arguments: {} });
+    assert.equal(unauthenticated.isError, true);
+    assert.match(JSON.stringify(unauthenticated), /authentication_required/);
+    assert.deepEqual(await readdir(directory), ["index.mjs"], "Preview must not publish a download or other local artifacts");
+  } finally {
+    await client.close();
+  }
+});
 
 test("standalone bundle exposes truthful status and read-only verification over MCP", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "readcube-bundle-test-"));
@@ -52,7 +114,7 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.9\.0/);
+    assert.match(statusText, /0\.9\.1/);
     assert.match(statusText, /Unofficial ReadCube web services/);
     assert.equal(statusData.attachmentUpload.enabled, true);
     assert.equal(statusData.attachmentUpload.reason, null);

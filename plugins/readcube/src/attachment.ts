@@ -98,7 +98,7 @@ function checkedZip(data: Buffer, maxBytes: number): Set<string> {
 
 /** Capture a bounded regular file, reject replacement/change while reading and
  * parse supported formats. Identity/version still requires inspected evidence. */
-export async function inspectAttachmentFile(input: AttachmentInput): Promise<{ local: Local; data: Uint8Array }> {
+export async function inspectAttachmentFile<T extends Pick<AttachmentInput, "path" | "maxBytes" | "mediaType">>(input: T): Promise<{ local: Local; data: Uint8Array }> {
   if (!isAbsolute(input.path)) throw new ReadCubeError("absolute_source_path_required");
   const handle = await open(input.path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW).catch(() => { throw new ReadCubeError("attachment_source_unreadable"); });
   try {
