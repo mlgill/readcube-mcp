@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
 import { AttachmentPlans, type AttachmentInput, type AttachmentPaper, type AttachmentSource } from "../src/attachment.js";
 import { PaperSavePlans, saveInputSchema } from "../src/save.js";
-import type { OrganizationPlans, OrganizationSource } from "../src/organization.js";
+import { OrganizationPlans, type OrganizationSource } from "../src/organization.js";
 import type { DoiImporter } from "../src/import.js";
 import { ReadCubeError } from "../src/readcube.js";
 
@@ -39,14 +39,17 @@ async function fixture() {
     preview: async () => ({ libraryId: "library", planToken: "00000000-0000-0000-0000-000000000001", candidates: [{ doi: "10.1000/test", existingPaperIds: [], uncertain: false }], inputs: [], complete: true, scope: "synthetic", metadataResolution: "synthetic", confirmation: "synthetic" }),
     confirm: async () => { calls.import++; return { libraryId: "library", outcomes: [{ doi: "10.1000/test", status: controls.importUncertain ? "uncertain" : "imported", paperIds: ["paper"], reason: controls.importUncertain ? "unknown" : "verified", writeFailureReason: controls.importUncertain ? "network_error" : null }], retryPolicy: "never repeat" }; },
   };
-  const organization: Pick<OrganizationPlans, "preview" | "confirm"> = {
-    preview: async (_library, action) => ({ planToken: "00000000-0000-0000-0000-000000000002", libraryId: "library", action, before: { lists: [structuredClone(list)], papers: [structuredClone(paper) as never] }, requiresConfirmation: true, scope: "synthetic" }),
-    confirm: async () => { calls.organization++; paper.list_ids = ["list"]; return { status: "verified", libraryId: "library", action: { kind: "add-list-items", listId: "list", paperIds: ["paper"] }, writeResponseFailed: false, writeFailureReason: null, retryAllowed: false, after: { lists: [structuredClone(list)], papers: [structuredClone(paper) as never] } }; },
-  };
+  const unsupported = async () => { throw Error("not in this save scope"); };
+  const organization = new OrganizationPlans({ sessionGeneration: 1, listLists: source.listLists, getPaper: async () => structuredClone(paper) as never,
+    createOrganizationList: unsupported, renameOrganizationList: unsupported, removeOrganizationListItems: unsupported, setOrganizationTags: unsupported,
+    setOrganizationRating: unsupported, repairOrganizationMetadata: unsupported,
+    addOrganizationListItems: async (_lib, listId) => { calls.organization++; paper.list_ids = [listId]; },
+    addOrganizationTags: async (_lib, _id, tags) => { calls.organization++; paper.user_data.tags = [...new Set([...(Array.isArray(paper.user_data.tags) ? paper.user_data.tags : []), ...tags])]; },
+  });
   const attachments = new AttachmentPlans(source);
   const plans = new PaperSavePlans(source, importer, attachments, organization);
   const input = saveInputSchema.parse({ libraryId: "library", record: { kind: "existing", paperId: "paper", doi: "10.1000/test" }, files, primaryAvailability: { status: "not-requested", evidence: "Supplements only" }, organization: { listId: "list", tags: [] }, sourceCoverage: { checkedSources: [{ url: "https://publisher.example?token=SECRET", status: "checked", evidence: "Scoped checked page" }], supplements: "listed-sources-only" } });
-  return { dir, input, plans, source, paper, controls, calls };
+  return { dir, input, plans, source, paper, controls, calls, organization };
 }
 async function using(run: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>) { const f = await fixture(); try { await run(f); } finally { await rm(f.dir, { recursive: true }); } }
 
@@ -90,4 +93,23 @@ test("explicit unavailable PDF can save record-only but must report partial, not
   const preview = await f.plans.preview(f.input); assert.equal(preview.blockedReason, null);
   const receipt = await f.plans.confirm(preview.planToken, "save"); assert.equal(receipt.status, "partial", receipt.reason!); assert.equal(receipt.files.length, 0); assert.equal(receipt.paperId, "paper"); assert.equal(f.calls.import, 1);
   assert.deepEqual(await f.plans.resume(preview.planToken, "resume"), receipt); assert.equal(f.calls.import, 1);
+}));
+
+test("each organization token remains bound to the original save approval after an earlier verified action", () => using(async f => {
+  f.input.organization.tags = ["approved-tag"];
+  const originalPreview = f.organization.preview.bind(f.organization);
+  f.organization.preview = async (library, action) => { if (action.kind === "add-tags") f.paper.user_data.notes = "Concurrent unapproved note"; return originalPreview(library, action); };
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "save");
+  assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.reason, "save_record_changed_at_organization_preview");
+  assert.equal(f.calls.organization, 1); assert.equal(receipt.organization.length, 1); assert.equal(receipt.organization[0]?.status, "verified");
+  assert.deepEqual(receipt.requestedOrganization.tags, ["approved-tag"]); assert.equal(f.paper.user_data.tags, undefined);
+}));
+
+test("a second approved additive action uses only the exact verified membership delta", () => using(async f => {
+  f.input.organization.tags = ["approved-tag"];
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "save");
+  assert.equal(receipt.status, "verified", receipt.reason!); assert.equal(f.calls.organization, 2); assert.equal(receipt.organization.length, 2);
+  assert.deepEqual(f.paper.list_ids, ["list"]); assert.deepEqual(f.paper.user_data.tags, ["approved-tag"]);
 }));
