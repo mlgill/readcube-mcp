@@ -82,6 +82,14 @@ test("DOI inspection preserves suffix path identity and exposes a next-origin bo
   assert.equal(decodeURIComponent(observed!.pathname.slice(1)), "10.1000/a/../b?c#d"); assert.equal(observed!.search + observed!.hash, ""); assert.equal("checkedSources" in result && result.checkedSources[0]!.nextOrigin, "https://publisher.example");
 });
 
+test("cross-source role disagreements remain unknown and omitted URLs make inventory incomplete", async () => {
+  const transport: PublicTransport = async url => ({ status: 200, location: null, mediaType: "text/html", body: (async function*() { yield Buffer.from(url.pathname === "/publisher" ? '<head><meta name="citation_pdf_url" content="https://public.example/shared.pdf"></head><a href="https://public.example/secret.pdf?token=SECRET">Download PDF</a>' : '<head></head><a class="supplement" href="https://public.example/shared.pdf">Supporting PDF</a>'); })(), cancel() {} });
+  const inspector = new DocumentSourceInspector(async () => [{ address: "8.8.8.8", family: 4 }], transport);
+  const result = await inspector.discover({ ...policy, pages: [{ url: "https://public.example/publisher", kind: "publisher" }, { url: "https://public.example/repository", kind: "repository" }, { url: "https://public.example/publisher", kind: "publisher" }], approvedOrigins: ["https://public.example"], expectedDoi: null });
+  assert.equal(result.files.length, 1); assert.equal(result.files[0]!.role, "unknown"); assert.match(result.files[0]!.evidence, /Conflicting/);
+  assert.equal(result.checkedScopeComplete, true); assert.equal(result.inventoryComplete, false); assert.doesNotMatch(JSON.stringify(result), /SECRET/);
+});
+
 test("local PDF inspection captures immutable bytes, keeps references separate and reports page limits", async t => {
   const binary = "/opt/homebrew/bin/pdftotext"; try { await access(binary); } catch { t.skip("Explicit installed pdftotext unavailable; no installation attempted"); return; }
   const directory = await mkdtemp(join(tmpdir(), "readcube-source-test-"));

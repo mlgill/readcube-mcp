@@ -42,6 +42,9 @@ Only inspected response HTML is covered. JavaScript inventories, repository
 collections behind linked pages and other publisher files are not enumerated
 automatically. `checkedScopeComplete` means all listed pages were checked
 without candidate truncation, never that all supplements exist or were found.
+`inventoryComplete` separately requires no redacted/unsafe candidate omissions
+within that checked scope. Conflicting primary/supplement roles across listed
+sources remain unknown, not whichever page was inspected last.
 `supplementAbsenceEstablished` is always false. Additional repository pages
 can be supplied explicitly in the same reusable step.
 

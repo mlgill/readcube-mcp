@@ -66,6 +66,20 @@ function textDois(value: string): IdentityEvidence[] {
   }
   return result;
 }
+type SourceFile = { url: string; sourceUrlSha256: string; role: "primary" | "supplement" | "unknown"; roleConflict?: boolean; mediaType: string | null; evidence: string; version: "version-of-record" | "preprint" | "unknown" };
+function mergeFiles(files: SourceFile[]) {
+  const byUrl = new Map<string, SourceFile>();
+  const conflictingRoles = new Set<string>();
+  for (const file of files) {
+    if (file.roleConflict) { conflictingRoles.add(file.url); byUrl.set(file.url, file); continue; }
+    if (conflictingRoles.has(file.url)) continue;
+    const prior = byUrl.get(file.url);
+    if (!prior) byUrl.set(file.url, file);
+    else if (prior.role === "unknown" && file.role !== "unknown") byUrl.set(file.url, file);
+    else if (file.role !== "unknown" && prior.role !== "unknown" && file.role !== prior.role) { conflictingRoles.add(file.url); byUrl.set(file.url, { ...file, role: "unknown", roleConflict: true, evidence: "Conflicting primary/supplement link roles; explicit inspection required" }); }
+  }
+  return [...byUrl.values()];
+}
 export function inspectSourceHtml(html: string, sourceUrl: string, expectedDoi: string | null, maxCandidates: number) {
   const source = checkedUrl(sourceUrl); const candidates: IdentityEvidence[] = []; const meta = new Map<string, string[]>();
   // Metadata only from the head; referenced papers' embedded metadata cannot
@@ -86,7 +100,7 @@ export function inspectSourceHtml(html: string, sourceUrl: string, expectedDoi: 
   if (expectedDoi !== null && expected === null) throw new ReadCubeError("invalid_expected_doi");
   const preprints = [...new Set([...text(visible).matchAll(/\barxiv\s*:\s*((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)/gi)].map(match => match[1]!))];
   if (source.hostname === "arxiv.org") { const id = source.pathname.match(/^\/(?:abs|pdf)\/((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)(?:\.pdf)?$/i)?.[1]; if (id) preprints.push(id); }
-  const files: { url: string; sourceUrlSha256: string; role: "primary" | "supplement" | "unknown"; mediaType: string | null; evidence: string; version: "version-of-record" | "preprint" | "unknown" }[] = [];
+  const files: SourceFile[] = [];
   let redactedLinks = 0; let unsafeLinks = 0;
   const add = (value: string, role: "primary" | "supplement" | "unknown", mediaType: string | null, proof: string) => {
     try { const target = new URL(value, source); target.hash = ""; const disclosure = discloseSourceUrl(target.toString()); if (disclosure.redacted) { redactedLinks++; return; } files.push({ url: disclosure.url, sourceUrlSha256: disclosure.sourceUrlSha256, role, mediaType, evidence: safeText(proof).slice(0, 500), version: source.hostname === "arxiv.org" ? "preprint" : source.hostname === "journals.plos.org" && role === "primary" ? "version-of-record" : "unknown" }); }
@@ -106,16 +120,7 @@ export function inspectSourceHtml(html: string, sourceUrl: string, expectedDoi: 
     const role = block || /supplement|supporting[- ]?information/i.test(`${attrs.class ?? ""} ${label}`) || /[?&]type=supplementary(?:&|$)/.test(attrs.href) ? "supplement" : /(?:download|full[- ]?text).*pdf|pdf.*(?:download|full[- ]?text)/i.test(label) ? "primary" : "unknown";
     add(attrs.href, role, kind, proof);
   }
-  const byUrl = new Map<string, typeof files[number]>();
-  const conflictingRoles = new Set<string>();
-  for (const file of files) {
-    if (conflictingRoles.has(file.url)) continue;
-    const prior = byUrl.get(file.url);
-    if (!prior) byUrl.set(file.url, file);
-    else if (prior.role === "unknown" && file.role !== "unknown") byUrl.set(file.url, file);
-    else if (file.role !== "unknown" && prior.role !== "unknown" && file.role !== prior.role) { conflictingRoles.add(file.url); byUrl.set(file.url, { ...file, role: "unknown", evidence: "Conflicting primary/supplement link roles; explicit inspection required" }); }
-  }
-  const uniqueFiles = [...byUrl.values()];
+  const uniqueFiles = mergeFiles(files);
   const title = meta.get("citation_title")?.[0] ?? (text(head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "") || null);
   return { source: discloseSourceUrl(source.toString()).url, sourceSha256: digest(html), title: title === null ? null : safeText(title),
     authors: (meta.get("citation_author") ?? []).map(safeText), doiCandidates: unique.slice(0, maxCandidates), documentDois, preprintIdentifiers: [...new Set(preprints)],
@@ -156,8 +161,9 @@ export class DocumentSourceInspector {
       try { checkedSources.push({ url: discloseSourceUrl(page.url).url, kind: page.kind, ...await this.#page(page.url, input) }); }
       catch (error) { checkedSources.push({ url: (() => { try { return discloseSourceUrl(page.url).url; } catch { return null; } })(), kind: page.kind, status: "failed" as const, reason: knownFailure(error), nextOrigin: null }); }
     }
-    const files = [...new Map(checkedSources.flatMap(page => "result" in page ? page.result.files : []).map(file => [file.url, file])).values()];
-    return { checkedSources, files, checkedScopeComplete: checkedSources.every(page => page.status === "checked" && "result" in page && !page.result.resultsTruncated), supplementAbsenceEstablished: false, coverage: "Listed inspected HTML sources only, not all publisher/repository files", libraryWritten: false };
+    const files = mergeFiles(checkedSources.flatMap(page => "result" in page ? page.result.files : []));
+    const checkedScopeComplete = checkedSources.every(page => page.status === "checked" && "result" in page && !page.result.resultsTruncated);
+    return { checkedSources, files, checkedScopeComplete, inventoryComplete: checkedScopeComplete && checkedSources.every(page => "result" in page && page.result.redactedLinks === 0 && page.result.unsafeLinks === 0), supplementAbsenceEstablished: false, coverage: "Listed inspected HTML sources only, not all publisher/repository files; page inspection completeness is separate from usable link inventory completeness", libraryWritten: false };
   }
   async inspect(value: z.infer<typeof inspectDocumentInputSchema>) {
     const parsed = inspectDocumentInputSchema.safeParse(value); if (!parsed.success) throw new ReadCubeError("invalid_document_inspection_input"); const input = parsed.data;
