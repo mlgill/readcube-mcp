@@ -126,6 +126,7 @@ export type SearchRequest = {
 };
 type Scan = {
   libraryId: string; query: string | null; field: SearchRequest["field"]; pageSize: number;
+  projection: "summary" | "full";
   scroll: string | null; total: number | null; seen: Set<string>;
 };
 
@@ -368,6 +369,15 @@ export class ReadCubeClient {
   }
 
   async search(request: SearchRequest) {
+    return this.#scan(request, summary, "summary");
+  }
+
+  /** Full projected current records, sharing existing pagination safeguards. */
+  async scanPapers(request: { libraryId: string; pageSize: number; maxPages: number; cursor: string | null }) {
+    return this.#scan({ ...request, query: null, field: "title" }, (paper: Paper) => paper, "full");
+  }
+
+  async #scan<T>(request: SearchRequest, project: (paper: Paper) => T, projection: Scan["projection"]) {
     checkedId(request.libraryId);
     if (!Number.isInteger(request.pageSize) || request.pageSize < 1 || request.pageSize > 100 ||
         !Number.isInteger(request.maxPages) || request.maxPages < 1 || request.maxPages > 50) throw new ReadCubeError("invalid_scan_limits");
@@ -377,12 +387,14 @@ export class ReadCubeClient {
     const previous = request.cursor === null ? null : this.#scans.get(request.cursor);
     if (request.cursor !== null && !previous) throw new ReadCubeError("invalid_or_expired_cursor");
     if (previous && ["libraryId", "query", "field", "pageSize"].some(key => previous[key as keyof Scan] !== request[key as keyof SearchRequest])) throw new ReadCubeError("cursor_query_mismatch");
+    if (previous && previous.projection !== projection) throw new ReadCubeError("cursor_projection_mismatch");
     if (!previous && this.#scans.size >= MAX_SEARCH_CURSORS) throw new ReadCubeError("too_many_open_searches");
     const scan: Scan = previous ? { ...previous, seen: new Set(previous.seen) } : {
       libraryId: request.libraryId, query: request.query, field: request.field, pageSize: request.pageSize,
+      projection,
       scroll: null, total: null, seen: new Set(),
     };
-    const papers: ReturnType<typeof summary>[] = [];
+    const papers: T[] = [];
     let complete = false;
     let pagesScanned = 0;
     for (; pagesScanned < request.maxPages;) {
@@ -403,7 +415,7 @@ export class ReadCubeClient {
           : request.field === "title"
             ? paper.article.title?.toLowerCase().includes(request.query.toLowerCase()) === true
             : paper.article.authors?.some(author => author.toLowerCase().includes(request.query!.toLowerCase())) === true);
-        if (matches) papers.push(summary(paper));
+        if (matches) papers.push(project(paper));
       }
       if (scan.seen.size > data.total) throw new ReadCubeError("inconsistent_total");
       complete = scan.seen.size === data.total;
