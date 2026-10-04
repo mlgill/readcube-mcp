@@ -15,10 +15,10 @@ const page: PdfLayoutPage = { geometry, wordCount: 6, blocks: [
   { id: "1:left", x: 10, y: 100, width: 140, height: 10, words: [word("Prior.", 10, 0), word("Selected", 60, 1), word("phrase.", 110, 2)] },
   { id: "1:right", x: 300, y: 100, width: 140, height: 10, words: [word("Unrelated", 300, 0), word("other", 350, 1), word("column.", 400, 2)] },
 ] };
-function annotation(overrides: Record<string, unknown> = {}) { return { id: "annotation", item_id: "library:paper", type: "highlight", sha256: "a".repeat(64), renderer: "html5", page_start: 0, page_end: 0, rects: [[60, 690, 90, 10]], text: "Selected phrase.", note: "My note", fileInCurrentRecord: true, ...overrides } as Parameters<typeof contextForAnnotation>[0]; }
+function annotation(overrides: Record<string, unknown>) { return { id: "annotation", item_id: "library:paper", type: "highlight", sha256: "a".repeat(64), renderer: "html5", page_start: 0, page_end: 0, rects: [[60, 690, 90, 10]], text: "Selected phrase.", note: "My note", fileInCurrentRecord: true, ...overrides } as Parameters<typeof contextForAnnotation>[0]; }
 
 test("selected words, stored quote, note, sentence and column-local block context remain separate", () => {
-  const result = contextForAnnotation(annotation(), page, settings);
+  const result = contextForAnnotation(annotation({}), page, settings);
   assert.equal(result.status, "matched-whole-words"); assert.equal(result.selectedText, "Selected phrase."); assert.equal(result.storedSelectedText, "Selected phrase."); assert.equal(result.note, "My note"); assert.equal(result.storedQuoteMatchesPdfCandidate, true);
   assert.equal(result.segments[0]!.context.paragraph, "Prior. Selected phrase."); assert.deepEqual(result.segments[0]!.context.sentences.map(sentence => sentence.text), ["Selected phrase."]);
   assert.doesNotMatch(JSON.stringify(result.segments), /Unrelated|other column/); assert.equal(result.region!.cropExported, false); assert.equal(result.physicalPage, 1);
@@ -64,10 +64,10 @@ test("freehand/circle remains region evidence even over text, while note text is
 test("unknown renderer, multi-page, crop clipping and scanned/no-text pages remain explicit", () => {
   assert.equal(contextForAnnotation(annotation({ renderer: "unknown" }), page, settings).status, "uncertain");
   assert.equal(contextForAnnotation(annotation({ page_end: 1 }), page, settings).status, "uncertain");
-  assert.equal(contextForAnnotation(annotation(), undefined, settings).status, "unavailable");
-  assert.equal(contextForAnnotation(annotation(), { ...page, wordCount: 0, blocks: [] }, settings).reason, "page_has_no_extractable_text_ocr_unavailable");
+  assert.equal(contextForAnnotation(annotation({}), undefined, settings).status, "unavailable");
+  assert.equal(contextForAnnotation(annotation({}), { ...page, wordCount: 0, blocks: [] }, settings).reason, "page_has_no_extractable_text_ocr_unavailable");
   const cropped = { ...page, geometry: pdfPageGeometry(1, geometry.mediaBox, { x: 200, y: 0, width: 400, height: 800 }, 0) };
-  assert.equal(contextForAnnotation(annotation(), cropped, settings).reason, "annotation_geometry_outside_visible_crop_box");
+  assert.equal(contextForAnnotation(annotation({}), cropped, settings).reason, "annotation_geometry_outside_visible_crop_box");
 });
 
 test("context budgets are visible and do not concatenate selected separate columns", () => {
