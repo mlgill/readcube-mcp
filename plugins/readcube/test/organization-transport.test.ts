@@ -22,8 +22,11 @@ function fixture() {
       const body = JSON.parse(String(options.body));
       state.writes.push({ method: options.method, path: url.pathname, body });
       if (url.pathname.endsWith("/add_tags")) state.paper.user_data.tags.push(...body.tags);
+      else if (url.pathname.endsWith("/set_tags")) state.paper.user_data.tags = body.tags;
+      else if (url.pathname.endsWith("/remove_items")) state.paper.list_ids = state.paper.list_ids.filter(id => id !== url.pathname.split("/").at(-2));
       else if (url.pathname.endsWith("/add_items")) state.paper.list_ids.push("new-list");
       else if (url.pathname.endsWith("/lists")) state.lists.push({ id: "new-list", deleted: false, item_ids: [], ...body.list });
+      else if (body.list) Object.assign(state.lists.find(list => list.id === body.list.id)!, body.list);
       else if (body.item.article) Object.assign(state.paper.article, body.item.article);
       else state.paper.user_data.rating = body.item.user_data.rating;
       if (state.lostResponse) throw new Error("PRIVATE_WRITE_RESPONSE");
@@ -77,8 +80,23 @@ test("invalid narrow transport arguments fail before a network mutation", async 
   const { state, client } = fixture();
   await client.connect("fixture", "fixture");
   for (const action of [client.createOrganizationList("lib", " "), client.addOrganizationListItems("lib", "old-list", []),
-    client.addOrganizationTags("lib", "p1", [""]), client.setOrganizationRating("lib", "p1", 6)]) {
+    client.addOrganizationTags("lib", "p1", [""]), client.setOrganizationRating("lib", "p1", 6),
+    client.renameOrganizationList("lib", "old-list", " "), client.removeOrganizationListItems("lib", "old-list", []), client.setOrganizationTags("lib", "p1", [" "])]) {
     await assert.rejects(action, error => error instanceof ReadCubeError && error.code === "invalid_organization_action");
   }
   assert.deepEqual(state.writes, []);
+});
+
+test("list rename/removal and selected tag replacement use exact published transport bodies", async () => {
+  const { client, state } = fixture(); await client.connect("fixture", "fixture");
+  await client.renameOrganizationList("lib", "old-list", "Renamed");
+  await client.removeOrganizationListItems("lib", "old-list", ["p1"]);
+  await client.setOrganizationTags("lib", "p1", []);
+  assert.deepEqual(state.writes, [
+    { method: "PATCH", path: "/collections/lib/lists/old-list", body: { list: { id: "old-list", collection_id: "lib", name: "Renamed" } } },
+    { method: "POST", path: "/collections/lib/lists/old-list/remove_items", body: { item_ids: ["p1"] } },
+    { method: "POST", path: "/collections/lib/items/p1/set_tags", body: { tags: [] } },
+  ]);
+  assert.deepEqual(state.paper.list_ids, []); assert.deepEqual(state.paper.user_data.tags, []);
+  assert.equal(state.paper.user_data.notes, "Preserved note");
 });
