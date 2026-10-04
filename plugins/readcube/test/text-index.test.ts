@@ -6,7 +6,7 @@ import { join, delimiter, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { buildTextIndex, searchTextIndex, type textSnapshotSchema } from "../src/text-index.js";
+import { buildTextIndex, searchTextIndex, searchConceptTextIndex, type textSnapshotSchema } from "../src/text-index.js";
 import type { z } from "zod";
 const hash = (b: string | Uint8Array) => createHash("sha256").update(b).digest("hex");
 // Real extraction tests select an executable already on PATH, never install it.
@@ -45,6 +45,22 @@ test("indexes PDF physical pages and notes privately and returns phrase passages
   assert.equal((await searchTextIndex({ ...query(built.path, f.snapshot, "learning geometric"), mode: "all_terms" })).results[0]!.page, 1);
   assert.equal((await searchTextIndex(query(built.path, f.snapshot, "deliberately absent"))).outcome, "not_found_in_complete_supplied_local_scope");
   await assert.rejects(buildTextIndex(f.request), /EEXIST/);
+});
+test("explicit conceptual expansions retain matched alternatives and do not infer semantic absence", realExtraction, async t => {
+  const f = await fixture(t, extractor!); const built = await buildTextIndex(f.request);
+  const { query: _query, mode: _mode, ...base } = query(built.path, f.snapshot, "unused");
+  const result = await searchConceptTextIndex({ ...base, concepts: [
+    { label: "chemical structures", alternatives: ["molecular", "chemical"] },
+    { label: "representation methods", alternatives: ["learning", "representation"] },
+  ] });
+  assert.equal(result.retrieval, "lexical_only"); assert.equal(result.mode, "explicit_concept_expansion");
+  assert.equal(result.results[0]!.page, 1);
+  assert.deepEqual(result.results[0]!.matchedConcepts, [{ label: "chemical structures", alternatives: ["molecular"] }, { label: "representation methods", alternatives: ["learning"] }]);
+  assert.match(result.expansionBoundary!, /not semantic/);
+  assert.equal((await searchConceptTextIndex({ ...base, concepts: [{ label: "unrelated", alternatives: ["molecule"] }] })).results.length, 0);
+  assert.equal((await searchConceptTextIndex({ ...base, concepts: [{ label: "page one", alternatives: ["molecular"] }, { label: "page two", alternatives: ["second page"] }] })).results.length, 0);
+  const changed = { ...f.snapshot, records: [] };
+  assert.equal((await searchConceptTextIndex({ ...base, currentSnapshot: changed, concepts: [{ label: "removed", alternatives: ["molecular"] }] })).results.length, 0);
 });
 test("unindexed files and page budgets differ from an empty complete index", realExtraction, async t => {
   const f = await fixture(t, extractor!);
