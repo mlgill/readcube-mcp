@@ -133,7 +133,7 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.11\.1/);
+    assert.match(statusText, /0\.12\.0/);
     assert.equal(statusData.localHelpers.nitroOcr.entry, "dist/nitro-ocr.js");
     assert.equal(statusData.localHelpers.nitroOcr.libraryWrites, false);
     assert.equal(statusData.localHelpers.nitroOcr.automaticUpload, false);

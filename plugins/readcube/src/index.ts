@@ -36,7 +36,7 @@ import { exportBulkReview, bulkReviewSchema } from "./bulk-review.js";
 import { LibraryManagementPlans, libraryManagementActionSchema } from "./library-management.js";
 import { CrossLibraryCopyPlans, crossLibraryCopyInputSchema } from "./cross-library.js";
 
-const server = new McpServer({ name: "readcube", version: "0.11.1" });
+const server = new McpServer({ name: "readcube", version: "0.12.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
@@ -94,7 +94,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.11.1",
+        version: "0.12.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",

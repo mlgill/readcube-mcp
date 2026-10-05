@@ -65630,7 +65630,7 @@ var CrossLibraryCopyPlans = class {
 };
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.11.1" });
+var server = new McpServer({ name: "readcube", version: "0.12.0" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -65684,7 +65684,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.11.1",
+        version: "0.12.0",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
