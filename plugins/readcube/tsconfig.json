@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "scripts/acquire-document.ts", "scripts/reconcile-acquisition.ts"]
+  "include": ["src", "test", "scripts/acquire-document.ts", "scripts/reconcile-acquisition.ts", "scripts/nitro-ocr.ts"]
 }

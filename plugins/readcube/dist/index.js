@@ -65630,7 +65630,7 @@ var CrossLibraryCopyPlans = class {
 };
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.11.0" });
+var server = new McpServer({ name: "readcube", version: "0.11.1" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -65684,7 +65684,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.11.0",
+        version: "0.11.1",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
@@ -65786,7 +65786,8 @@ server.registerTool(
           syntheticOnly: ["normal manual-create numeric-year receipt", "rotated/cropped source-page extension", "normalized underline rendering and textless/column/partial-character annotation cases", "process-local interrupted-upload resume and concurrent-state fault cases", "reading-write lost-response, exact-ledger drift and restart-recovery faults"],
           pending: ["user recommendation-quality evaluation", "source-exact annotation styling", "arbitrary prior reading-history transitions"]
         },
-        planned: ["semantic retrieval and OCR", "additional PDF geometry and source-style support", "automatic figure detection and structured table extraction", "unconfigured collection-defined fields"]
+        localHelpers: { nitroOcr: { entry: "dist/nitro-ocr.js", operations: ["inspect", "ocr"], platform: "macOS with Nitro PDF Pro for OCR; installed pdftotext required", libraryWrites: false, automaticUpload: false, boundary: "Local pre-upload preparation, not an MCP tool or automatic OCR inside reading/search. Explicit visually reviewed textless pages only; preserve originals and review output before attachment." } },
+        planned: ["semantic retrieval", "additional PDF geometry and source-style support", "automatic figure detection and structured table extraction", "unconfigured collection-defined fields"]
       })
     }]
   })

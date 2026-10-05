@@ -133,7 +133,10 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.11\.0/);
+    assert.match(statusText, /0\.11\.1/);
+    assert.equal(statusData.localHelpers.nitroOcr.entry, "dist/nitro-ocr.js");
+    assert.equal(statusData.localHelpers.nitroOcr.libraryWrites, false);
+    assert.equal(statusData.localHelpers.nitroOcr.automaticUpload, false);
     assert.match(statusText, /Unofficial ReadCube web services/);
     assert.equal(statusData.attachmentUpload.enabled, true);
     assert.equal(statusData.attachmentUpload.reason, null);
