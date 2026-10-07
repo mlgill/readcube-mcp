@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -133,7 +133,9 @@ test("standalone bundle exposes truthful status and read-only verification over 
     assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
       "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
-    assert.match(statusText, /0\.12\.0/);
+    const packageVersion = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
+    assert.equal(statusData.version, packageVersion);
+    assert.equal(client.getServerVersion()?.version, packageVersion);
     assert.equal(statusData.localHelpers.nitroOcr.entry, "dist/nitro-ocr.js");
     assert.equal(statusData.localHelpers.nitroOcr.libraryWrites, false);
     assert.equal(statusData.localHelpers.nitroOcr.automaticUpload, false);
