@@ -7,6 +7,8 @@ description: Coordinate ReadCube library, document-retrieval, import, organizati
 
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
+For “the selected papers” in an open ReadCube browser tab, read [selected papers](references/selected-papers.md). Capture selection separately from current-record resolution and downstream operations; the MCP cannot itself inspect open tabs. Do not substitute a whole list, another tab or the desktop app's selection.
+
 For one-off topic discovery, explicit paper additions or incremental cleanup of selected library records/lists, read [composable workflows](../readcube-discovery-intake/references/composable-workflows.md). These compose the same guarded operations without changing ongoing interests. Whenever topic enrichment is requested, use the shared [topic-tagging phase](../readcube-discovery-intake/references/topic-tagging.md) and its single configured vocabulary; do not maintain a separate tag list here.
 
 Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.11.0 adds guarded management workflows with durable recovery journals; 0.10.0 added native smart lists. Reading packets, page evidence, region images, annotation context and guarded notes/reading-state edits remain available. Attachment uploads are enabled only for the live-verified ReadCube S3 bucket. Inspect `releaseVerification` and `attachmentUpload`; source-client, packaged, synthetic and live-write checks are distinct evidence. Recommendation quality and scheduling remain separate acceptance gates.

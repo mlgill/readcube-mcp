@@ -35,6 +35,9 @@ import { PaperManagementPlans, paperManagementActionSchema } from "./paper-manag
 import { exportBulkReview, bulkReviewSchema } from "./bulk-review.js";
 import { LibraryManagementPlans, libraryManagementActionSchema } from "./library-management.js";
 import { CrossLibraryCopyPlans, crossLibraryCopyInputSchema } from "./cross-library.js";
+import { browserSelectionCaptureExpression, getSelectedPapers, selectionSnapshotSchema } from "./selection.js";
+import { resolveSelectedPapers, resolveSelectionSchema } from "./selection-resolution.js";
+import { formatPaperLinks, formatPaperLinksSchema } from "./paper-formatting.js";
 
 const server = new McpServer({ name: "readcube", version: "0.12.0" });
 const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
@@ -98,7 +101,7 @@ server.registerTool(
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: ["get_status", "normalize_dois", "inspect_local_environment", "verify_document_download",
-          "restore_pending_attachment",
+          "restore_pending_attachment", "get_browser_selection_reader", "get_selected_papers", "resolve_selected_papers", "format_paper_links",
           "connect_readcube", "disconnect_readcube", "list_libraries", "list_lists", "list_papers", "search_papers", "get_paper", "list_documents", "get_annotations", "download_document", "export_paper_bundle", "preview_doi_import", "confirm_doi_import", "preview_recommendations", "preview_organization_change", "confirm_organization_change", "search_library", "build_local_text_index", "search_local_text_index", "export_list_bibliography", "reconcile_organization_receipt", "resolve_document_input", "preview_document_acquisition", "confirm_document_acquisition", "preview_document_attachment", "confirm_document_attachment", "resume_document_attachment", "preview_paper_save", "confirm_paper_save", "resume_paper_save", "preview_manual_record", "confirm_manual_record", "reconcile_manual_record_receipt", "inspect_document_input", "discover_document_sources", "build_current_text_index", "search_current_text_index", "search_current_concept_index",
           "export_reading_packet", "read_reading_evidence", "export_reading_region", "extract_annotation_context", "preview_reading_change", "confirm_reading_change", "reconcile_reading_receipt",
           "list_smart_lists", "query_library", "get_smart_list_papers", "preview_smart_list", "confirm_smart_list",
@@ -110,6 +113,12 @@ server.registerTool(
         attachmentUpload: readcube.attachmentUploadCapability(),
         libraryAccess: "Unofficial ReadCube web services; explicit 1Password login; session in process memory only",
         releaseVerification: {
+          selectedPapers: {
+            hostBrowserRequired: true,
+            capture: "Read-only DOM callback on an explicitly selected authenticated ReadCube browser tab; MCP does not discover or control tabs.",
+            liveReadOnly: ["2026-10-07: five DOM-selected rows matched the displayed count; the locally built MCP resolved all five to unique current records and produced five HTTPS DOI links without library writes"],
+            limits: ["Caller-supplied selection evidence is not an independently attested live browser read", "Selected row count must match the UI count; offscreen or unknown layouts remain incomplete", "No automatic Slack sending, clipboard changes, library writes or desktop selection adapter"],
+          },
           management: {
             sourceBacked: ["tag set, list deletion/reparent, smart-list edit/delete/sharing, narrow paper metadata PATCH, shared-library name/description PATCH, single-record no-merge cross-library copy"],
             liveReadOnly: ["explicit capability booleans for personal and two shared libraries", "ordinary and smart-list detail reads", "unpaginated inventory shape; absent public state preserved as unknown"],
@@ -484,6 +493,34 @@ server.registerTool("export_list_bibliography", {
   inputSchema: bibliographyInputSchema.shape,
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 }, async input => withSession(() => exportListBibliography(readcube, input)));
+
+server.registerTool("get_browser_selection_reader", {
+  description: "Return a reusable read-only DOM callback for host browser tools to capture ReadCube selection. This tool does NOT access tabs. Choose the exact browser/tab first; never substitute a desktop selection. Run the callback only through the host's supported read-only browser evaluate API, then validate its snapshot with get_selected_papers.",
+  inputSchema: {}, annotations: { readOnlyHint: true, openWorldHint: false },
+}, async () => ({ content: [{ type: "text", text: JSON.stringify({
+  expression: browserSelectionCaptureExpression,
+  metadata: ["browserId", "tabId", "libraryId", "observedAt"],
+  source: "host-browser-dom", browserAccessPerformed: false,
+  instructions: "Pass explicit browserId, tabId, libraryId and current ISO observedAt as the callback argument. The callback reads the actual page URL. Inspect capture issues and validate the snapshot. Multiple plausible ReadCube tabs require user choice; never pick the first tab. Do not click, scroll, reload, change selection, read hidden application state or extract credentials to fill gaps.",
+}) }] }));
+
+server.registerTool("get_selected_papers", {
+  description: "Validate caller-supplied ReadCube browser selection evidence, preserving row order and exact browser/tab/library provenance. Does not read the browser or resolve current record identities. Inspect complete and issues; count mismatch, unknown count or unsupported layout cannot authorize downstream all-selected operations.",
+  inputSchema: { snapshot: selectionSnapshotSchema },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+}, async ({ snapshot }) => withSession(() => getSelectedPapers(snapshot)));
+
+server.registerTool("resolve_selected_papers", {
+  description: "Resolve a complete explicit browser selection snapshot to current ReadCube records, preserving order and separate duplicate record identities. Ambiguous, missing, conflicting or unstable evidence is not silently guessed. Supplies reusable paper IDs/metadata for other workflows; performs no library changes.",
+  inputSchema: resolveSelectionSchema.shape,
+  annotations: { readOnlyHint: true, openWorldHint: true },
+}, async input => withSession(() => resolveSelectedPapers(readcube, input)));
+
+server.registerTool("format_paper_links", {
+  description: "Format any explicit ordered paper set as plain-text title, newline, DOI URL, with a blank line between papers. Reports missing/invalid fields and normalization; does not resolve metadata, send messages, copy to clipboard or save files.",
+  inputSchema: formatPaperLinksSchema.shape,
+  annotations: { readOnlyHint: true, openWorldHint: false },
+}, async input => withSession(() => formatPaperLinks(input)));
 
 server.registerTool("list_libraries", {
   description: "List the current authenticated ReadCube personal/shared libraries. A null source name is preserved; never select the first library implicitly.",
