@@ -38,7 +38,7 @@ function expectedMatch(plan:Plan,after:Snapshot){
   return same(comparable(plan.expected,target.id),comparable(actual,target.id));
 }
 export class SmartListManagementPlans {
-  #plans=new Map<string,Plan>();#receipts=new Map<string,unknown>();#busy=new Set<string>();
+  #plans=new Map<string,Plan>();#receipts=new Map<string,unknown>();#busy=new Set<string>();#uncertain=new Set<string>();
   constructor(private readonly source:SmartListManagementSource){}
   clear(){this.#plans.clear();this.#receipts.clear();}
   async #snapshot(input:Input):Promise<Snapshot>{const result=await this.source.readManagementSmartLists(input.libraryId);managementNeed(result.complete===true,"management_incomplete_scope");const lists=z.array(managedSmartListSchema).parse(result.lists);managementIdentity(lists,input.libraryId);return {lists:managementSorted(lists),papers:await managementPapers(this.source,input)};}
@@ -54,7 +54,7 @@ export class SmartListManagementPlans {
   }
   async preview(raw:Input){
     const input=smartListManagementInputSchema.parse(raw),generation=this.source.sessionGeneration;
-    managementNeed(!this.#busy.has(input.libraryId),"management_reconciliation_required");
+    managementNeed(!this.#busy.has(input.libraryId)&&!this.#uncertain.has(input.libraryId),"management_reconciliation_required");
     const access=await managementAccess(this.source,input.libraryId,capability(input)),before=await this.#stable(input),expected=structuredClone(before);
     const target=expected.lists.find(l=>l.id===input.action.smartListId);managementNeed(target,"management_smart_list_missing");
     const beforeMemberIds=await this.#members(input,target);let expectedMemberIds=beforeMemberIds,noop=false;
@@ -69,37 +69,44 @@ export class SmartListManagementPlans {
   }
   async confirm(token:string,confirmation:"apply",journalDirectory:string){
     managementNeed(confirmation==="apply","confirmation_required");if(this.#receipts.has(token))return structuredClone(this.#receipts.get(token));
-    const plan=this.#plans.get(token);managementNeed(plan&&plan.generation===this.source.sessionGeneration,"invalid_or_expired_plan");managementNeed(!this.#busy.has(plan.input.libraryId),"management_reconciliation_required");
+    const plan=this.#plans.get(token);managementNeed(plan&&plan.generation===this.source.sessionGeneration,"invalid_or_expired_plan");managementNeed(!this.#busy.has(plan.input.libraryId)&&!this.#uncertain.has(plan.input.libraryId),"management_reconciliation_required");
     this.#plans.delete(token);this.#busy.add(plan.input.libraryId);
     let journal:DurableJournal|undefined,attempted=false,after:Snapshot|null=null,status="blocked",reason:string|null=null,writeFailureReason:string|null=null,readFailureReason:string|null=null;
-    try{
-      managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability(plan.input))),"management_access_changed");
-      managementNeed(same(plan.before,await this.#stable(plan.input)),"management_scope_changed");
-      const current=plan.before.lists.find(l=>l.id===plan.input.action.smartListId)!;
-      managementNeed(same(plan.beforeMemberIds,await this.#members(plan.input,current)),"management_query_changed");
-      if(plan.input.action.kind==="edit-smart-list")managementNeed(same(plan.expectedMemberIds,await this.#members(plan.input,plan.expected.lists.find(l=>l.id===current.id)!)),"management_query_changed");
-      managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
-      const scopeKey=JSON.stringify([plan.access.accountId,plan.input.libraryId]),targetKeys=plan.noop?[]:[`smart-list:${current.id}`];
-      await DurableJournal.assertTargetsAvailable(journalDirectory,scopeKey,targetKeys);
-      journal=await DurableJournal.reserve(journalDirectory,token,{...plan,scopeKey,targetKeys});
-      managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
-      managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability(plan.input))),"management_access_changed");
-      managementNeed(same(plan.before,await this.#stable(plan.input)),"management_scope_changed");
-      if(!plan.noop){
-        await journal.markAttempt(current.id,plan.before,plan.expected);attempted=true;
-        try{const action=plan.input.action;
-          if(action.kind==="edit-smart-list")await this.source.patchManagementSmartList(plan.input.libraryId,current.id,action.patch);
-          else if(action.kind==="delete-smart-list")await this.source.deleteManagementSmartList(plan.input.libraryId,current.id);
-          else await this.source.shareManagementSmartList(plan.input.libraryId,current.id,action.enabled);
-        }catch(e){writeFailureReason=managementFailure(e);}
-      }
-      try{after=await this.#stable(plan.input);}catch(e){readFailureReason=managementFailure(e);}
-      status=writeFailureReason===null&&readFailureReason===null&&after!==null&&expectedMatch(plan,after)&&plan.generation===this.source.sessionGeneration?"verified":"outcome-unknown";
-      if(attempted)await journal.recordOutcome(current.id,{status,after,writeFailureReason,readFailureReason,retryAllowed:false});
-    }catch(e){status=attempted?"outcome-unknown":"blocked";reason=managementFailure(e);}
-    const receipt={kind:"smart-list-management",planToken:token,status,reason,input:plan.input,attempted,after,writeFailureReason,readFailureReason,journalPath:journal?.path??null,retryAllowed:false};
-    try{if(journal)await journal.finish(receipt);}finally{await journal?.close();}
-    if(status==="verified")this.#busy.delete(plan.input.libraryId);this.#receipts.set(token,receipt);return structuredClone(receipt);
+    try {
+      try{
+        managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability(plan.input))),"management_access_changed");
+        managementNeed(same(plan.before,await this.#stable(plan.input)),"management_scope_changed");
+        const current=plan.before.lists.find(l=>l.id===plan.input.action.smartListId)!;
+        managementNeed(same(plan.beforeMemberIds,await this.#members(plan.input,current)),"management_query_changed");
+        if(plan.input.action.kind==="edit-smart-list")managementNeed(same(plan.expectedMemberIds,await this.#members(plan.input,plan.expected.lists.find(l=>l.id===current.id)!)),"management_query_changed");
+        managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+        const scopeKey=JSON.stringify([plan.access.accountId,plan.input.libraryId]),targetKeys=plan.noop?[]:[`smart-list:${current.id}`];
+        await DurableJournal.assertTargetsAvailable(journalDirectory,scopeKey,targetKeys);
+        journal=await DurableJournal.reserve(journalDirectory,token,{...plan,scopeKey,targetKeys});
+        managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+        managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability(plan.input))),"management_access_changed");
+        managementNeed(same(plan.before,await this.#stable(plan.input)),"management_scope_changed");
+        if(!plan.noop){
+          managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+          await journal.markAttempt(current.id,plan.before,plan.expected);
+          managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+          attempted=true;this.#uncertain.add(plan.input.libraryId);
+          try{const action=plan.input.action;
+            if(action.kind==="edit-smart-list")await this.source.patchManagementSmartList(plan.input.libraryId,current.id,action.patch);
+            else if(action.kind==="delete-smart-list")await this.source.deleteManagementSmartList(plan.input.libraryId,current.id);
+            else await this.source.shareManagementSmartList(plan.input.libraryId,current.id,action.enabled);
+          }catch(e){writeFailureReason=managementFailure(e);}
+        }
+        try{after=await this.#stable(plan.input);}catch(e){readFailureReason=managementFailure(e);}
+        status=writeFailureReason===null&&readFailureReason===null&&after!==null&&expectedMatch(plan,after)&&plan.generation===this.source.sessionGeneration?"verified":"outcome-unknown";
+        if(attempted)await journal.recordOutcome(current.id,{status,after,writeFailureReason,readFailureReason,retryAllowed:false});
+      }catch(e){status=attempted?"outcome-unknown":"blocked";reason=managementFailure(e);}
+      const receipt={kind:"smart-list-management",planToken:token,status,reason,input:plan.input,attempted,after,writeFailureReason,readFailureReason,journalPath:journal?.path??null,retryAllowed:false};
+      if(journal)await journal.finish(receipt);
+      if(status==="verified")this.#uncertain.delete(plan.input.libraryId);this.#receipts.set(token,receipt);return structuredClone(receipt);
+    } finally {
+      try { await journal?.close(); } finally { this.#busy.delete(plan.input.libraryId); }
+    }
   }
   async reconcile(path:string){
     const saved=await DurableJournal.read(path),plan=saved.intent as Plan;

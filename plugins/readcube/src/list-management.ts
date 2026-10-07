@@ -50,6 +50,7 @@ export const listManagementInputSchema = managementBudget.extend({action:listMan
 type Input = z.infer<typeof listManagementInputSchema>;
 type Snapshot = {lists:ManagementList[];papers:ManagementPaper[]};
 type Step = {itemId:string;before:Snapshot;expected:Snapshot;listId:string;parentId?:string|null};
+type StepOutcome = {itemId:string;status:"verified"|"outcome-unknown";writeFailureReason:string|null;readFailureReason:string|null;after:Snapshot|null;retryAllowed:false};
 type Plan = {kind:"list-management";planToken:string;generation:number;input:Input;access:ManagementAccess;before:Snapshot;expected:Snapshot;steps:Step[]};
 
 function validHierarchy(lists: ManagementList[]) {
@@ -94,7 +95,7 @@ function project(input:Input,before:Snapshot) {
   return {steps,expected:state};
 }
 export class ListManagementPlans {
-  #plans=new Map<string,Plan>(); #receipts=new Map<string,unknown>(); #busy=new Set<string>();
+  #plans=new Map<string,Plan>(); #receipts=new Map<string,unknown>(); #busy=new Set<string>(); #uncertain=new Set<string>();
   constructor(private readonly source:ListManagementSource){}
   clear(){this.#plans.clear();this.#receipts.clear(); /* Unknown library outcomes stay blocked in this process. */}
   async #snapshot(input:Input):Promise<Snapshot>{
@@ -105,7 +106,7 @@ export class ListManagementPlans {
   async #stable(input:Input){const first=await this.#snapshot(input),second=await this.#snapshot(input);managementNeed(same(first,second),"management_scope_changed");return second;}
   async preview(raw:Input){
     const input=listManagementInputSchema.parse(raw),generation=this.source.sessionGeneration;
-    managementNeed(!this.#busy.has(input.libraryId),"management_reconciliation_required");
+    managementNeed(!this.#busy.has(input.libraryId)&&!this.#uncertain.has(input.libraryId),"management_reconciliation_required");
     const access=await managementAccess(this.source,input.libraryId,input.action.kind==="delete-empty-list"?"deleteLists":"editLists");
     const before=await this.#stable(input),{steps,expected}=project(input,before);
     managementNeed(generation===this.source.sessionGeneration,"session_changed");
@@ -116,34 +117,44 @@ export class ListManagementPlans {
   async confirm(token:string,confirmation:"apply",journalDirectory:string){
     managementNeed(confirmation==="apply","confirmation_required");if(this.#receipts.has(token))return structuredClone(this.#receipts.get(token));
     const plan=this.#plans.get(token);managementNeed(plan&&plan.generation===this.source.sessionGeneration,"invalid_or_expired_plan");
-    managementNeed(!this.#busy.has(plan.input.libraryId),"management_reconciliation_required");
+    managementNeed(!this.#busy.has(plan.input.libraryId)&&!this.#uncertain.has(plan.input.libraryId),"management_reconciliation_required");
     this.#plans.delete(token);this.#busy.add(plan.input.libraryId);
-    let journal:DurableJournal|undefined;const outcomes:unknown[]=[],attemptedIds:string[]=[];let status="verified",reason:string|null=null;
-    try{
-      const capability=plan.input.action.kind==="delete-empty-list"?"deleteLists":"editLists";
-      managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability)),"management_access_changed");
-      managementNeed(same(plan.before,await this.#stable(plan.input)),"management_scope_changed");
-      const scopeKey=JSON.stringify([plan.access.accountId,plan.input.libraryId]),targetKeys=plan.steps.map(s=>`list:${s.itemId}`);
-      await DurableJournal.assertTargetsAvailable(journalDirectory,scopeKey,targetKeys);
-      journal=await DurableJournal.reserve(journalDirectory,token,{...plan,scopeKey,targetKeys});
-      for(const step of plan.steps){
-        managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+    let journal:DurableJournal|undefined;const outcomes:StepOutcome[]=[],attemptedIds:string[]=[];let status="verified",reason:string|null=null;
+    // Temporary exclusion is not evidence of a dispatched write. Only an
+    // attempted, not durably verified operation retains the uncertain guard.
+    try {
+      try{
+        const capability=plan.input.action.kind==="delete-empty-list"?"deleteLists":"editLists";
         managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability)),"management_access_changed");
-        managementNeed(same(step.before,await this.#stable(plan.input)),"management_scope_changed");
-        await journal.markAttempt(step.itemId,step.before,step.expected);
-        attemptedIds.push(step.itemId);
-        let writeFailureReason:string|null=null,readFailureReason:string|null=null,after:Snapshot|null=null;
-        try{if(plan.input.action.kind==="delete-empty-list")await this.source.deleteManagementList(plan.input.libraryId,step.listId);else await this.source.reparentOrganizationList(plan.input.libraryId,step.listId,step.parentId!);}catch(e){writeFailureReason=managementFailure(e);}
-        try{after=await this.#stable(plan.input);}catch(e){readFailureReason=managementFailure(e);}
-        const verified=writeFailureReason===null&&readFailureReason===null&&same(after,step.expected)&&plan.generation===this.source.sessionGeneration;
-        const outcome={itemId:step.itemId,status:verified?"verified":"outcome-unknown",writeFailureReason,readFailureReason,after,retryAllowed:false};
-        outcomes.push(outcome);await journal.recordOutcome(step.itemId,outcome);if(!verified){status="outcome-unknown";break;}
-      }
-    }catch(e){status=attemptedIds.length?"outcome-unknown":"blocked";reason=managementFailure(e);}
-    const receipt={kind:"list-management",planToken:token,status,reason,input:plan.input,outcomes,attemptedIds,unattemptedIds:plan.steps.filter(s=>!attemptedIds.includes(s.itemId)).map(s=>s.itemId),journalPath:journal?.path??null,retryAllowed:false};
-    try{if(journal)await journal.finish(receipt);}finally{await journal?.close();}
-    if(status==="verified")this.#busy.delete(plan.input.libraryId);
-    this.#receipts.set(token,receipt);return structuredClone(receipt);
+        managementNeed(same(plan.before,await this.#stable(plan.input)),"management_scope_changed");
+        managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+        const scopeKey=JSON.stringify([plan.access.accountId,plan.input.libraryId]),targetKeys=plan.steps.map(s=>`list:${s.itemId}`);
+        await DurableJournal.assertTargetsAvailable(journalDirectory,scopeKey,targetKeys);
+        journal=await DurableJournal.reserve(journalDirectory,token,{...plan,scopeKey,targetKeys});
+        for(const step of plan.steps){
+          managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+          managementNeed(same(plan.access,await managementAccess(this.source,plan.input.libraryId,capability)),"management_access_changed");
+          managementNeed(same(step.before,await this.#stable(plan.input)),"management_scope_changed");
+          managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+          await journal.markAttempt(step.itemId,step.before,step.expected);
+          managementNeed(plan.generation===this.source.sessionGeneration,"session_changed");
+          attemptedIds.push(step.itemId);
+          this.#uncertain.add(plan.input.libraryId);
+          let writeFailureReason:string|null=null,readFailureReason:string|null=null,after:Snapshot|null=null;
+          try{if(plan.input.action.kind==="delete-empty-list")await this.source.deleteManagementList(plan.input.libraryId,step.listId);else await this.source.reparentOrganizationList(plan.input.libraryId,step.listId,step.parentId!);}catch(e){writeFailureReason=managementFailure(e);}
+          try{after=await this.#stable(plan.input);}catch(e){readFailureReason=managementFailure(e);}
+          const verified=writeFailureReason===null&&readFailureReason===null&&same(after,step.expected)&&plan.generation===this.source.sessionGeneration;
+          const outcome:StepOutcome={itemId:step.itemId,status:verified?"verified":"outcome-unknown",writeFailureReason,readFailureReason,after,retryAllowed:false};
+          await journal.recordOutcome(step.itemId,outcome);outcomes.push(outcome);if(!verified){status="outcome-unknown";break;}
+        }
+      }catch(e){status=attemptedIds.length?"outcome-unknown":"blocked";reason=managementFailure(e);}
+      const receipt={kind:"list-management",planToken:token,status,reason,input:plan.input,outcomes,attemptedIds,unattemptedIds:plan.steps.filter(s=>!attemptedIds.includes(s.itemId)).map(s=>s.itemId),journalPath:journal?.path??null,retryAllowed:false};
+      if(journal)await journal.finish(receipt);
+      if(outcomes.length===attemptedIds.length&&outcomes.every(outcome=>outcome.status==="verified"&&outcome.writeFailureReason===null&&outcome.readFailureReason===null))this.#uncertain.delete(plan.input.libraryId);
+      this.#receipts.set(token,receipt);return structuredClone(receipt);
+    } finally {
+      try { await journal?.close(); } finally { this.#busy.delete(plan.input.libraryId); }
+    }
   }
   async reconcile(path:string){
     const saved=await DurableJournal.read(path),intent=saved.intent as Plan;
