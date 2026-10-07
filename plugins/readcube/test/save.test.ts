@@ -21,7 +21,7 @@ async function fixture() {
     const file = { path, fileName: `file-${i}.pdf`, maxBytes: 1000000, role: "supplement" as const, primaryPolicy: "require-missing" as const, mediaType: "pdf" as const, version: "supplement" as const, sourceUrl: "https://publisher.example/paper?token=SECRET", identity: { doi: "10.1000/test", evidence: "Synthetic inspected evidence", confirmed: true as const } };
     files.push(file); bytes.set(file.fileName, { bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") });
   }
-  const paper: AttachmentPaper = { id: "paper", collection_id: "library", deleted: false, ext_ids: { doi: "10.1000/test" }, article: { title: "Unchanged" }, user_data: {}, list_ids: [], files: [], primary_file_hash: null, primary_file_type: null };
+  const paper: AttachmentPaper = { id: "paper", collection_id: "library", deleted: false, ext_ids: { doi: "10.1000/test" }, article: { title: "Unchanged" }, user_data: {}, list_ids: [], files: [{ name: "primary.pdf", size: 100, sha256: "1".repeat(64), file_type: "pdf", type: "article" }], primary_file_hash: "1".repeat(64), primary_file_type: "pdf" };
   const list = { id: "list", collection_id: "library", deleted: false, name: "Approved destination", parent_id: null, item_ids: [] };
   const controls = { enabled: true, importUncertain: false, lostFirstReply: false, mutateDescriptorAfterFirst: false, mutateListAfterFirst: false, mutationReads: -1 };
   const calls = { attachment: 0, import: 0, organization: 0 };
@@ -32,7 +32,7 @@ async function fixture() {
     listLists: async () => [structuredClone(list)],
     requestFileAttachment: async (_lib, _id, request) => { calls.attachment++; paper.files.push({ name: request.file_name, size: request.file_size, sha256: request.hash, file_type: "pdf", type: "supplement" }); if (calls.attachment === 1 && controls.lostFirstReply) throw new ReadCubeError("network_error"); return { kind: "attached" }; },
     uploadAttachmentBytes: async () => { throw Error("not needed"); }, readPendingUpload: async () => null,
-    promoteAttachment: async () => { throw Error("not needed"); },
+    promoteAttachment: async (_library, _paper, hash) => { paper.primary_file_hash = hash; paper.primary_file_type = "pdf"; for (const file of paper.files) file.type = file.sha256 === hash ? "article" : "supplement"; },
     download: async (_lib, _id, hash) => { const file = [...bytes.values()].find(file => file.sha256 === hash)!; if (calls.attachment === 1 && (controls.mutateDescriptorAfterFirst || controls.mutateListAfterFirst)) controls.mutationReads = 2; return { ...file, passedAvailableChecks: true }; },
   };
   const importer: Pick<DoiImporter, "preview" | "confirm"> = {
@@ -49,9 +49,62 @@ async function fixture() {
   const attachments = new AttachmentPlans(source);
   const plans = new PaperSavePlans(source, importer, attachments, organization);
   const input = saveInputSchema.parse({ libraryId: "library", record: { kind: "existing", paperId: "paper", doi: "10.1000/test" }, files, primaryAvailability: { status: "not-requested", evidence: "Supplements only" }, organization: { listId: "list", tags: [] }, sourceCoverage: { checkedSources: [{ url: "https://publisher.example?token=SECRET", status: "checked", evidence: "Scoped checked page" }], supplements: "listed-sources-only" } });
-  return { dir, input, plans, source, paper, controls, calls, organization };
+  return { dir, input, plans, source, paper, controls, calls, organization, attachments };
 }
 async function using(run: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>) { const f = await fixture(); try { await run(f); } finally { await rm(f.dir, { recursive: true }); } }
+
+test("primaryless combined saves reject supplement-only and supplement-before-primary without any mutations", async () => {
+  for (const record of ["existing", "doi"] as const) for (const order of ["only-supplements", "primary-last"] as const) await using(async f => {
+    f.paper.primary_file_hash = null; f.paper.primary_file_type = null; f.paper.files = [];
+    if (record === "doi") f.input.record = { kind: "doi", doi: "10.1000/test", pageSize: 100, maxPages: 20 };
+    if (order === "primary-last") { f.input.files[1]!.role = "primary"; f.input.files[1]!.version = "version-of-record"; f.input.primaryAvailability = { status: "selected", evidence: "Selected primary is last" }; }
+    await assert.rejects(f.plans.preview(f.input), /save_supplements_require_verified_primary_first/);
+    assert.deepEqual(f.calls, { attachment: 0, import: 0, organization: 0 });
+  });
+});
+
+test("existing and imported primaryless records establish explicitly first primary before supplements", async () => {
+  for (const record of ["existing", "doi"] as const) await using(async f => {
+    f.paper.primary_file_hash = null; f.paper.primary_file_type = null; f.paper.files = [];
+    if (record === "doi") f.input.record = { kind: "doi", doi: "10.1000/test", pageSize: 100, maxPages: 20 };
+    f.input.files[0]!.role = "primary"; f.input.files[0]!.version = "version-of-record"; f.input.primaryAvailability = { status: "selected", evidence: "Primary is explicitly first" };
+    const attach = f.source.requestFileAttachment;
+    f.source.requestFileAttachment = async (...args) => {
+      if (f.calls.attachment === 1) assert.ok(f.paper.primary_file_hash, "supplement dispatch needs verified earlier primary");
+      return attach(...args);
+    };
+    const preview = await f.plans.preview(f.input);
+    assert.equal(preview.attachmentPreviews.length, record === "existing" ? 1 : 0);
+    assert.deepEqual(f.calls, { attachment: 0, import: 0, organization: 0 });
+    const receipt = await f.plans.confirm(preview.planToken, "save");
+    assert.equal(receipt.status, "verified", receipt.reason!);
+    assert.deepEqual(receipt.files.map(file => [file.role, file.status]), [["primary", "verified"], ["supplement", "verified"]]);
+    assert.equal(f.calls.import, record === "doi" ? 1 : 0);
+    assert.equal(f.calls.attachment, 2);
+  });
+});
+
+test("later attachment identity and role errors are rejected before primary or import mutations", async () => {
+  for (const record of ["existing", "doi"] as const) for (const fault of ["identity", "role"] as const) await using(async f => {
+    f.paper.primary_file_hash = null; f.paper.files = [];
+    if (record === "doi") f.input.record = { kind: "doi", doi: "10.1000/test", pageSize: 100, maxPages: 20 };
+    f.input.files[0]!.role = "primary"; f.input.files[0]!.version = "version-of-record"; f.input.primaryAvailability = { status: "selected", evidence: "Primary first" };
+    if (fault === "identity") f.input.files[1]!.identity.doi = "10.1000/other";
+    else f.input.files[1]!.version = "version-of-record";
+    await assert.rejects(f.plans.preview(f.input), fault === "identity" ? /save_file_record_doi_mismatch/ : /invalid_attachment_identity_or_role/);
+    assert.deepEqual(f.calls, { attachment: 0, import: 0, organization: 0 });
+  });
+});
+
+test("failed combined preview discards advisory attachment tokens instead of exhausting capacity", () => using(async f => {
+  const preview = f.attachments.preview.bind(f.attachments);
+  let calls = 0;
+  f.attachments.preview = async input => { if (++calls % 2 === 0) throw new ReadCubeError("synthetic_later_preview_failure"); return preview(input); };
+  for (let i = 0; i < 25; i++) await assert.rejects(f.plans.preview(f.input), /synthetic_later_preview_failure/);
+  f.attachments.preview = preview;
+  const valid = await f.plans.preview(f.input);
+  assert.equal((await f.plans.confirm(valid.planToken, "save")).status, "verified");
+}));
 
 test("save verifies multiple local files and preserves nested organization receipt; duplicate confirm cannot replay", () => using(async f => {
   const preview = await f.plans.preview(f.input); assert.doesNotMatch(JSON.stringify(preview), /SECRET/);
@@ -63,12 +116,14 @@ test("save verifies multiple local files and preserves nested organization recei
 }));
 
 test("original record and primary preconditions are retained through combined approval", () => using(async f => {
-  const preview = await f.plans.preview(f.input); f.paper.primary_file_hash = "1".repeat(64);
+  const preview = await f.plans.preview(f.input); f.paper.primary_file_hash = null;
   const receipt = await f.plans.confirm(preview.planToken, "save"); assert.equal(receipt.status, "outcome-unknown"); assert.equal(f.calls.attachment, 0);
 }));
 
 test("unverified upload origin blocks a file-bearing new-record save before any writes", () => using(async f => {
   f.input.record = { kind: "doi", doi: "10.1000/test", pageSize: 100, maxPages: 20 };
+  f.input.files[0]!.role = "primary"; f.input.files[0]!.version = "version-of-record";
+  f.input.primaryAvailability = { status: "selected", evidence: "Explicit first primary" };
   f.controls.enabled = false;
   const preview = await f.plans.preview(f.input);
   assert.equal(preview.blockedReason, "unverified_origin");
@@ -105,6 +160,8 @@ test("lost attachment response recovered by exact bytes stops remaining steps un
 
 test("uncertain DOI create retains exact attempted record and nested import receipt and never retries", () => using(async f => {
   f.input.record = { kind: "doi", doi: "10.1000/test", pageSize: 100, maxPages: 20 }; f.controls.importUncertain = true;
+  f.input.files[0]!.role = "primary"; f.input.files[0]!.version = "version-of-record";
+  f.input.primaryAvailability = { status: "selected", evidence: "Explicit first primary" };
   const preview = await f.plans.preview(f.input);
   const receipt = await f.plans.confirm(preview.planToken, "save"); assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.paperId, "paper"); assert.equal(receipt.importReceipt?.outcomes[0]?.writeFailureReason, "network_error");
   await f.plans.resume(preview.planToken, "resume"); assert.equal(f.calls.import, 1); assert.equal(f.calls.attachment, 0);

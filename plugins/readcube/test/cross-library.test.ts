@@ -55,6 +55,17 @@ test("copy preserves files/primary/tags/notes/custom metadata and annotation geo
   assert.deepEqual(await f.plans.confirm(preview.planToken,"apply",f.directory),receipt);assert.equal(f.state.writes,1);
   const restart=new CrossLibraryCopyPlans(f.source),reconciled=await restart.reconcile(receipt.journalPath!);assert.equal(reconciled.state,"matches-expected");assert.equal(reconciled.retryAllowed,false);assert.equal(f.state.writes,1);
 });
+test("journal close failure cannot strand a no-attempt copy reservation",async t=>{
+  const f=await fixture(),preview=await f.plans.preview(input),reserve=DurableJournal.reserve,close=DurableJournal.prototype.close;
+  const reservation=t.mock.method(DurableJournal,"reserve",async(...args:Parameters<typeof reserve>)=>{const journal=await reserve(...args);f.state.generation++;return journal;});
+  const closing=t.mock.method(DurableJournal.prototype,"close",async function(this:DurableJournal){await close.call(this);throw new Error("synthetic_close_failure");});
+  await assert.rejects(f.plans.confirm(preview.planToken,"apply",f.directory),/synthetic_close_failure/);
+  closing.mock.restore();reservation.mock.restore();
+  assert.equal(f.state.writes,0);f.plans.clear();
+  const fresh=await f.plans.preview(input);
+  assert.equal((await f.plans.confirm(fresh.planToken,"apply",f.directory)).status,"verified");
+  assert.equal(f.state.writes,1);
+});
 test("journal and public results contain proofs and exact returned identity, never raw secret fields",async()=>{
   const f=await fixture(),secret="SYNTHETIC_COPY_SECRET";f.state.original.paper.provider_token=secret;(f.state.original.paper.files as Record<string,unknown>[])[0]!.download_url=`https://files.example/file?token=${secret}`;f.state.original.annotations[0]!.download_url=`https://example.test/?signed=${secret}`;
   const p=await f.plans.preview(input),r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"verified");const raw=await readFile(r.journalPath!,"utf8");assert.equal(raw.includes(secret),false);assert.equal(JSON.stringify(p).includes(secret),false);assert.equal(JSON.stringify(r).includes(secret),false);

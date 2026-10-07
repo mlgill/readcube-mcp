@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sourceProvenance } from "./source-provenance.js";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AttachmentPlans, attachmentIdentityMatches, inspectAttachmentFile, type AttachmentReceipt, type AttachmentSource, type AttachmentPaper } from "./attachment.js";
+import { AttachmentPlans, attachmentHasPrimary, attachmentIdentityMatches, inspectAttachmentFile, validateAttachmentInput, type AttachmentReceipt, type AttachmentSource, type AttachmentPaper } from "./attachment.js";
 import { attachmentInputSchema } from "./attachment-schema.js";
 import { normalizeDoi } from "./doi.js";
 import type { DoiImporter } from "./import.js";
@@ -73,25 +73,40 @@ export class PaperSavePlans {
       const { item_ids: _shallow, ...metadata } = list; beforeList = structuredClone(metadata);
     }
     const locals: Plan["locals"] = [];
-    for (const file of input.files) locals.push((await inspectAttachmentFile({ ...file, libraryId: input.libraryId, paperId: paperId ?? "pending-record" })).local);
+    for (const file of input.files) {
+      const attachment = validateAttachmentInput({ ...file, libraryId: input.libraryId, paperId: paperId ?? "pending-record" });
+      locals.push((await inspectAttachmentFile(attachment)).local);
+    }
     if (new Set(locals.map(local => local.sha256)).size !== locals.length) throw new ReadCubeError("save_duplicate_file_hashes");
+    const needsPrimaryFirst = !attachmentHasPrimary(beforePaper) && input.files.some(file => file.role === "supplement");
+    if (needsPrimaryFirst && input.files[0]?.role !== "primary") throw new ReadCubeError("save_supplements_require_verified_primary_first");
     let blockedReason: string | null = null;
     const attachmentPreviews = [];
-    if (paperId !== null) {
-      for (const file of input.files) { const preview = await this.attachments.preview({ ...file, libraryId: input.libraryId, paperId }); attachmentPreviews.push(preview); if (preview.blockedReason !== null) blockedReason = preview.blockedReason; }
-    } else if (input.files.length && !this.source.attachmentUploadCapability().enabled) blockedReason = this.source.attachmentUploadCapability().reason;
-    if (generation !== this.source.sessionGeneration) throw new ReadCubeError("save_session_changed");
-    if (this.#plans.size >= 20) throw new ReadCubeError("save_plan_capacity");
-    // Keep the first exact preview token. Later files receive fresh previews
-    // only after earlier verified, explicitly approved file changes. Dispose
-    // advisory later previews so a 20-file save does not exhaust token capacity.
-    for (let index = 1; index < attachmentPreviews.length; index++) this.attachments.discardPreview(attachmentPreviews[index]!.planToken);
-    if (blockedReason !== null && attachmentPreviews[0]) this.attachments.discardPreview(attachmentPreviews[0].planToken);
-    const attachmentTokens = blockedReason === null && attachmentPreviews[0] ? [attachmentPreviews[0].planToken] : [];
-    const planToken = randomUUID(); this.#plans.set(planToken, { input: structuredClone(input), generation, doi, paperId, beforePaper, expectedPaper: structuredClone(beforePaper), beforeList, importToken, locals, attachmentTokens, receipt: null, blockedReason, busy: false, orgStarted: false });
-    return { planToken, libraryId: input.libraryId, doi, existingPaperId: paperId, createsRecord: paperId === null, files: input.files.map((file, index) => ({ ...file, ...locals[index] })), attachmentPreviews,
-      organization: input.organization, primaryAvailability: input.primaryAvailability, sourceCoverage: input.sourceCoverage, blockedReason, requiresConfirmation: true,
-      boundary: "Downloaded/supplied local files with explicit inspected identity/version evidence. Source discovery and acquisition are separate; supplements cover only stated sources. No deletion/rollback; uncertain steps require reconciliation." };
+    try {
+      if (paperId !== null) {
+        for (const file of input.files) {
+          // A later supplement is conditional on the explicitly first primary
+          // being verified. Never fabricate a primary in the current snapshot.
+          if (needsPrimaryFirst && file.role === "supplement") continue;
+          const preview = await this.attachments.preview({ ...file, libraryId: input.libraryId, paperId }); attachmentPreviews.push(preview); if (preview.blockedReason !== null) blockedReason = preview.blockedReason;
+        }
+      } else if (input.files.length && !this.source.attachmentUploadCapability().enabled) blockedReason = this.source.attachmentUploadCapability().reason;
+      if (generation !== this.source.sessionGeneration) throw new ReadCubeError("save_session_changed");
+      if (this.#plans.size >= 20) throw new ReadCubeError("save_plan_capacity");
+      // Keep the first exact preview token. Later files receive fresh previews
+      // only after earlier verified, explicitly approved file changes. Dispose
+      // advisory later previews so a 20-file save does not exhaust token capacity.
+      for (let index = 1; index < attachmentPreviews.length; index++) this.attachments.discardPreview(attachmentPreviews[index]!.planToken);
+      if (blockedReason !== null && attachmentPreviews[0]) this.attachments.discardPreview(attachmentPreviews[0].planToken);
+      const attachmentTokens = blockedReason === null && attachmentPreviews[0] ? [attachmentPreviews[0].planToken] : [];
+      const planToken = randomUUID(); this.#plans.set(planToken, { input: structuredClone(input), generation, doi, paperId, beforePaper, expectedPaper: structuredClone(beforePaper), beforeList, importToken, locals, attachmentTokens, receipt: null, blockedReason, busy: false, orgStarted: false });
+      return { planToken, libraryId: input.libraryId, doi, existingPaperId: paperId, createsRecord: paperId === null, files: input.files.map((file, index) => ({ ...file, ...locals[index] })), attachmentPreviews,
+        organization: input.organization, primaryAvailability: input.primaryAvailability, sourceCoverage: input.sourceCoverage, blockedReason, requiresConfirmation: true,
+        boundary: "Downloaded/supplied local files with explicit inspected identity/version evidence. Source discovery and acquisition are separate; supplements cover only stated sources. No deletion/rollback; uncertain steps require reconciliation." };
+    } catch (error) {
+      for (const preview of attachmentPreviews) this.attachments.discardPreview(preview.planToken);
+      throw error;
+    }
   }
   #plan(token: string) { const plan = this.#plans.get(token); if (!plan) throw new ReadCubeError("save_plan_unavailable"); if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("save_session_changed"); return plan; }
   async confirm(token: string, confirmation: "save") {

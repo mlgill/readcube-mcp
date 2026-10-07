@@ -48,6 +48,28 @@ function sourceUrl(value: string | null) {
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) throw new ReadCubeError("invalid_attachment_source_url");
   return sourceProvenance(url).url;
 }
+/** Validate every selected file before a combined workflow can mutate a record. */
+export function validateAttachmentInput(value: AttachmentInput): AttachmentInput {
+  const parsed = attachmentInputSchema.safeParse(value);
+  if (!parsed.success) throw new ReadCubeError("invalid_attachment_input");
+  const input = parsed.data; input.sourceUrl = sourceUrl(input.sourceUrl);
+  if (input.identity.doi !== null) {
+    const doi = normalizeDoi(input.identity.doi).normalized;
+    if (doi === null) throw new ReadCubeError("invalid_attachment_identity_or_role");
+    input.identity.doi = doi;
+  }
+  if (input.role === "primary" && (input.mediaType !== "pdf" || input.version === "supplement") || input.role === "supplement" && input.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
+  return input;
+}
+export function attachmentHasPrimary(paper: AttachmentPaper | null): boolean {
+  if (paper === null) return false;
+  const hash = paper.primary_file_hash;
+  return typeof hash === "string" && /^[a-fA-F0-9]{64}$/.test(hash) && paper.files.filter(file => file.sha256.toLowerCase() === hash.toLowerCase()).length === 1;
+}
+function requireSupplementPrimary(input: AttachmentInput, paper: AttachmentPaper) {
+  // ReadCube can promote the first upload even when primary:false is sent.
+  if (input.role === "supplement" && !attachmentHasPrimary(paper)) throw new ReadCubeError("attachment_supplement_requires_existing_primary");
+}
 function comparable(paper: AttachmentPaper) {
   const result = structuredClone(paper);
   const { files: _files, primary_file_hash: _primary, primary_file_type: _primaryType, ...metadata } = result;
@@ -156,6 +178,7 @@ export class AttachmentPlans {
     const before = paperBefore as AttachmentPaper;
     if (!before.ext_ids || !before.user_data || !Array.isArray(before.files)) throw new ReadCubeError("pending_attachment_recovery_before_invalid");
     this.#identity(input, before);
+    requireSupplementPrimary(input, before);
     const generation = this.source.sessionGeneration;
     const { local } = await inspectAttachmentFile(input);
     if (!isDeepStrictEqual(local, preview.local) || preview.beforePrimarySha256 !== (before.primary_file_hash ?? null) ||
@@ -192,18 +215,11 @@ export class AttachmentPlans {
   }
   discardPreview(token: string) { const plan = this.#plans.get(token); if (plan?.stage === "preview" && plan.receipt === null && !plan.busy) this.#plans.delete(token); }
   async preview(value: AttachmentInput) {
-    const parsed = attachmentInputSchema.safeParse(value);
-    if (!parsed.success) throw new ReadCubeError("invalid_attachment_input");
-    const input = parsed.data; input.sourceUrl = sourceUrl(input.sourceUrl);
-    if (input.identity.doi !== null) {
-      const doi = normalizeDoi(input.identity.doi).normalized;
-      if (doi === null) throw new ReadCubeError("invalid_attachment_identity_or_role");
-      input.identity.doi = doi;
-    }
-    if (input.role === "primary" && (input.mediaType !== "pdf" || input.version === "supplement") || input.role === "supplement" && input.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
+    const input = validateAttachmentInput(value);
     const generation = this.source.sessionGeneration;
     const before = await this.source.getPaper(input.libraryId, input.paperId);
     this.#identity(input, before);
+    requireSupplementPrimary(input, before);
     const { local } = await inspectAttachmentFile(input);
     if (generation !== this.source.sessionGeneration) throw new ReadCubeError("attachment_session_changed");
     if (this.#locks.has(key(input, local))) throw new ReadCubeError("attachment_requires_reconciliation");
@@ -238,6 +254,7 @@ export class AttachmentPlans {
     try {
       const current = await this.source.getPaper(plan.input.libraryId, plan.input.paperId);
       this.#identity(plan.input, current);
+      requireSupplementPrimary(plan.input, current);
       if (!isDeepStrictEqual(current, plan.before)) throw new ReadCubeError("attachment_precondition_changed");
       const captured = await inspectAttachmentFile(plan.input);
       if (!isDeepStrictEqual(captured.local, plan.local)) throw new ReadCubeError("attachment_source_changed_since_preview");
@@ -292,6 +309,7 @@ export class AttachmentPlans {
     const current = await this.source.getPaper(plan.input.libraryId, plan.input.paperId);
     this.#identity(plan.input, current);
     if (current.files.some(file => file.sha256.toLowerCase() === plan.local.sha256)) return this.#verify(token, plan, plan.receipt?.writeFailureReason ?? null, true);
+    requireSupplementPrimary(plan.input, current);
     if (!isDeepStrictEqual(current, plan.before)) throw new ReadCubeError("attachment_precondition_changed_before_finalization");
     this.#session(plan); plan.stage = "finalizing";
     try {

@@ -171,7 +171,7 @@ export class CrossLibraryCopyPlans{
     try{
       if(journal){if(reservedAttempt)await journal.recordOutcome(input.sourcePaperId,receipt);await journal.finish(receipt);}
       if(receipt.status==="verified")this.#uncertain.delete(key);this.#receipts.set(planToken,structuredClone(receipt));return structuredClone(receipt);
-    }finally{await journal?.close();this.#busy.delete(key);}
+    }finally{try{await journal?.close();}finally{this.#busy.delete(key);}}
   }
   async reconcile(path:string){
     const journal=await DurableJournal.read(path),intent=intentSchema.parse(journal.intent);need(journal.planToken===intent.planToken,"cross_library_journal_identity_mismatch");

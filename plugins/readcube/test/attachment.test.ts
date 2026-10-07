@@ -14,7 +14,7 @@ async function fixture() {
   const bytes = await pdf.save(); const path = join(dir, "source.pdf"); await writeFile(path, bytes);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const input: AttachmentInput = { libraryId: "library", paperId: "paper", path, fileName: "source.pdf", maxBytes: 1000000, role: "supplement", primaryPolicy: "require-missing", mediaType: "pdf", version: "supplement", sourceUrl: "https://publisher.example/source.pdf", identity: { doi: "10.1000/test", evidence: "Synthetic source title and DOI inspected", confirmed: true } };
-  let paper: AttachmentPaper = { id: "paper", collection_id: "library", deleted: false, ext_ids: { doi: "10.1000/test" }, article: { title: "Synthetic", authors: ["Unchanged"] }, user_data: { notes: "Unchanged", modified: 1 }, files: [], primary_file_hash: null };
+  let paper: AttachmentPaper = { id: "paper", collection_id: "library", deleted: false, ext_ids: { doi: "10.1000/test" }, article: { title: "Synthetic", authors: ["Unchanged"] }, user_data: { notes: "Unchanged", modified: 1 }, files: [{ name: "primary.pdf", size: 100, sha256: "1".repeat(64), file_type: "pdf", type: "article" }], primary_file_hash: "1".repeat(64), primary_file_type: "pdf" };
   const controls = { enabled: true, pending: { status: "completed", hash: sha256 } as PendingUpload, initiateLost: false, uploadLost: false, finalizeLost: false, promoteLost: false, mutateArticle: false, wrongDescriptor: false, wrongDownload: false, conflictingResponse: false };
   const calls = { initiate: 0, upload: 0, finalize: 0, promote: 0, pending: 0, download: 0 };
   const attach = () => { paper.files.push({ name: input.fileName, size: bytes.length, sha256, file_type: "pdf", type: "supplement", pages: 1 }); };
@@ -29,7 +29,7 @@ async function fixture() {
         return { kind: "upload", uploadId: "upload", uploadUrl: "https://upload.synthetic.example/private-signature" };
       }
       calls.finalize++; attach();
-      if (controls.wrongDescriptor) paper.files[0]!.size++;
+      if (controls.wrongDescriptor) paper.files.find(file => file.sha256 === sha256)!.size++;
       if (controls.mutateArticle) paper.article = { title: "Changed" };
       if (controls.conflictingResponse) throw new ReadCubeError("attachment_response_identity_mismatch");
       if (controls.finalizeLost) throw new ReadCubeError("network_error");
@@ -59,6 +59,33 @@ test("unverified upload origin blocks before any server initiation or bytes disp
   const preview = await f.plans.preview(f.input); assert.equal(preview.blockedReason, "unverified_upload_origin");
   const receipt = await f.plans.confirm(preview.planToken, "attach"); assert.equal(receipt.status, "blocked");
   assert.equal(f.calls.initiate + f.calls.upload, 0);
+}));
+
+test("supplements without a verified existing primary reject preview and changed confirmation before writes", async () => {
+  for (const phase of ["preview", "confirm"] as const) for (const missing of [null, undefined, "", "2".repeat(64)]) await using(async f => {
+    const preview = phase === "confirm" ? await f.plans.preview(f.input) : null;
+    f.getPaper().primary_file_hash = missing;
+    await assert.rejects(preview ? f.plans.confirm(preview.planToken, "attach") : f.plans.preview(f.input), /attachment_supplement_requires_existing_primary/);
+    assert.deepEqual(f.calls, { initiate: 0, upload: 0, finalize: 0, promote: 0, pending: 0, download: 0 });
+  });
+});
+
+test("historical pending supplement without a primary cannot restore or finalize", () => using(async f => {
+  f.controls.pending = { status: "uploading", hash: null };
+  const paperBefore = structuredClone(f.getPaper());
+  const preview = await f.plans.preview(f.input);
+  const receipt = await f.plans.confirm(preview.planToken, "attach");
+  paperBefore.files = []; paperBefore.primary_file_hash = null; paperBefore.primary_file_type = null;
+  preview.beforePrimarySha256 = null;
+  receipt.beforeDescriptors = []; receipt.beforePrimaryHash = null; receipt.beforePrimaryType = null;
+  f.setPaper(structuredClone(paperBefore));
+  const before = { ...f.calls };
+  await assert.rejects(new AttachmentPlans(f.source).restorePending({ preview, receipt, paperBefore }), /attachment_supplement_requires_existing_primary/);
+  f.controls.pending = { status: "completed", hash: f.sha256 };
+  const resumed = await f.plans.reconcile(preview.planToken, "resume");
+  assert.equal(resumed.status, "outcome-unknown");
+  assert.equal(f.calls.initiate, before.initiate); assert.equal(f.calls.upload, before.upload);
+  assert.equal(f.calls.finalize, 0); assert.equal(f.calls.promote, 0);
 }));
 
 test("primary promotion is separate, exact and requires approval to replace the previewed primary", () => using(async f => {
@@ -259,19 +286,19 @@ test("attachment acknowledgement validates identity independently from the full 
 test("extra descriptors and unproved supplement/primary-type role changes cannot be credited", async () => {
   for (const mode of ["extra", "role", "primary-type"] as const) await using(async f => {
     const original = f.source.requestFileAttachment;
-    f.source.requestFileAttachment = async (...args) => { const reply = await original(...args); if (reply.kind === "attached") { if (mode === "extra") f.getPaper().files.push({ name: "unapproved.pdf", size: 1, sha256: "1".repeat(64), file_type: "pdf", type: "supplement" }); if (mode === "role") f.getPaper().files[0]!.type = "unknown"; if (mode === "primary-type") f.getPaper().primary_file_type = "xlsx"; } return reply; };
+    f.source.requestFileAttachment = async (...args) => { const reply = await original(...args); if (reply.kind === "attached") { if (mode === "extra") f.getPaper().files.push({ name: "unapproved.pdf", size: 1, sha256: "2".repeat(64), file_type: "pdf", type: "supplement" }); if (mode === "role") f.getPaper().files.find(file => file.sha256 === f.sha256)!.type = "unknown"; if (mode === "primary-type") f.getPaper().primary_file_type = "xlsx"; } return reply; };
     const preview = await f.plans.preview(f.input); assert.equal((await f.plans.confirm(preview.planToken, "attach")).status, "outcome-unknown");
   });
 });
 
-test("provider auto-promotion of the first supplement remains unresolved even when bytes match", () => using(async f => {
+test("unexpected provider promotion of a supplement remains unresolved even when bytes match", () => using(async f => {
   const original = f.source.requestFileAttachment;
   f.source.requestFileAttachment = async (...args) => {
     const reply = await original(...args);
     if (reply.kind === "attached") {
       f.getPaper().primary_file_hash = f.sha256;
       f.getPaper().primary_file_type = "pdf";
-      f.getPaper().files[0]!.type = "article";
+      f.getPaper().files.find(file => file.sha256 === f.sha256)!.type = "article";
     }
     return reply;
   };
@@ -286,7 +313,7 @@ test("provider auto-promotion of the first supplement remains unresolved even wh
 }));
 
 test("existing identical content preserves its original filename instead of attempting a rename", () => using(async f => {
-  f.attach(); f.getPaper().files[0]!.name = "original.pdf";
+  f.attach(); f.getPaper().files.find(file => file.sha256 === f.sha256)!.name = "original.pdf";
   const preview = await f.plans.preview(f.input); const receipt = await f.plans.confirm(preview.planToken, "attach");
   assert.equal(receipt.status, "verified"); assert.equal(receipt.savedFileName, "original.pdf"); assert.equal(f.calls.initiate, 0);
   await assert.rejects(f.plans.preview({ ...f.input, role: "primary", version: "supplement" }), /invalid_attachment_identity_or_role/);

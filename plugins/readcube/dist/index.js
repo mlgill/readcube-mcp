@@ -61179,6 +61179,27 @@ function sourceUrl(value) {
   if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || url2.hash) throw new ReadCubeError("invalid_attachment_source_url");
   return sourceProvenance(url2).url;
 }
+function validateAttachmentInput(value) {
+  const parsed = attachmentInputSchema.safeParse(value);
+  if (!parsed.success) throw new ReadCubeError("invalid_attachment_input");
+  const input2 = parsed.data;
+  input2.sourceUrl = sourceUrl(input2.sourceUrl);
+  if (input2.identity.doi !== null) {
+    const doi2 = normalizeDoi(input2.identity.doi).normalized;
+    if (doi2 === null) throw new ReadCubeError("invalid_attachment_identity_or_role");
+    input2.identity.doi = doi2;
+  }
+  if (input2.role === "primary" && (input2.mediaType !== "pdf" || input2.version === "supplement") || input2.role === "supplement" && input2.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
+  return input2;
+}
+function attachmentHasPrimary(paper2) {
+  if (paper2 === null) return false;
+  const hash6 = paper2.primary_file_hash;
+  return typeof hash6 === "string" && /^[a-fA-F0-9]{64}$/.test(hash6) && paper2.files.filter((file2) => file2.sha256.toLowerCase() === hash6.toLowerCase()).length === 1;
+}
+function requireSupplementPrimary(input2, paper2) {
+  if (input2.role === "supplement" && !attachmentHasPrimary(paper2)) throw new ReadCubeError("attachment_supplement_requires_existing_primary");
+}
 function comparable(paper2) {
   const result = structuredClone(paper2);
   const { files: _files, primary_file_hash: _primary, primary_file_type: _primaryType, ...metadata } = result;
@@ -61322,6 +61343,7 @@ var AttachmentPlans = class {
     const before = paperBefore;
     if (!before.ext_ids || !before.user_data || !Array.isArray(before.files)) throw new ReadCubeError("pending_attachment_recovery_before_invalid");
     this.#identity(input2, before);
+    requireSupplementPrimary(input2, before);
     const generation = this.source.sessionGeneration;
     const { local } = await inspectAttachmentFile(input2);
     if (!isDeepStrictEqual4(local, preview.local) || preview.beforePrimarySha256 !== (before.primary_file_hash ?? null) || receipt.status !== "pending" || receipt.stage !== "pending" || receipt.planToken !== token || typeof receipt.uploadId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(receipt.uploadId) || receipt.libraryId !== input2.libraryId || receipt.paperId !== input2.paperId || receipt.doi !== input2.identity.doi || receipt.sha256 !== local.sha256 || receipt.bytes !== local.bytes || receipt.fileName !== input2.fileName || receipt.role !== input2.role || receipt.version !== input2.version || receipt.sourceUrl !== input2.sourceUrl || receipt.retryAllowed !== false || receipt.downloadEquivalent !== false || receipt.verifiedDescriptors !== null || receipt.verifiedPrimaryHash !== null || receipt.verifiedPrimaryType !== null || !isDeepStrictEqual4(receipt.beforeDescriptors, before.files) || receipt.beforePrimaryHash !== (before.primary_file_hash ?? null) || receipt.beforePrimaryType !== (typeof before.primary_file_type === "string" ? before.primary_file_type : null) || typeof receipt.reason !== "string" || !(receipt.writeFailureReason === null || typeof receipt.writeFailureReason === "string")) {
@@ -61369,19 +61391,11 @@ var AttachmentPlans = class {
     if (plan?.stage === "preview" && plan.receipt === null && !plan.busy) this.#plans.delete(token);
   }
   async preview(value) {
-    const parsed = attachmentInputSchema.safeParse(value);
-    if (!parsed.success) throw new ReadCubeError("invalid_attachment_input");
-    const input2 = parsed.data;
-    input2.sourceUrl = sourceUrl(input2.sourceUrl);
-    if (input2.identity.doi !== null) {
-      const doi2 = normalizeDoi(input2.identity.doi).normalized;
-      if (doi2 === null) throw new ReadCubeError("invalid_attachment_identity_or_role");
-      input2.identity.doi = doi2;
-    }
-    if (input2.role === "primary" && (input2.mediaType !== "pdf" || input2.version === "supplement") || input2.role === "supplement" && input2.version !== "supplement") throw new ReadCubeError("invalid_attachment_identity_or_role");
+    const input2 = validateAttachmentInput(value);
     const generation = this.source.sessionGeneration;
     const before = await this.source.getPaper(input2.libraryId, input2.paperId);
     this.#identity(input2, before);
+    requireSupplementPrimary(input2, before);
     const { local } = await inspectAttachmentFile(input2);
     if (generation !== this.source.sessionGeneration) throw new ReadCubeError("attachment_session_changed");
     if (this.#locks.has(key(input2, local))) throw new ReadCubeError("attachment_requires_reconciliation");
@@ -61426,6 +61440,7 @@ var AttachmentPlans = class {
     try {
       const current2 = await this.source.getPaper(plan.input.libraryId, plan.input.paperId);
       this.#identity(plan.input, current2);
+      requireSupplementPrimary(plan.input, current2);
       if (!isDeepStrictEqual4(current2, plan.before)) throw new ReadCubeError("attachment_precondition_changed");
       const captured = await inspectAttachmentFile(plan.input);
       if (!isDeepStrictEqual4(captured.local, plan.local)) throw new ReadCubeError("attachment_source_changed_since_preview");
@@ -61498,6 +61513,7 @@ var AttachmentPlans = class {
     const current2 = await this.source.getPaper(plan.input.libraryId, plan.input.paperId);
     this.#identity(plan.input, current2);
     if (current2.files.some((file2) => file2.sha256.toLowerCase() === plan.local.sha256)) return this.#verify(token, plan, plan.receipt?.writeFailureReason ?? null, true);
+    requireSupplementPrimary(plan.input, current2);
     if (!isDeepStrictEqual4(current2, plan.before)) throw new ReadCubeError("attachment_precondition_changed_before_finalization");
     this.#session(plan);
     plan.stage = "finalizing";
@@ -61919,39 +61935,50 @@ var PaperSavePlans = class {
       beforeList = structuredClone(metadata);
     }
     const locals = [];
-    for (const file2 of input2.files) locals.push((await inspectAttachmentFile({ ...file2, libraryId: input2.libraryId, paperId: paperId ?? "pending-record" })).local);
+    for (const file2 of input2.files) {
+      const attachment = validateAttachmentInput({ ...file2, libraryId: input2.libraryId, paperId: paperId ?? "pending-record" });
+      locals.push((await inspectAttachmentFile(attachment)).local);
+    }
     if (new Set(locals.map((local) => local.sha256)).size !== locals.length) throw new ReadCubeError("save_duplicate_file_hashes");
+    const needsPrimaryFirst = !attachmentHasPrimary(beforePaper) && input2.files.some((file2) => file2.role === "supplement");
+    if (needsPrimaryFirst && input2.files[0]?.role !== "primary") throw new ReadCubeError("save_supplements_require_verified_primary_first");
     let blockedReason = null;
     const attachmentPreviews = [];
-    if (paperId !== null) {
-      for (const file2 of input2.files) {
-        const preview = await this.attachments.preview({ ...file2, libraryId: input2.libraryId, paperId });
-        attachmentPreviews.push(preview);
-        if (preview.blockedReason !== null) blockedReason = preview.blockedReason;
-      }
-    } else if (input2.files.length && !this.source.attachmentUploadCapability().enabled) blockedReason = this.source.attachmentUploadCapability().reason;
-    if (generation !== this.source.sessionGeneration) throw new ReadCubeError("save_session_changed");
-    if (this.#plans.size >= 20) throw new ReadCubeError("save_plan_capacity");
-    for (let index = 1; index < attachmentPreviews.length; index++) this.attachments.discardPreview(attachmentPreviews[index].planToken);
-    if (blockedReason !== null && attachmentPreviews[0]) this.attachments.discardPreview(attachmentPreviews[0].planToken);
-    const attachmentTokens = blockedReason === null && attachmentPreviews[0] ? [attachmentPreviews[0].planToken] : [];
-    const planToken = randomUUID6();
-    this.#plans.set(planToken, { input: structuredClone(input2), generation, doi: doi2, paperId, beforePaper, expectedPaper: structuredClone(beforePaper), beforeList, importToken, locals, attachmentTokens, receipt: null, blockedReason, busy: false, orgStarted: false });
-    return {
-      planToken,
-      libraryId: input2.libraryId,
-      doi: doi2,
-      existingPaperId: paperId,
-      createsRecord: paperId === null,
-      files: input2.files.map((file2, index) => ({ ...file2, ...locals[index] })),
-      attachmentPreviews,
-      organization: input2.organization,
-      primaryAvailability: input2.primaryAvailability,
-      sourceCoverage: input2.sourceCoverage,
-      blockedReason,
-      requiresConfirmation: true,
-      boundary: "Downloaded/supplied local files with explicit inspected identity/version evidence. Source discovery and acquisition are separate; supplements cover only stated sources. No deletion/rollback; uncertain steps require reconciliation."
-    };
+    try {
+      if (paperId !== null) {
+        for (const file2 of input2.files) {
+          if (needsPrimaryFirst && file2.role === "supplement") continue;
+          const preview = await this.attachments.preview({ ...file2, libraryId: input2.libraryId, paperId });
+          attachmentPreviews.push(preview);
+          if (preview.blockedReason !== null) blockedReason = preview.blockedReason;
+        }
+      } else if (input2.files.length && !this.source.attachmentUploadCapability().enabled) blockedReason = this.source.attachmentUploadCapability().reason;
+      if (generation !== this.source.sessionGeneration) throw new ReadCubeError("save_session_changed");
+      if (this.#plans.size >= 20) throw new ReadCubeError("save_plan_capacity");
+      for (let index = 1; index < attachmentPreviews.length; index++) this.attachments.discardPreview(attachmentPreviews[index].planToken);
+      if (blockedReason !== null && attachmentPreviews[0]) this.attachments.discardPreview(attachmentPreviews[0].planToken);
+      const attachmentTokens = blockedReason === null && attachmentPreviews[0] ? [attachmentPreviews[0].planToken] : [];
+      const planToken = randomUUID6();
+      this.#plans.set(planToken, { input: structuredClone(input2), generation, doi: doi2, paperId, beforePaper, expectedPaper: structuredClone(beforePaper), beforeList, importToken, locals, attachmentTokens, receipt: null, blockedReason, busy: false, orgStarted: false });
+      return {
+        planToken,
+        libraryId: input2.libraryId,
+        doi: doi2,
+        existingPaperId: paperId,
+        createsRecord: paperId === null,
+        files: input2.files.map((file2, index) => ({ ...file2, ...locals[index] })),
+        attachmentPreviews,
+        organization: input2.organization,
+        primaryAvailability: input2.primaryAvailability,
+        sourceCoverage: input2.sourceCoverage,
+        blockedReason,
+        requiresConfirmation: true,
+        boundary: "Downloaded/supplied local files with explicit inspected identity/version evidence. Source discovery and acquisition are separate; supplements cover only stated sources. No deletion/rollback; uncertain steps require reconciliation."
+      };
+    } catch (error62) {
+      for (const preview of attachmentPreviews) this.attachments.discardPreview(preview.planToken);
+      throw error62;
+    }
   }
   #plan(token) {
     const plan = this.#plans.get(token);
@@ -64366,6 +64393,7 @@ var ListManagementPlans = class {
   #plans = /* @__PURE__ */ new Map();
   #receipts = /* @__PURE__ */ new Map();
   #busy = /* @__PURE__ */ new Set();
+  #uncertain = /* @__PURE__ */ new Set();
   clear() {
     this.#plans.clear();
     this.#receipts.clear();
@@ -64384,7 +64412,7 @@ var ListManagementPlans = class {
   }
   async preview(raw) {
     const input2 = listManagementInputSchema.parse(raw), generation = this.source.sessionGeneration;
-    managementNeed(!this.#busy.has(input2.libraryId), "management_reconciliation_required");
+    managementNeed(!this.#busy.has(input2.libraryId) && !this.#uncertain.has(input2.libraryId), "management_reconciliation_required");
     const access2 = await managementAccess(this.source, input2.libraryId, input2.action.kind === "delete-empty-list" ? "deleteLists" : "editLists");
     const before = await this.#stable(input2), { steps, expected: expected2 } = project(input2, before);
     managementNeed(generation === this.source.sessionGeneration, "session_changed");
@@ -64397,59 +64425,67 @@ var ListManagementPlans = class {
     if (this.#receipts.has(token)) return structuredClone(this.#receipts.get(token));
     const plan = this.#plans.get(token);
     managementNeed(plan && plan.generation === this.source.sessionGeneration, "invalid_or_expired_plan");
-    managementNeed(!this.#busy.has(plan.input.libraryId), "management_reconciliation_required");
+    managementNeed(!this.#busy.has(plan.input.libraryId) && !this.#uncertain.has(plan.input.libraryId), "management_reconciliation_required");
     this.#plans.delete(token);
     this.#busy.add(plan.input.libraryId);
     let journal;
     const outcomes = [], attemptedIds = [];
     let status = "verified", reason3 = null;
     try {
-      const capability2 = plan.input.action.kind === "delete-empty-list" ? "deleteLists" : "editLists";
-      managementNeed(same5(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
-      managementNeed(same5(plan.before, await this.#stable(plan.input)), "management_scope_changed");
-      const scopeKey = JSON.stringify([plan.access.accountId, plan.input.libraryId]), targetKeys = plan.steps.map((s) => `list:${s.itemId}`);
-      await DurableJournal.assertTargetsAvailable(journalDirectory, scopeKey, targetKeys);
-      journal = await DurableJournal.reserve(journalDirectory, token, { ...plan, scopeKey, targetKeys });
-      for (const step of plan.steps) {
-        managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+      try {
+        const capability2 = plan.input.action.kind === "delete-empty-list" ? "deleteLists" : "editLists";
         managementNeed(same5(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
-        managementNeed(same5(step.before, await this.#stable(plan.input)), "management_scope_changed");
-        await journal.markAttempt(step.itemId, step.before, step.expected);
-        attemptedIds.push(step.itemId);
-        let writeFailureReason = null, readFailureReason = null, after = null;
-        try {
-          if (plan.input.action.kind === "delete-empty-list") await this.source.deleteManagementList(plan.input.libraryId, step.listId);
-          else await this.source.reparentOrganizationList(plan.input.libraryId, step.listId, step.parentId);
-        } catch (e) {
-          writeFailureReason = managementFailure(e);
+        managementNeed(same5(plan.before, await this.#stable(plan.input)), "management_scope_changed");
+        managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+        const scopeKey = JSON.stringify([plan.access.accountId, plan.input.libraryId]), targetKeys = plan.steps.map((s) => `list:${s.itemId}`);
+        await DurableJournal.assertTargetsAvailable(journalDirectory, scopeKey, targetKeys);
+        journal = await DurableJournal.reserve(journalDirectory, token, { ...plan, scopeKey, targetKeys });
+        for (const step of plan.steps) {
+          managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+          managementNeed(same5(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
+          managementNeed(same5(step.before, await this.#stable(plan.input)), "management_scope_changed");
+          managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+          await journal.markAttempt(step.itemId, step.before, step.expected);
+          managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+          attemptedIds.push(step.itemId);
+          this.#uncertain.add(plan.input.libraryId);
+          let writeFailureReason = null, readFailureReason = null, after = null;
+          try {
+            if (plan.input.action.kind === "delete-empty-list") await this.source.deleteManagementList(plan.input.libraryId, step.listId);
+            else await this.source.reparentOrganizationList(plan.input.libraryId, step.listId, step.parentId);
+          } catch (e) {
+            writeFailureReason = managementFailure(e);
+          }
+          try {
+            after = await this.#stable(plan.input);
+          } catch (e) {
+            readFailureReason = managementFailure(e);
+          }
+          const verified = writeFailureReason === null && readFailureReason === null && same5(after, step.expected) && plan.generation === this.source.sessionGeneration;
+          const outcome = { itemId: step.itemId, status: verified ? "verified" : "outcome-unknown", writeFailureReason, readFailureReason, after, retryAllowed: false };
+          await journal.recordOutcome(step.itemId, outcome);
+          outcomes.push(outcome);
+          if (!verified) {
+            status = "outcome-unknown";
+            break;
+          }
         }
-        try {
-          after = await this.#stable(plan.input);
-        } catch (e) {
-          readFailureReason = managementFailure(e);
-        }
-        const verified = writeFailureReason === null && readFailureReason === null && same5(after, step.expected) && plan.generation === this.source.sessionGeneration;
-        const outcome = { itemId: step.itemId, status: verified ? "verified" : "outcome-unknown", writeFailureReason, readFailureReason, after, retryAllowed: false };
-        outcomes.push(outcome);
-        await journal.recordOutcome(step.itemId, outcome);
-        if (!verified) {
-          status = "outcome-unknown";
-          break;
-        }
+      } catch (e) {
+        status = attemptedIds.length ? "outcome-unknown" : "blocked";
+        reason3 = managementFailure(e);
       }
-    } catch (e) {
-      status = attemptedIds.length ? "outcome-unknown" : "blocked";
-      reason3 = managementFailure(e);
-    }
-    const receipt = { kind: "list-management", planToken: token, status, reason: reason3, input: plan.input, outcomes, attemptedIds, unattemptedIds: plan.steps.filter((s) => !attemptedIds.includes(s.itemId)).map((s) => s.itemId), journalPath: journal?.path ?? null, retryAllowed: false };
-    try {
+      const receipt = { kind: "list-management", planToken: token, status, reason: reason3, input: plan.input, outcomes, attemptedIds, unattemptedIds: plan.steps.filter((s) => !attemptedIds.includes(s.itemId)).map((s) => s.itemId), journalPath: journal?.path ?? null, retryAllowed: false };
       if (journal) await journal.finish(receipt);
+      if (outcomes.length === attemptedIds.length && outcomes.every((outcome) => outcome.status === "verified" && outcome.writeFailureReason === null && outcome.readFailureReason === null)) this.#uncertain.delete(plan.input.libraryId);
+      this.#receipts.set(token, receipt);
+      return structuredClone(receipt);
     } finally {
-      await journal?.close();
+      try {
+        await journal?.close();
+      } finally {
+        this.#busy.delete(plan.input.libraryId);
+      }
     }
-    if (status === "verified") this.#busy.delete(plan.input.libraryId);
-    this.#receipts.set(token, receipt);
-    return structuredClone(receipt);
   }
   async reconcile(path2) {
     const saved = await DurableJournal.read(path2), intent = saved.intent;
@@ -64502,6 +64538,7 @@ var SmartListManagementPlans = class {
   #plans = /* @__PURE__ */ new Map();
   #receipts = /* @__PURE__ */ new Map();
   #busy = /* @__PURE__ */ new Set();
+  #uncertain = /* @__PURE__ */ new Set();
   clear() {
     this.#plans.clear();
     this.#receipts.clear();
@@ -64533,7 +64570,7 @@ var SmartListManagementPlans = class {
   }
   async preview(raw) {
     const input2 = smartListManagementInputSchema.parse(raw), generation = this.source.sessionGeneration;
-    managementNeed(!this.#busy.has(input2.libraryId), "management_reconciliation_required");
+    managementNeed(!this.#busy.has(input2.libraryId) && !this.#uncertain.has(input2.libraryId), "management_reconciliation_required");
     const access2 = await managementAccess(this.source, input2.libraryId, capability(input2)), before = await this.#stable(input2), expected2 = structuredClone(before);
     const target = expected2.lists.find((l) => l.id === input2.action.smartListId);
     managementNeed(target, "management_smart_list_missing");
@@ -64567,55 +64604,62 @@ var SmartListManagementPlans = class {
     if (this.#receipts.has(token)) return structuredClone(this.#receipts.get(token));
     const plan = this.#plans.get(token);
     managementNeed(plan && plan.generation === this.source.sessionGeneration, "invalid_or_expired_plan");
-    managementNeed(!this.#busy.has(plan.input.libraryId), "management_reconciliation_required");
+    managementNeed(!this.#busy.has(plan.input.libraryId) && !this.#uncertain.has(plan.input.libraryId), "management_reconciliation_required");
     this.#plans.delete(token);
     this.#busy.add(plan.input.libraryId);
     let journal, attempted = false, after = null, status = "blocked", reason3 = null, writeFailureReason = null, readFailureReason = null;
     try {
-      managementNeed(same6(plan.access, await managementAccess(this.source, plan.input.libraryId, capability(plan.input))), "management_access_changed");
-      managementNeed(same6(plan.before, await this.#stable(plan.input)), "management_scope_changed");
-      const current2 = plan.before.lists.find((l) => l.id === plan.input.action.smartListId);
-      managementNeed(same6(plan.beforeMemberIds, await this.#members(plan.input, current2)), "management_query_changed");
-      if (plan.input.action.kind === "edit-smart-list") managementNeed(same6(plan.expectedMemberIds, await this.#members(plan.input, plan.expected.lists.find((l) => l.id === current2.id))), "management_query_changed");
-      managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
-      const scopeKey = JSON.stringify([plan.access.accountId, plan.input.libraryId]), targetKeys = plan.noop ? [] : [`smart-list:${current2.id}`];
-      await DurableJournal.assertTargetsAvailable(journalDirectory, scopeKey, targetKeys);
-      journal = await DurableJournal.reserve(journalDirectory, token, { ...plan, scopeKey, targetKeys });
-      managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
-      managementNeed(same6(plan.access, await managementAccess(this.source, plan.input.libraryId, capability(plan.input))), "management_access_changed");
-      managementNeed(same6(plan.before, await this.#stable(plan.input)), "management_scope_changed");
-      if (!plan.noop) {
-        await journal.markAttempt(current2.id, plan.before, plan.expected);
-        attempted = true;
-        try {
-          const action = plan.input.action;
-          if (action.kind === "edit-smart-list") await this.source.patchManagementSmartList(plan.input.libraryId, current2.id, action.patch);
-          else if (action.kind === "delete-smart-list") await this.source.deleteManagementSmartList(plan.input.libraryId, current2.id);
-          else await this.source.shareManagementSmartList(plan.input.libraryId, current2.id, action.enabled);
-        } catch (e) {
-          writeFailureReason = managementFailure(e);
-        }
-      }
       try {
-        after = await this.#stable(plan.input);
+        managementNeed(same6(plan.access, await managementAccess(this.source, plan.input.libraryId, capability(plan.input))), "management_access_changed");
+        managementNeed(same6(plan.before, await this.#stable(plan.input)), "management_scope_changed");
+        const current2 = plan.before.lists.find((l) => l.id === plan.input.action.smartListId);
+        managementNeed(same6(plan.beforeMemberIds, await this.#members(plan.input, current2)), "management_query_changed");
+        if (plan.input.action.kind === "edit-smart-list") managementNeed(same6(plan.expectedMemberIds, await this.#members(plan.input, plan.expected.lists.find((l) => l.id === current2.id))), "management_query_changed");
+        managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+        const scopeKey = JSON.stringify([plan.access.accountId, plan.input.libraryId]), targetKeys = plan.noop ? [] : [`smart-list:${current2.id}`];
+        await DurableJournal.assertTargetsAvailable(journalDirectory, scopeKey, targetKeys);
+        journal = await DurableJournal.reserve(journalDirectory, token, { ...plan, scopeKey, targetKeys });
+        managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+        managementNeed(same6(plan.access, await managementAccess(this.source, plan.input.libraryId, capability(plan.input))), "management_access_changed");
+        managementNeed(same6(plan.before, await this.#stable(plan.input)), "management_scope_changed");
+        if (!plan.noop) {
+          managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+          await journal.markAttempt(current2.id, plan.before, plan.expected);
+          managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
+          attempted = true;
+          this.#uncertain.add(plan.input.libraryId);
+          try {
+            const action = plan.input.action;
+            if (action.kind === "edit-smart-list") await this.source.patchManagementSmartList(plan.input.libraryId, current2.id, action.patch);
+            else if (action.kind === "delete-smart-list") await this.source.deleteManagementSmartList(plan.input.libraryId, current2.id);
+            else await this.source.shareManagementSmartList(plan.input.libraryId, current2.id, action.enabled);
+          } catch (e) {
+            writeFailureReason = managementFailure(e);
+          }
+        }
+        try {
+          after = await this.#stable(plan.input);
+        } catch (e) {
+          readFailureReason = managementFailure(e);
+        }
+        status = writeFailureReason === null && readFailureReason === null && after !== null && expectedMatch(plan, after) && plan.generation === this.source.sessionGeneration ? "verified" : "outcome-unknown";
+        if (attempted) await journal.recordOutcome(current2.id, { status, after, writeFailureReason, readFailureReason, retryAllowed: false });
       } catch (e) {
-        readFailureReason = managementFailure(e);
+        status = attempted ? "outcome-unknown" : "blocked";
+        reason3 = managementFailure(e);
       }
-      status = writeFailureReason === null && readFailureReason === null && after !== null && expectedMatch(plan, after) && plan.generation === this.source.sessionGeneration ? "verified" : "outcome-unknown";
-      if (attempted) await journal.recordOutcome(current2.id, { status, after, writeFailureReason, readFailureReason, retryAllowed: false });
-    } catch (e) {
-      status = attempted ? "outcome-unknown" : "blocked";
-      reason3 = managementFailure(e);
-    }
-    const receipt = { kind: "smart-list-management", planToken: token, status, reason: reason3, input: plan.input, attempted, after, writeFailureReason, readFailureReason, journalPath: journal?.path ?? null, retryAllowed: false };
-    try {
+      const receipt = { kind: "smart-list-management", planToken: token, status, reason: reason3, input: plan.input, attempted, after, writeFailureReason, readFailureReason, journalPath: journal?.path ?? null, retryAllowed: false };
       if (journal) await journal.finish(receipt);
+      if (status === "verified") this.#uncertain.delete(plan.input.libraryId);
+      this.#receipts.set(token, receipt);
+      return structuredClone(receipt);
     } finally {
-      await journal?.close();
+      try {
+        await journal?.close();
+      } finally {
+        this.#busy.delete(plan.input.libraryId);
+      }
     }
-    if (status === "verified") this.#busy.delete(plan.input.libraryId);
-    this.#receipts.set(token, receipt);
-    return structuredClone(receipt);
   }
   async reconcile(path2) {
     const saved = await DurableJournal.read(path2), plan = saved.intent;
@@ -65592,8 +65636,11 @@ var CrossLibraryCopyPlans = class {
       this.#receipts.set(planToken, structuredClone(receipt));
       return structuredClone(receipt);
     } finally {
-      await journal?.close();
-      this.#busy.delete(key3);
+      try {
+        await journal?.close();
+      } finally {
+        this.#busy.delete(key3);
+      }
     }
   }
   async reconcile(path2) {
