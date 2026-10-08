@@ -65936,7 +65936,7 @@ ${doiLine}`;
 }
 
 // src/index.ts
-var server = new McpServer({ name: "readcube", version: "0.14.0" });
+var server = new McpServer({ name: "readcube", version: "0.14.1" });
 var readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
 var doiImporter = new DoiImporter(readcube);
 var organization = new OrganizationPlans(readcube);
@@ -65990,7 +65990,7 @@ server.registerTool(
     content: [{
       type: "text",
       text: JSON.stringify({
-        version: "0.14.0",
+        version: "0.14.1",
         mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
         connected: readcube.connected,
         implemented: [
