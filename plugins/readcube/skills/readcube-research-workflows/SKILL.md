@@ -11,6 +11,8 @@ For “the selected papers” in an open ReadCube browser tab, read [selected pa
 
 For one-off topic discovery, explicit paper additions or incremental cleanup of selected library records/lists, read [composable workflows](../readcube-discovery-intake/references/composable-workflows.md). These compose the same guarded operations without changing ongoing interests. Whenever topic enrichment is requested, use the shared [topic-tagging phase](../readcube-discovery-intake/references/topic-tagging.md) and its single configured vocabulary; do not maintain a separate tag list here.
 
+For a printable research evidence brief with broader claims, concrete examples and paper-specific support/limitations, use [research briefs](../readcube-research-brief/SKILL.md). It combines existing papers, explicitly scoped discovery, or both while reusing the library, acquisition and reading tools below; ordinary single-paper summaries remain here.
+
 Call `get_status` before relying on a capability; a local build is not necessarily the installed version. Version 0.11.0 adds guarded management workflows with durable recovery journals; 0.10.0 added native smart lists. Reading packets, page evidence, region images, annotation context and guarded notes/reading-state edits remain available. Attachment uploads are enabled only for the live-verified ReadCube S3 bucket. Inspect `releaseVerification` and `attachmentUpload`; source-client, packaged, synthetic and live-write checks are distinct evidence. Recommendation quality and scheduling remain separate acceptance gates.
 
 ## Direct access
