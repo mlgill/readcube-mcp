@@ -1,6 +1,6 @@
 {
   "name": "readcube",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
   "author": {
     "name": "Michelle Gill",
@@ -15,11 +15,12 @@
     "longDescription": "Inspect ReadCube libraries, retrieve papers and supporting files, and coordinate DOI-first research workflows with explicit verification.",
     "developerName": "Michelle Gill",
     "category": "Productivity",
-    "capabilities": ["Library", "Document retrieval", "Research workflows"],
+    "capabilities": ["Library", "Document retrieval", "Research workflows", "Evidence briefs"],
     "defaultPrompt": [
       "Inspect my ReadCube setup without changing it.",
       "Normalize these paper DOIs.",
-      "Help me plan a verified ReadCube export."
+      "Help me plan a verified ReadCube export.",
+      "Create a printable research evidence brief from a ReadCube list or tag filter."
     ]
   },
   "mcpServers": "./.codex-mcp.json"
