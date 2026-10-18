@@ -1,6 +1,6 @@
 {
   "name": "@mlgill/readcube-mcp",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "private": true,
   "type": "module",
   "description": "Local MCP server for verified ReadCube research workflows.",
@@ -25,5 +25,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mlgill/readcube.git",
+    "directory": "plugins/readcube"
   }
 }
