@@ -5,6 +5,8 @@ description: Coordinate ReadCube library, document-retrieval, import, organizati
 
 # ReadCube Research Workflows
 
+Before internet-service work, read [internet access](../readcube-discovery-intake/references/internet-access.md), including the bundled shared policy and the managed-computer authenticated browser exception.
+
 Use the ReadCube MCP for ReadCube capabilities. Use other connectors, such as Fastmail and scite, directly when a workflow spans systems.
 
 For “the selected papers” in an open ReadCube browser tab, read [selected papers](references/selected-papers.md). Capture selection separately from current-record resolution and downstream operations; the MCP cannot itself inspect open tabs. Do not substitute a whole list, another tab or the desktop app's selection.
