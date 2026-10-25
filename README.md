@@ -2,19 +2,19 @@
 
 Private source for the ReadCube MCP server, research skills, discovery client, and optional PocketBase service and backup tooling. Version 0.15.2 preserves the `plugins/readcube` package layout and relevant Git history extracted from `example/private-archive` at `e3808cc048387f289b9d539fb63d8dd33d508d83`.
 
-The [agent-plugins repository](https://github.com/example/private-archive) remains the plugin catalog. The install identity stays **`readcube@mlgill-agent-plugins`**; its catalog entry points to a pinned release in this repository. Both repositories are private, so each computer needs normal authenticated GitHub read access to **both** `example/private-archive` and `mlgill/readcube`. Keep tokens out of URLs and commands.
+The [agent-plugins repository](https://github.com/mlgill/mlgill-agent-plugins) remains the plugin catalog. The install identity stays **`readcube@mlgill-agent-plugins`**; its catalog entry points to a pinned release in this repository. Both repositories are private, so each computer needs normal authenticated GitHub read access to **both** `mlgill/mlgill-agent-plugins` and `mlgill/readcube`. Keep tokens out of URLs and commands.
 
 ## Install a research client
 
 Install Node.js 22.18 or later and the 1Password CLI. Register the catalog and install its pinned release:
 
 ```sh
-codex plugin marketplace add example/private-archive --ref main
+codex plugin marketplace add mlgill/mlgill-agent-plugins --ref main
 codex plugin add readcube@mlgill-agent-plugins
 codex plugin list --marketplace mlgill-agent-plugins
 ```
 
-For Claude Code, use `claude plugin marketplace add example/private-archive` and `claude plugin install readcube@mlgill-agent-plugins`. A chat opened before an upgrade may still have the previous MCP process; check the active server status separately.
+For Claude Code, use `claude plugin marketplace add mlgill/mlgill-agent-plugins` and `claude plugin install readcube@mlgill-agent-plugins`. A chat opened before an upgrade may still have the previous MCP process; check the active server status separately.
 
 Provision credential access through that computer's approved native 1Password and macOS Keychain integration. Connect ReadCube with the explicitly selected login item and vault IDs, then verify `get_status` and `connect_readcube`. Complete local approval prompts there; do not transfer passwords, tokens or browser sessions between computers. The live ReadCube library stays in ReadCube.
 
