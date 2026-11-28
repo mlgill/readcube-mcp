@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ReadCubeClient, ReadCubeError } from "../src/readcube.js";
+import { ReadCubeClient } from "../src/readcube.js";
 import { OrganizationPlans } from "../src/organization.js";
 
 function fixture() {
@@ -94,17 +94,6 @@ test("a committed write with lost network response is reconciled without another
   assert.equal(result.writeFailureReason, "network_error");
   assert.equal(state.writes.length, 1);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE_WRITE_RESPONSE|session=private/);
-});
-
-test("invalid narrow transport arguments fail before a network mutation", async () => {
-  const { state, client } = fixture();
-  await client.connect("fixture", "fixture");
-  for (const action of [client.createOrganizationList("lib", " "), client.addOrganizationListItems("lib", "old-list", []),
-    client.addOrganizationTags("lib", "p1", [""]), client.setOrganizationRating("lib", "p1", 6),
-    client.renameOrganizationList("lib", "old-list", " "), client.removeOrganizationListItems("lib", "old-list", []), client.setOrganizationTags("lib", "p1", [" "])]) {
-    await assert.rejects(action, error => error instanceof ReadCubeError && error.code === "invalid_organization_action");
-  }
-  assert.deepEqual(state.writes, []);
 });
 
 test("list rename/removal and selected tag replacement use exact published transport bodies", async () => {

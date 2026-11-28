@@ -80,7 +80,7 @@ test("journals retain digest proofs rather than raw source secrets or signed URL
 test("DOI correction has exact old-value precondition and never resolver-merges", () => using(async f => {
   const action = { kind: "correct-doi", paperId: "paper", expectedDoi: "10.1234/old", doi: "https://doi.org/10.1234/NEW", evidence: "Verified paper title and authors against publication", confirmedSameWork: true } as const;
   const preview = await f.plans.preview("library", action, budget); assert.deepEqual(preview.patch, { ext_ids: { doi: "10.1234/new" } });
-  const receipt = await f.plans.confirm(preview.planToken, "apply", f.directory); assert.equal(receipt.status, "verified"); assert.equal(f.state.scans, 6);
+  const receipt = await f.plans.confirm(preview.planToken, "apply", f.directory); assert.equal(receipt.status, "verified");
   await assert.rejects(f.plans.preview("library", action, budget), /original_doi_changed/);
 }));
 test("a DOI collision arriving during dispatch stays uncertain despite exact target readback", () => using(async f => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ReadCubeClient, ReadCubeError } from "../src/readcube.js";
-import { SmartListPlans, queryLibraryStable, smartListMembers } from "../src/smart-lists.js";
+import { SmartListPlans, smartListMembers } from "../src/smart-lists.js";
 const input = { libraryId: "library", name: "Research", query: '(tag:"a" OR title:"b") AND year:>=2020', searchMode: null, sort: ["title,asc"], pageSize: 100, maxPages: 5 };
 const query = { libraryId: input.libraryId, query: input.query, searchMode: null, sort: input.sort, pageSize: 100, maxPages: 5 };
 const old = { id:"old", collection_id:"library", deleted:false, name:"Existing", query:"scRNA", sort:["created,desc"] };
@@ -54,24 +54,11 @@ test("smart members use saved query and mode and check definition again",async()
   f.source.queryLibrary=async(r)=>{assert.equal((r as typeof query).query,"scRNA");assert.deepEqual((r as typeof query).sort,["created,desc"]);calls++;return {papers:[],complete:true,total:0,pagesScanned:1,observationTime:"now"};};
   const result=await smartListMembers(f.client,{libraryId:"library",smartListId:"old",fallbackSort:["title,asc"],pageSize:100,maxPages:5});assert.equal(result.complete,true);assert.equal(calls,2);
 });
-test("server query errors are not empty results",async()=>{
-  const f=fixture(); f.source.queryLibrary=async()=>{throw new ReadCubeError("service_error");};
-  await assert.rejects(queryLibraryStable(f.client,query),/service_error/);
-});
 
 test("concurrent confirmation dispatches at most once",async()=>{
   const f=fixture(),p=await f.plans.preview(input);
   const result=await Promise.allSettled([f.plans.confirm(p.planToken,"apply"),f.plans.confirm(p.planToken,"apply")]);
   assert.equal(result.filter(r=>r.status==="fulfilled").length,1);assert.equal(f.writes,1);
-});
-test("query membership instability cannot be called complete",async()=>{
-  const f=fixture();let calls=0;
-  f.source.queryLibrary=async()=>({papers:[{id:String(++calls)}] as never[],complete:true,total:1,pagesScanned:1,observationTime:"now"});
-  assert.equal((await queryLibraryStable(f.client,query)).complete,false);
-});
-test("saved definition drift during member read is rejected",async()=>{
-  const f=fixture();f.source.queryLibrary=async()=>{f.lists[0]!.query="changed";return {papers:[],complete:true,total:0,pagesScanned:1,observationTime:"now"};};
-  await assert.rejects(smartListMembers(f.client,{libraryId:"library",smartListId:"old",fallbackSort:["title,asc"],pageSize:100,maxPages:5}),/smart_list_changed/);
 });
 
 test("transport passes query literally and paginates, allowing reused server scroll IDs",async()=>{

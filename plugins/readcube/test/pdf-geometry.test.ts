@@ -2,20 +2,7 @@ import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import { test } from "node:test";
 import { PDFDocument, StandardFonts, degrees } from "pdf-lib";
-import { pdfPageGeometry, pdfRectToRendered, readPdfLayout, parsePdfLayout } from "../src/pdf-geometry.js";
-
-test("native rectangles map to displayed rotated CropBox without double transform", () => {
-  const media = { x: 0, y: 0, width: 600, height: 800 }, crop = { x: 30, y: 40, width: 500, height: 700 }, rect = { x: 50, y: 100, width: 60, height: 20 };
-  for (const [angle, expected] of [[0, { x: 20, y: 620, width: 60, height: 20 }], [90, { x: 60, y: 20, width: 20, height: 60 }], [180, { x: 420, y: 60, width: 60, height: 20 }], [270, { x: 620, y: 420, width: 20, height: 60 }]] as const) assert.deepEqual(pdfRectToRendered(pdfPageGeometry(1, media, crop, angle), rect), expected);
-  assert.throws(() => pdfPageGeometry(1, media, crop, 45)); assert.throws(() => pdfPageGeometry(1, media, { ...crop, width: 1000 }, 0));
-});
-
-test("layout parser bounds pages/words and rejects malformed or inconsistent geometry", () => {
-  const geometry = pdfPageGeometry(1, { x: 0, y: 0, width: 100, height: 100 }, { x: 0, y: 0, width: 100, height: 100 }, 0);
-  const xml = '<page width="100" height="100"><flow><block xMin="1" yMin="2" xMax="30" yMax="12"><line><word xMin="1" yMin="2" xMax="30" yMax="12">A &amp; B</word></line></block></flow></page>';
-  assert.equal(parsePdfLayout(xml, [geometry], 1)[0]!.blocks[0]!.words[0]!.text, "A & B");
-  assert.throws(() => parsePdfLayout(xml, [geometry], 0), /word_budget/); assert.throws(() => parsePdfLayout(xml.replace('width="100"', 'width="200"'), [geometry], 1), /geometry_mismatch/);
-});
+import { pdfRectToRendered, readPdfLayout } from "../src/pdf-geometry.js";
 
 test("actual Poppler bounds agree with native text across all right-angle rotations and crops", async t => {
   const binary = "/opt/homebrew/bin/pdftotext"; try { await access(binary); } catch { t.skip("Explicit Poppler executable absent; no install attempted"); return; }

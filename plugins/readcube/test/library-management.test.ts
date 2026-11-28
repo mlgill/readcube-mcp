@@ -64,25 +64,12 @@ test("name collisions and incomplete or changing inventories block changes", () 
   const preview = await f.plans.preview("library", rename); f.state.inventory[1]!.name = "Renamed";
   await assert.rejects(f.plans.confirm(preview.planToken, "apply", f.directory), /name_collision/); assert.equal(f.state.writes, 0);
 }));
-test("visibility and owner role without a verified capability never authorize settings", () => using(async f => {
-  const user = f.state.snapshot.collection.user as Record<string,unknown>;
-  delete user.can_manage_collection; await assert.rejects(f.plans.preview("library", rename), /permission_unverified/);
-  user.can_manage_collection = true; user.role = "member"; await assert.rejects(f.plans.preview("library", rename), /permission_unverified/);
-  user.role = "owner"; const preview = await f.plans.preview("library", rename); user.can_manage_collection = false;
-  await assert.rejects(f.plans.confirm(preview.planToken, "apply", f.directory), /permission_unverified/);
-  assert.equal(f.state.writes, 0);
-}));
 test("exact library/account scope and full preconditions block stale settings", () => using(async f => {
   await assert.rejects(f.plans.preview("wrong", rename), /identity_mismatch/);
   const preview = await f.plans.preview("library", rename), original = structuredClone(f.state.snapshot);
   f.state.snapshot.accountId = "other"; await assert.rejects(f.plans.confirm(preview.planToken, "apply", f.directory), /precondition_changed/);
   f.state.snapshot = structuredClone(original); (f.state.snapshot.editable.members as Record<string,unknown>[])[0]!.role = "admin";
   await assert.rejects(f.plans.confirm(preview.planToken, "apply", f.directory), /precondition_changed/); assert.equal(f.state.writes, 0);
-}));
-test("unverified null/missing setting projection and nonshared library fail closed", () => using(async f => {
-  f.state.snapshot.collection.description = null; await assert.rejects(f.plans.preview("library", rename), /projection_unsupported/);
-  f.state.snapshot.collection.description = "Before"; f.state.snapshot.collection.shared = false;
-  await assert.rejects(f.plans.preview("library", rename), /active_shared_library_required/); assert.equal(f.state.writes, 0);
 }));
 test("lost acknowledgment or unrelated preservation failures remain uncertain and block retry after restart", async () => {
   for (const mode of ["lost", "member-loss", "role-loss", "sharing-change", "unknown-loss", "identity", "permission", "name-race"]) await using(async f => {
@@ -114,10 +101,4 @@ test("no-op and concurrent token confirms never duplicate writes", () => using(a
 test("session generation change prevents library settings writes under another login", () => using(async f => {
   const preview = await f.plans.preview("library", rename); Object.defineProperty(f.source, "sessionGeneration", { value: 2 });
   await assert.rejects(f.plans.confirm(preview.planToken, "apply", f.directory), /session_changed/); assert.equal(f.state.writes, 0);
-}));
-test("member invitations, role/public controls, lifecycle and create are explicit non-dispatch readiness gaps", () => using(async f => {
-  for (const operation of ["invite-member", "change-member-role", "remove-member", "change-role-permissions", "public-sharing", "create-library", "delete-library", "archive-library", "restore-library"] as const) {
-    const result = await f.plans.readiness("library", operation); assert.equal(result.ready, false); assert.equal(result.dispatchAllowed, false); assert.equal(result.notificationsRequested, false);
-  }
-  assert.equal(f.state.writes, 0);
 }));

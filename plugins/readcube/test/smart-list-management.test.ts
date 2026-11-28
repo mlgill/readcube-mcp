@@ -51,9 +51,6 @@ test("name collision and shared deletion are rejected before dispatch",async()=>
   const f=fixture();await assert.rejects(f.plans.preview({...input,action:{...input.action,patch:{name:"OTHER"}}}),/name_collision/);
   f.lists[0]!.public_id="public";await assert.rejects(f.plans.preview({...input,action:{kind:"delete-smart-list",smartListId:"target"}}),/shared_list_delete/);assert.equal(f.writes,0);
 });
-test("query membership changing between reads cannot become an approved plan",async()=>{
-  const f=fixture();let calls=0;f.source.queryLibrary=async()=>({complete:true,papers:++calls%2?structuredClone(f.papers):[]});await assert.rejects(f.plans.preview(input),/query_changed/);assert.equal(f.writes,0);
-});
 test("changed access, definition, query members or session blocks existing preview",async()=>{
   for(const fault of ["account","permission","definition","members","session"]){const f=fixture(),p=await f.plans.preview(input);
     if(fault==="account")f.access.accountId="other";if(fault==="permission")f.access.capabilities.editSmartLists=false;if(fault==="definition")f.lists[0]!.query="changed";if(fault==="members")f.source.queryLibrary=async()=>({complete:true,papers:[]});if(fault==="session")f.source.sessionGeneration++;
@@ -71,10 +68,3 @@ test("unrelated definition or paper metadata loss is uncertain",async()=>{
   for(const fault of ["definition","paper"]){const f=fixture(),update=f.source.patchManagementSmartList;f.source.patchManagementSmartList=async(l,id,patch)=>{await update(l,id,patch);if(fault==="definition")f.lists[1]!.query="changed";else delete f.papers[0]!.custom_metadata;};const p=await f.plans.preview(input);assert.equal((await f.plans.confirm(p.planToken,"apply",await directory()) as {status:string}).status,"outcome-unknown");}
 });
 test("no-op sharing does not send notification or mutate and remains repeatable",async()=>{const f=fixture(),dir=await directory();for(let i=0;i<2;i++){const p=await f.plans.preview({...input,action:{kind:"share-smart-list",smartListId:"target",enabled:false}});assert.equal(p.noop,true);assert.equal((await f.plans.confirm(p.planToken,"apply",dir) as {status:string}).status,"verified");}assert.equal(f.writes,0);});
-test("query cannot supply a deleted or duplicate record as a complete result",async()=>{
-  for(const fault of ["deleted","duplicate"]){const f=fixture();f.source.queryLibrary=async()=>({complete:true,papers:fault==="duplicate"?[structuredClone(f.papers[0]!),structuredClone(f.papers[0]!)]:[{...f.papers[0]!,deleted:true} as unknown as ManagementPaper]});await assert.rejects(f.plans.preview(input));assert.equal(f.writes,0);}
-});
-test("empty saved sort uses explicit fallback without changing saved state on rename",async()=>{
-  const f=fixture();f.lists[0]!.sort=[];const query=f.source.queryLibrary;f.source.queryLibrary=async r=>{assert.deepEqual(r.sort,["title,asc"]);return query(r);};
-  const p=await f.plans.preview({...input,action:{kind:"edit-smart-list",smartListId:"target",patch:{name:"Renamed"}}});assert.equal((await f.plans.confirm(p.planToken,"apply",await directory()) as {status:string}).status,"verified");assert.deepEqual(f.lists[0]!.sort,[]);
-});

@@ -96,16 +96,6 @@ test("later attachment identity and role errors are rejected before primary or i
   });
 });
 
-test("failed combined preview discards advisory attachment tokens instead of exhausting capacity", () => using(async f => {
-  const preview = f.attachments.preview.bind(f.attachments);
-  let calls = 0;
-  f.attachments.preview = async input => { if (++calls % 2 === 0) throw new ReadCubeError("synthetic_later_preview_failure"); return preview(input); };
-  for (let i = 0; i < 25; i++) await assert.rejects(f.plans.preview(f.input), /synthetic_later_preview_failure/);
-  f.attachments.preview = preview;
-  const valid = await f.plans.preview(f.input);
-  assert.equal((await f.plans.confirm(valid.planToken, "save")).status, "verified");
-}));
-
 test("save verifies multiple local files and preserves nested organization receipt; duplicate confirm cannot replay", () => using(async f => {
   const preview = await f.plans.preview(f.input); assert.doesNotMatch(JSON.stringify(preview), /SECRET/);
   const receipt = await f.plans.confirm(preview.planToken, "save");

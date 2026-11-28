@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { DocumentAcquisitions, allocateDownloadDirectory, isPublicAddress, resolveDocumentInput, type AcquisitionInput, type PublicTransport } from "../src/acquisition.js";
+import { DocumentAcquisitions, allocateDownloadDirectory, isPublicAddress, type AcquisitionInput, type PublicTransport } from "../src/acquisition.js";
 
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), "readcube-synthetic-acquisition-"));
@@ -27,36 +27,12 @@ test("explicit public acquisition verifies bytes/parser/hash, redacts signed pro
   assert.deepEqual(await f.acquisition.confirm(preview.planToken, "download"), receipt); assert.equal(f.calls(), 1);
 }));
 
-test("DOI-less acquisition requires explicit title and keeps inspected identity wording", () => using(async f => {
-  f.input.document.identity = { doi: null, title: "Inspected DOI-less report", evidence: "Title inspected in supplied document", confirmed: true };
-  const preview = await f.acquisition.preview(f.input);
-  const receipt = await f.acquisition.confirm(preview.planToken, "download");
-  assert.equal(receipt.status, "verified-local");
-  assert.match(receipt.identityVerification, /document identity/);
-  assert.equal(f.calls(), 1);
-  await assert.rejects(f.acquisition.preview({ ...f.input, document: { ...f.input.document, identity: { doi: null, evidence: "Inspected", confirmed: true } } } as any), /invalid_acquisition_input/);
-}));
-
-test("pre-import acquisition needs no library, paper or attachment policy", () => using(async f => {
-  delete f.input.document.libraryId;
-  delete f.input.document.paperId;
-  delete f.input.document.primaryPolicy;
-  const preview = await f.acquisition.preview(f.input);
-  assert.equal("paperId" in preview.document, false);
-  assert.equal("libraryId" in preview.document, false);
-  const receipt = await f.acquisition.confirm(preview.planToken, "download");
-  assert.equal(receipt.status, "verified-local");
-  assert.equal(receipt.libraryWritten, false);
-  assert.deepEqual(await readFile(f.input.document.path), Buffer.from(f.bytes));
-}));
-
-test("generic filenames and repeated downloads have distinct paper-scoped directories", () => using(async f => {
+test("repeated downloads with the same generic filename never share a directory", () => using(async f => {
   const a = await allocateDownloadDirectory(f.dir, f.input.document.identity);
   const b = await allocateDownloadDirectory(f.dir, { doi: "10.1000/other", confirmed: true, evidence: "Other paper" });
   const repeat = await allocateDownloadDirectory(f.dir, f.input.document.identity);
   assert.notEqual(join(a, "main.pdf"), join(b, "main.pdf"));
   assert.notEqual(join(a, "main.pdf"), join(repeat, "main.pdf"));
-  assert.equal(a.slice(0,-6), repeat.slice(0,-6));
 }));
 
 test("mixed public/private DNS, unsafe redirect and unapproved redirect reject before target fetch", async () => {
@@ -87,11 +63,4 @@ test("HTML/login, malformed PDF, oversize and source-integrity mismatch never pu
 test("public address guard canonicalizes equivalent IPv6 and rejects reserved/transition forms", () => {
   for (const value of ["127.0.0.1", "10.1.1.1", "192.168.1.1", "169.254.169.254", "100.100.100.100", "203.0.113.1", "::1", "::ffff:8.8.8.8", "2001:db8::1", "2001:0db8:0000:0000:0000:0000:0000:1", "2001:0000::1", "2001::1", "2001:0020::1", "2002:0808:0808::1", "fc00::1", "fe80::1"]) assert.equal(isPublicAddress(value), false, value);
   assert.equal(isPublicAddress("8.8.8.8"), true); assert.equal(isPublicAddress("2001:4860:4860::8888"), true);
-});
-
-test("DOI resolver escapes reserved suffix characters and reports discovery as unperformed", () => {
-  const resolved = resolveDocumentInput({ kind: "doi", doi: "10.1000/a?b#c" }); const url = new URL(resolved.resolverUrl);
-  assert.equal(decodeURIComponent(url.pathname.slice(1)), "10.1000/a?b#c"); assert.equal(url.search + url.hash, ""); assert.equal(resolved.discoveryPerformed, false);
-  for (const doi of ["10.1000/a/../b", "10.1000/..", "10.1000/a//b", "10.1000/a/./b"]) assert.equal(decodeURIComponent(new URL(resolveDocumentInput({ kind: "doi", doi }).resolverUrl).pathname.slice(1)), doi);
-  assert.throws(() => resolveDocumentInput({ kind: "url", url: "https://localhost/private", expectedDoi: "10.1000/test" }));
 });

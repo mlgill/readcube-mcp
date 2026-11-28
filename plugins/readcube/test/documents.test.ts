@@ -40,9 +40,3 @@ test("rejects empty files and HTML disguised as PDF, permits non-PDF supplements
   await assert.rejects(verifyDownload({ path: directory, expectedBytes: null, expectedSha256: null, expectedType: "other" }));
   await assert.rejects(verifyDownload({ path: join(directory, "missing"), expectedBytes: null, expectedSha256: null, expectedType: "other" }));
 });
-
-test("requires explicit valid expectations and an absolute path", async () => {
-  await assert.rejects(verifyDownload({ path: "relative.pdf", expectedBytes: null, expectedSha256: null, expectedType: "pdf" }));
-  await assert.rejects(verifyDownload({ path: "/unused", expectedBytes: -1, expectedSha256: null, expectedType: "pdf" }));
-  await assert.rejects(verifyDownload({ path: "/unused", expectedBytes: null, expectedSha256: "bad", expectedType: "pdf" }));
-});

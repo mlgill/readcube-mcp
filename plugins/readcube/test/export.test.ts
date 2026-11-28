@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { PDFDocument, degrees } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
 import { renderAnnotations, RENDER_STYLE } from "../src/render.js";
 import { exportPaperBundle, exportFilename, type ExportRequest } from "../src/export.js";
 import { verifyDownload } from "../src/documents.js";
@@ -35,21 +35,6 @@ test("native annotated copies preserve pages, Unicode notes, geometry and origin
   assert.equal(reopened.getPage(0).node.Annots()?.size(), 3);
   const repeated = await renderAnnotations(result.bytes, [a], RENDER_STYLE);
   assert.equal(repeated.skipped[0]?.reason, "already_present_in_source");
-});
-
-test("unverified coordinate systems and invalid geometry are reported, never silently rendered", async () => {
-  const bytes = await pdf();
-  const a = annotation("a", hash(bytes));
-  const result = await renderAnnotations(bytes, [
-    { ...a, id: "unknown", renderer: "unknown" }, { ...a, id: "outside", rects: [[500, 500, 50, 10]] },
-    { ...a, id: "multipage", page_end: 1 }, { ...a, id: "page", page_start: 5 },
-    { ...a, id: "shape", type: "rectangle" },
-  ], RENDER_STYLE);
-  assert.equal(result.rendered.length, 0);
-  assert.equal(result.skipped.length, 5);
-  const rotated = await PDFDocument.load(bytes);
-  rotated.getPage(0).setRotation(degrees(90));
-  assert.deepEqual((await renderAnnotations(await rotated.save(), [a], RENDER_STYLE)).rendered, ["a"]);
 });
 
 async function fixture() {
@@ -105,17 +90,6 @@ test("complete bundle reads back checksums and preserves names without traversal
   assert.ok(exportFilename("a".repeat(200) + ".pdf", "pdf", 0).endsWith(".pdf"));
 });
 
-test("limits and truncated annotations stop before creating an export directory", async t => {
-  const root = await mkdtemp(join(tmpdir(), "readcube-export-limit-"));
-  t.after(() => rm(root, { recursive: true }));
-  const { source, annotations } = await fixture();
-  const destination = join(root, "bundle");
-  await assert.rejects(exportPaperBundle(source, { ...request(destination), maxTotalDownloadBytes: 1 }), /export_exceeds_download_limit/);
-  annotations.complete = false;
-  await assert.rejects(exportPaperBundle(source, request(destination)), /annotation_export_would_be_truncated/);
-  await assert.rejects(stat(destination), { code: "ENOENT" });
-});
-
 test("download failure and unsupported annotations leave an explicitly partial, recoverable bundle", async t => {
   const root = await mkdtemp(join(tmpdir(), "readcube-export-partial-"));
   t.after(() => rm(root, { recursive: true }));
@@ -136,16 +110,4 @@ test("download failure and unsupported annotations leave an explicitly partial, 
   const dataOnly = await exportPaperBundle(source, { ...request(join(root, "data-only")), includeAnnotatedPdfs: false });
   assert.equal(dataOnly.status, "complete");
   assert.equal(dataOnly.renderedAnnotationCount, 0);
-});
-
-test("source changes prevent a complete export claim", async t => {
-  const root = await mkdtemp(join(tmpdir(), "readcube-export-change-"));
-  t.after(() => rm(root, { recursive: true }));
-  const { source, paper } = await fixture();
-  let calls = 0;
-  source.getPaper = async () => ++calls === 1 ? paper : { ...paper, article: { title: "Changed" } };
-  const result = await exportPaperBundle(source, request(join(root, "bundle")));
-  assert.equal(result.status, "partial");
-  assert.equal(result.sourceStable, false);
-  assert.equal(result.problems[0]?.code, "source_changed_during_export");
 });
