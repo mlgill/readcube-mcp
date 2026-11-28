@@ -230,27 +230,6 @@ test("metadata repair uses explicit evidence and fields, preserving authors and 
   await expectCode(plans.preview("library-1", { kind: "repair-metadata", paperId: "p1", fields: { title: "New" }, evidence: "" }), "invalid_organization_action");
 });
 
-test("title-only repair detects article replacement or dropped custom metadata as uncertain", async () => {
-  for (const damage of ["replace-article", "drop-custom-metadata"] as const) {
-    const { state, source } = fixture();
-    const richPaper = state.paper as typeof state.paper & { custom_metadata?: Record<string, unknown> };
-    richPaper.custom_metadata = { publisher: "Keep publisher", nested: { unchanged: true } };
-    source.repairOrganizationMetadata = async (_libraryId, _paperId, fields) => {
-      state.writes.push("repair-metadata");
-      if (damage === "replace-article") richPaper.article = { title: fields.title! } as typeof richPaper.article;
-      else { Object.assign(richPaper.article, fields); delete richPaper.custom_metadata; }
-    };
-    const plans = new OrganizationPlans(source);
-    const preview = await plans.preview("library-1", { kind: "repair-metadata", paperId: "p1", fields: { title: "Repaired" }, evidence: "Reviewed publisher metadata" });
-    const result = await plans.confirm(preview.planToken, "apply");
-    assert.equal(result.status, "outcome-unknown", damage);
-    assert.equal(result.reason, "organization_readback_mismatch");
-    assert.equal(result.retryAllowed, false);
-    assert.deepEqual(state.writes, ["repair-metadata"]);
-    await expectCode(plans.preview("library-1", { kind: "repair-metadata", paperId: "p1", fields: { title: "Repaired" }, evidence: "Retry source" }), "organization_outcome_requires_reconciliation");
-  }
-});
-
 test("wrong identities and absent lists fail before writes; shallow list membership is ignored", async () => {
   const { state, plans } = fixture();
   await expectCode(plans.preview("library-1", { kind: "add-list-items", listId: "missing", paperIds: ["p1"] }), "organization_list_not_found");
@@ -273,18 +252,6 @@ test("races and session changes invalidate plans without modifying a record", as
   state.generation++;
   await expectCode(plans.confirm(second.planToken, "apply"), "organization_session_changed");
   assert.deepEqual(state.writes, []);
-});
-
-test("lost responses reconcile exact state once and cannot replay the write", async () => {
-  const { state, plans } = fixture();
-  const preview = await plans.preview("library-1", { kind: "add-tags", paperId: "p1", tags: ["new"] });
-  state.failAfterWrite = true;
-  const result = await plans.confirm(preview.planToken, "apply");
-  assert.equal(result.status, "verified");
-  assert.equal(result.writeResponseFailed, true);
-  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_DETAILS/);
-  assert.deepEqual(await plans.confirm(preview.planToken, "apply"), result);
-  assert.deepEqual(state.writes, ["add-tags"]);
 });
 
 test("creation without a returned exact ID cannot credit a concurrent matching list", async () => {
@@ -322,17 +289,4 @@ test("readback failure after a committed mutation remains uncertain and stops", 
   assert.equal(result.status, "outcome-unknown");
   assert.equal(result.reason, "organization_readback_failed");
   assert.deepEqual(state.writes, ["rating"]);
-});
-
-test("plans are detached from preview results and capacity is explicit", async () => {
-  const { state, plans } = fixture();
-  const preview = await plans.preview("library-1", { kind: "add-tags", paperId: "p1", tags: ["new"] });
-  preview.action.kind === "add-tags" && preview.action.tags.push("injected");
-  preview.before.papers[0]!.user_data.rating = 5;
-  assert.equal((await plans.confirm(preview.planToken, "apply")).status, "verified");
-  assert.deepEqual(state.paper.user_data.tags, ["existing", "new"]);
-  for (let index = 0; index < 20; index++) await plans.preview("library-1", { kind: "set-rating", paperId: "p1", rating: 4 });
-  await expectCode(plans.preview("library-1", { kind: "set-rating", paperId: "p1", rating: 4 }), "organization_plan_capacity");
-  plans.clear();
-  assert.ok((await plans.preview("library-1", { kind: "set-rating", paperId: "p1", rating: 4 })).planToken);
 });

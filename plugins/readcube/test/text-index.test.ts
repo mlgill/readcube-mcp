@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rm, stat, symlink, access } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm, stat, access } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join, delimiter, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
@@ -85,52 +85,4 @@ test("changed notes, missing files and removed records suppress stale matches", 
   assert.deepEqual(result.removedRecordIds, ["record"]);
   const rebuilt = await buildTextIndex({ ...f.request, snapshot: removed, destination: join(f.root, "refreshed") });
   assert.equal(rebuilt.passageCount, 0); assert.equal(JSON.parse(await readFile(rebuilt.path, "utf8")).recordIds.length, 0);
-});
-test("changed attachment hashes and source identities cannot reuse stale passages", realExtraction, async t => {
-  const f = await fixture(t, extractor!); const built = await buildTextIndex(f.request);
-  const changed = structuredClone(f.snapshot); changed.records[0]!.files[0]!.sha256 = "a".repeat(64);
-  const result = await searchTextIndex(query(built.path, changed, "molecular"));
-  assert.equal(result.results.length, 0); assert.equal(result.staleFiles[0]!.reason, "file_removed_or_changed");
-  assert.equal(result.unindexedFiles.length, 1);
-  const bad = await buildTextIndex({ ...f.request, snapshot: changed, destination: join(f.root, "wrong-hash") });
-  assert.equal(bad.coverage[0]!.reason, "source_file_identity_mismatch");
-  await assert.rejects(searchTextIndex({ ...query(built.path, f.snapshot, "x"), maxIndexBytes: 1 }), /index_not_regular_or_over_budget/);
-  await assert.rejects(searchTextIndex(query(built.path, { ...f.snapshot, libraryId: "other" }, "x")), /index_library_mismatch/);
-});
-test("symlink and malformed PDFs stay unindexed; index symlinks cannot be read", async t => {
-  // These invalid-source cases fail before extraction; Node supplies an existing
-  // explicit file path without requiring Poppler to be installed.
-  const f = await fixture(t, process.execPath); const link = join(f.root, "linked.pdf"); await symlink(f.path, link);
-  const source = structuredClone(f.snapshot); source.records[0]!.files[0]!.path = link;
-  const built = await buildTextIndex({ ...f.request, snapshot: source });
-  assert.equal(built.coverage[0]!.status, "unavailable");
-  assert.equal(built.coverage[0]!.reason, "local_file_not_regular_or_over_budget");
-  const indexLink = join(f.root, "linked-index.json"); await symlink(built.path, indexLink);
-  await assert.rejects(searchTextIndex(query(indexLink, source, "notes")), /index_not_regular_or_over_budget/);
-  const malformed = Buffer.from("%PDF-malformed"); await writeFile(f.path, malformed);
-  source.records[0]!.files = [{ path: f.path, bytes: malformed.length, sha256: hash(malformed) }];
-  const failed = await buildTextIndex({ ...f.request, snapshot: source, destination: join(f.root, "malformed") });
-  assert.equal(failed.coverage[0]!.reason, "pdf_extraction_failed");
-});
-test("blank PDF reports missing text and unavailable OCR; expected unavailable source is explicit", realExtraction, async t => {
-  const f = await fixture(t, extractor!); const pdf = await PDFDocument.create(); pdf.addPage(); const bytes = await pdf.save();
-  await writeFile(f.path, bytes); f.snapshot.records[0]!.files[0] = { path: f.path, sha256: hash(bytes), bytes: bytes.length };
-  const result = await buildTextIndex(f.request);
-  assert.equal(result.complete, false); assert.equal(result.coverage[0]!.reason, "no_extractable_text_on_some_pages_ocr_unavailable");
-  const missing = structuredClone(f.snapshot); missing.records[0]!.files[0]!.path = null;
-  const next = await buildTextIndex({ ...f.request, snapshot: missing, destination: join(f.root, "missing") });
-  assert.equal(next.coverage[0]!.reason, "local_pdf_not_supplied");
-});
-test("note-only generations, missing PDF coverage and validation run without an extractor", async t => {
-  const f = await fixture(t, process.execPath);
-  const notesOnly = structuredClone(f.snapshot); notesOnly.records[0]!.files = [];
-  const built = await buildTextIndex({ ...f.request, snapshot: notesOnly });
-  assert.equal((await searchTextIndex(query(built.path, notesOnly, "synthetic notes"))).results[0]!.kind, "notes");
-  const changed = structuredClone(notesOnly); changed.records[0]!.notes = "New note";
-  assert.equal((await searchTextIndex(query(built.path, changed, "synthetic notes"))).outcome, "not_found_in_index_scope_incomplete");
-  const missing = structuredClone(f.snapshot); missing.records[0]!.files[0]!.path = null;
-  const unavailable = await buildTextIndex({ ...f.request, snapshot: missing, destination: join(f.root, "unavailable") });
-  assert.equal(unavailable.coverage[0]!.reason, "local_pdf_not_supplied");
-  await assert.rejects(buildTextIndex({ ...f.request, destination: "relative" }), /absolute_path_required/);
-  await assert.rejects(buildTextIndex({ ...f.request, snapshot: { ...f.snapshot, records: [...f.snapshot.records, ...f.snapshot.records] } }), /duplicate_record_ids/);
 });

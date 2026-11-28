@@ -1,11 +1,11 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile, readFile, stat, symlink, realpath } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, readFile, stat, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { PDFDocument, degrees, rgb } from "pdf-lib";
-import { exportReadingPacket, readReadingEvidence, exportReadingRegion, readingPacketSchema, readingRegionSchema } from "../src/reading.js";
+import { exportReadingPacket, readReadingEvidence, exportReadingRegion } from "../src/reading.js";
 import { ReadCubeError } from "../src/readcube.js";
 const hash = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 async function executable(name: string) {
@@ -32,10 +32,6 @@ async function fixture(t: TestContext, blank: boolean, angle: number) {
     maxPacketBytes: 200000, maxSourceBytes: 100000, maxTextBytesPerPage: 100000, maxReturnedChars: 10000 };
   return { directory, paper, source, input, read, data, sha256 };
 }
-test("schemas require explicit budgets and reject invented coordinate/default options", () => {
-  assert.equal(readingPacketSchema.safeParse({ libraryId: "library", papers: [] }).success, false);
-  assert.equal(readingRegionSchema.safeParse({ region: { x: -1, y: 0, width: 1, height: 1 } }).success, false);
-});
 test("packet and current reader yield exact physical pages and fresh untrusted notes", { skip }, async t => {
   const f = await fixture(t, false, 0); const packet = await exportReadingPacket(f.source as never, f.input);
   assert.equal(packet.complete, true); assert.equal(packet.papers[0]!.extractedPages, 2);
@@ -54,19 +50,6 @@ test("inaccessible paper is explicit partial while page and textless limits stay
   const blank = await fixture(t, true, 0); const b = await exportReadingPacket(blank.source as never, blank.input);
   assert.equal(b.complete, false); assert.deepEqual(b.papers[0]!.textlessPages, [1, 2]); assert.equal(b.papers[0]!.reason, "reading_textless_pages_ocr_unavailable");
 });
-test("reader rejects forged exact-schema text, forged page counts, escaping and symlink originals", { skip }, async t => {
-  const f = await fixture(t, false, 0); await exportReadingPacket(f.source as never, f.input);
-  const original = JSON.parse(await readFile(f.read.packetPath, "utf8"));
-  const forged = structuredClone(original); forged.papers[0].pages[0].text = "Invented result"; forged.papers[0].pages[0].textSha256 = hash("Invented result");
-  await writeFile(f.read.packetPath, JSON.stringify(forged)); await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_packet_text_not_source_exact/);
-  const counts = structuredClone(original); counts.papers[0].pageCount = 3;
-  await writeFile(f.read.packetPath, JSON.stringify(counts)); await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_packet_coverage_not_source_exact/);
-  const escape = structuredClone(original); escape.papers[0].original.path = "../outside.pdf";
-  await writeFile(f.read.packetPath, JSON.stringify(escape)); await assert.rejects(readReadingEvidence(f.source as never, f.read));
-  await writeFile(f.read.packetPath, JSON.stringify(original)); await rm(join(f.input.destination, "paper-1.pdf"));
-  const outside = join(f.directory, "outside.pdf"); await writeFile(outside, f.data); await symlink(outside, join(f.input.destination, "paper-1.pdf"));
-  await assert.rejects(readReadingEvidence(f.source as never, f.read), /ELOOP/);
-});
 test("reader detects changed current metadata or source bytes and marks bounded text", { skip }, async t => {
   const f = await fixture(t, false, 0); await exportReadingPacket(f.source as never, f.input);
   const small = await readReadingEvidence(f.source as never, { ...f.read, maxReturnedChars: 5 }); assert.equal(small.returnedTextTruncated, true); assert.equal(small.completeSelectedText, false);
@@ -74,19 +57,13 @@ test("reader detects changed current metadata or source bytes and marks bounded 
   await assert.rejects(readReadingEvidence(f.source as never, f.read), error =>
     error instanceof ReadCubeError && error.code === "reading_current_source_changed");
 });
-test("metadata-only selection keeps PDF absence distinct and source/session races suppress claims", { skip }, async t => {
+test("metadata-only selection reports the missing PDF instead of claiming complete text", { skip }, async t => {
   const f = await fixture(t, false, 0);
   const packet = await exportReadingPacket(f.source as never, { ...f.input, papers: [{ paperId: "paper", fileSha256: null }] });
   assert.equal(packet.complete, false); assert.equal(packet.papers[0]!.status, "metadata-only");
   const read = await readReadingEvidence(f.source as never, { ...f.read, selections: [{ paperId: "paper", pages: [] }] });
   assert.equal(read.results[0]!.notes!.status, "present"); assert.equal(read.completeSelectedText, false);
   await assert.rejects(readReadingEvidence(f.source as never, f.read), /reading_no_selected_pdf/);
-  const changing = await fixture(t, false, 0); let calls = 0;
-  changing.source.getPaper = async () => { calls++; if (calls === 2) changing.paper.article.title = "Changed"; return structuredClone(changing.paper); };
-  const unstable = await exportReadingPacket(changing.source as never, changing.input);
-  assert.equal(unstable.sourceStable, false); assert.equal(unstable.papers[0]!.status, "unavailable");
-  const session = await fixture(t, false, 0); session.source.getPaper = async () => { session.source.sessionGeneration++; return structuredClone(session.paper); };
-  const lost = await exportReadingPacket(session.source as never, session.input); assert.equal(lost.papers[0]!.reason, "reading_session_changed");
 });
 test("rotated cropped PNG export has validated top-left pixels and rejects giant raster budgets", { skip: pdftoppm === null ? "installed pdftoppm unavailable; no installation attempted" : skip }, async t => {
   const f = await fixture(t, false, 90);

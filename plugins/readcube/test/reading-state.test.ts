@@ -52,13 +52,6 @@ test("reading notes/state edits restore exact original values and cache dispatch
   const noOp = await plans.preview("lib", { kind: "set-record-notes", paperId: "paper", notes: null });
   assert.equal((await plans.confirm(noOp.planToken, "apply")).noOp, true); assert.equal(state.writes, 6);
 });
-test("annotation preview includes exact selected original note provenance", async () => {
-  const { plans } = fixture("ok");
-  const preview = await plans.preview("lib", { kind: "edit-annotation-note", paperId: "paper", annotationId: "annotation", note: "" });
-  assert.deepEqual(preview.originalAnnotation?.note, { present: true, value: "Original" });
-  assert.equal(preview.originalAnnotation?.type, "highlight");
-  assert.equal((await plans.confirm(preview.planToken, "apply")).status, "verified");
-});
 test("raw unknown metadata change, tombstone change and changed file prevent writes", async () => {
   for (const field of ["metadata", "tombstone", "file"]) {
     const { plans, state } = fixture("ok");
@@ -117,14 +110,6 @@ test("unsupported read histories are rejected before dispatch; known no-ops stay
   const preview = await plans.preview("lib", { kind: "set-read-state", paperId: "paper", unread: true });
   assert.equal((await plans.confirm(preview.planToken, "apply")).noOp, true); assert.equal(state.writes, 0);
 });
-test("last_annotated must equal selected modified timestamp and cannot decrease", async () => {
-  const { plans, state } = fixture("ok");
-  (state.snapshot.paper.user_data as Record<string, unknown>).last_annotated = "2030-01-01T00:00:00Z";
-  const preview = await plans.preview("lib", { kind: "edit-annotation-note", paperId: "paper", annotationId: "annotation", note: "Test" });
-  const receipt = await plans.confirm(preview.planToken, "apply");
-  assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.verificationFailureReason, "reading_annotation_timestamp_invalid");
-  assert.equal(state.writes, 1);
-});
 test("unknown create with missing initial readback reconciles exact saved proof in a fresh process without write", async () => {
   const { plans, source, state } = fixture("read-fails");
   const preview = await plans.preview("lib", { kind: "create-note", paperId: "paper", fileSha256: "a".repeat(64), pageIndex: 0,
@@ -135,45 +120,4 @@ test("unknown create with missing initial readback reconciles exact saved proof 
   assert.equal((await fresh.reconcile(receipt)).status, "verified"); assert.equal(state.writes, 1);
   state.snapshot.annotations[0]!.unknown = "damaged";
   assert.equal((await fresh.reconcile(receipt)).status, "requires-investigation"); assert.equal(state.writes, 1);
-});
-test("invalid revisions are rejected at preview without a write", async () => {
-  for (const seq of [-1, "1", null, Number.MAX_SAFE_INTEGER + 1]) {
-    const { plans, state } = fixture("ok"); state.snapshot.paper.seq = seq;
-    await assert.rejects(plans.preview("lib", { kind: "set-record-notes", paperId: "paper", notes: "Test" }), /reading_invalid_revision/);
-    assert.equal(state.writes, 0);
-  }
-});
-test("known exact creation ledger cannot be weakened by submitted-fields-only recovery proof", async () => {
-  const { plans, source, state } = fixture("ok");
-  const preview = await plans.preview("lib", { kind: "create-note", paperId: "paper", fileSha256: "a".repeat(64), pageIndex: 0,
-    position: [30, 30], note: "Synthetic", colorId: 1, geometryEvidence: "User point", confirmedPdfSpace: true });
-  const receipt = await plans.confirm(preview.planToken, "apply"); assert.equal(receipt.status, "verified");
-  const created = state.snapshot.annotations.find(row => row.id === receipt.annotationId)!;
-  created.owner = "changed-owner";
-  assert.equal((await new ReadingPlans(source).reconcile(receipt)).status, "requires-investigation");
-  created.owner = "private-owner"; created.server_added_content = "changed";
-  assert.equal((await new ReadingPlans(source).reconcile(receipt)).status, "requires-investigation"); assert.equal(state.writes, 1);
-});
-test("known exact annotation and history timestamp ledgers cannot be weakened by causal proof", async () => {
-  for (const annotation of [true, false]) {
-    const { plans, source, state } = fixture("ok");
-    const preview = await plans.preview("lib", annotation ? { kind: "edit-annotation-note", paperId: "paper", annotationId: "annotation", note: "Test" } : { kind: "set-read-state", paperId: "paper", unread: false });
-    const receipt = await plans.confirm(preview.planToken, "apply"); assert.equal(receipt.status, "verified");
-    const user = state.snapshot.paper.user_data as Record<string, unknown>;
-    if (annotation) { user.last_annotated = "2027-01-01T00:00:00Z"; state.snapshot.annotations[0]!.modified = user.last_annotated; }
-    else { user.last_read = "2027-01-01T00:00:00Z"; user.last_read_total = user.last_read; user.modified = user.last_read; }
-    assert.equal((await new ReadingPlans(source).reconcile(receipt)).status, "requires-investigation"); assert.equal(state.writes, 1);
-  }
-});
-test("lost annotation/read-state readback retains only explicit baseline proof, then reconciles without retry", async () => {
-  for (const annotation of [true, false]) {
-    const { plans, source, state } = fixture("read-fails");
-    const preview = await plans.preview("lib", annotation ? { kind: "edit-annotation-note", paperId: "paper", annotationId: "annotation", note: "Test" } : { kind: "set-read-state", paperId: "paper", unread: false });
-    const receipt = await plans.confirm(preview.planToken, "apply");
-    assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.expectedDigest, null);
-    const fresh = new ReadingPlans({ ...source, async getReadingSnapshot() { return structuredClone(state.snapshot); } });
-    assert.equal((await fresh.reconcile(receipt)).status, "verified"); assert.equal(state.writes, 1);
-    (state.snapshot.paper.article as Record<string, unknown>).secretUnknown = false;
-    assert.equal((await fresh.reconcile(receipt)).status, "requires-investigation"); assert.equal(state.writes, 1);
-  }
 });

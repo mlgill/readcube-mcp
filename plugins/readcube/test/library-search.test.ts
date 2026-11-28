@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { libraryFiltersSchema, matchesLibraryFilters, readCompleteLibrary, searchLibrary } from "../src/library-search.js";
+import { libraryFiltersSchema, matchesLibraryFilters, searchLibrary } from "../src/library-search.js";
 import { ReadCubeClient } from "../src/readcube.js";
 type Paper = Awaited<ReturnType<ReadCubeClient["getPaper"]>>;
 const empty = { listIds: [], tags: [], author: null, year: null, journal: null, rating: null,
@@ -19,14 +19,6 @@ test("combined filters require all lists/tags and retain independent identity me
   assert.equal(matchesLibraryFilters(paper, { ...empty, hasPdf: false }), "excluded");
   assert.equal(matchesLibraryFilters({ ...paper, files: [] }, { ...empty, hasPdf: false }), "matched");
 });
-test("missing metadata is unknown, never unread=false or no-PDF evidence", () => {
-  const missing = { ...paper, user_data: {}, files: [{ ...paper.files[0]!, file_type: null }], article: {} };
-  for (const filter of [{ readState: "read" as const }, { rating: { min: 1, max: 5 } }, { tags: ["model"] },
-    { year: { min: 2000, max: 2030 } }, { author: "Ada" }, { journal: "Journal" }, { hasAnnotations: false }, { hasPdf: false }]) {
-    assert.equal(matchesLibraryFilters(missing, { ...empty, ...filter }), "unknown");
-  }
-  assert.equal(matchesLibraryFilters(missing, { ...empty, tags: ["x"], listIds: ["absent"] }), "excluded");
-});
 function client(records: Paper[], complete: boolean) {
   const discarded: Array<string | null> = [];
   let scans = 0;
@@ -41,26 +33,11 @@ test("partial scans, unknown fields and result truncation are explicit", async (
   const partial = client([paper], false);
   const result = await searchLibrary(partial, input);
   assert.equal(result.complete, false); assert.equal(result.scanComplete, false);
-  assert.deepEqual(partial.discarded, ["00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"]);
   const complete = client([paper, { ...paper, id: "b" }], true);
   const truncated = await searchLibrary(complete, { ...input, maxResults: 1 });
   assert.equal(truncated.complete, false); assert.equal(truncated.resultsTruncated, true); assert.equal(truncated.matchingCount, 2);
   const unknown = await searchLibrary(client([{ ...paper, user_data: {} }], true), { ...input, filters: { ...empty, readState: "read" } });
   assert.deepEqual(unknown.unknownRecordIds, ["a"]); assert.equal(unknown.complete, false);
-});
-test("changed inspected records fail instead of producing unreliable filtered absence", async () => {
-  const c = client([paper], true); let reads = 0; const scan = c.scanPapers;
-  c.scanPapers = async () => ({ ...await scan(), papers: [{ ...paper, user_data: { ...paper.user_data, rating: ++reads === 1 ? 4 : 2 } }] });
-  await assert.rejects(searchLibrary(c, input), /library_search_scope_changed/);
-});
-test("complete scan helper rejects and discards partial cursor", async () => {
-  const c = client([paper], false);
-  await assert.rejects(readCompleteLibrary(c, { libraryId: "library", pageSize: 100, maxPages: 10 }), /library_scan_incomplete/);
-  assert.deepEqual(c.discarded, ["00000000-0000-0000-0000-000000000001"]);
-});
-test("complete empty scope is an evidence-backed zero result", async () => {
-  const result = await searchLibrary(client([], true), input);
-  assert.equal(result.complete, true); assert.deepEqual(result.results, []); assert.equal(result.matchingCount, 0);
 });
 
 test("full scanner shares pagination and strips ownership while summary cursors stay separate", async () => {

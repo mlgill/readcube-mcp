@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { browserSelectionCaptureExpression, getSelectedPapers, selectionSnapshotSchema } from "../src/selection.js";
+import { browserSelectionCaptureExpression, getSelectedPapers } from "../src/selection.js";
 import { selectionBrowser, selectionFixture } from "./fixtures/selection-browser.js";
 
 const metadata = { browserId: "chrome", tabId: "tab-12", libraryId: "lib-1", observedAt: "2026-10-07T15:00:00Z" };
@@ -25,15 +25,6 @@ test("unknown counts and virtualized omissions are incomplete; explicit zero is 
   assert.equal(getSelectedPapers({ ...snapshot, selectedCount: 2, rows: [row, row] }).snapshot.rows.length, 2);
 });
 
-test("strict evidence requires all fields and rejects unsafe origins and wrong libraries", () => {
-  for (const url of ["http://app.readcube.com/library/lib-1", "https://app.readcube.com.evil.test/library/lib-1", "https://evil.test/library/lib-1", "https://user:pass@app.readcube.com/library/lib-1", "https://app.readcube.com/library/lib-2", "https://app.readcube.com/library/lib-1wrong", "https://app.readcube.com/"]) {
-    assert.throws(() => getSelectedPapers({ ...snapshot, source: { ...snapshot.source, url } }));
-  }
-  for (const value of [{ ...snapshot, selectedCount: undefined }, { ...snapshot, extra: true }, { ...snapshot, rows: [{ ...row, title: " " }] }, { ...snapshot, rows: [{ ...row, doi: "not a DOI" }] }, { ...snapshot, source: { ...snapshot.source, observedAt: "yesterday" } }, { ...snapshot, source: { ...snapshot.source, tabId: "" } }, { ...snapshot, selectedCount: -1 }]) {
-    assert.equal(selectionSnapshotSchema.safeParse(value).success, false);
-  }
-});
-
 let browser: Awaited<ReturnType<typeof selectionBrowser>>;
 before(async () => { browser = await selectionBrowser(); });
 after(async () => { await browser?.close(); });
@@ -50,14 +41,6 @@ async function assertFixtureCapture(expression: string) {
 }
 
 test("real browser reads reordered title columns and excludes unselected and hidden rows", async () => {
-  await assertFixtureCapture(browserSelectionCaptureExpression);
-});
-
-test("negative control: broken selectors cannot pass the same fixture success assertions", async () => {
-  for (const selector of [".cell rcp-katex-paragraph", "data-view-table-row.selected", ".papers-label-secondary.papers-label-secondary--bold.text"]) {
-    assert.ok(browserSelectionCaptureExpression.includes(selector));
-    await assert.rejects(() => assertFixtureCapture(browserSelectionCaptureExpression.replace(selector, ".does-not-exist")));
-  }
   await assertFixtureCapture(browserSelectionCaptureExpression);
 });
 

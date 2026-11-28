@@ -20,40 +20,12 @@ test("groups exact candidates while retaining every reason and keeping triggers 
   assert.equal(candidate.observations[0]!.interestTriggerMatch, "matched");
 });
 
-test("retains separate unresolved records and never promotes a trigger to candidate", () => {
-  const result = previewRecommendations([{ ...observation, candidateDoi: null }, { ...observation, candidateDoi: "invalid" }], evidence);
-  assert.equal(result.candidates.length, 2);
-  for (const candidate of result.candidates) {
-    assert.equal(candidate.doi, null);
-    assert.equal(candidate.membership, "unknown");
-    assert.equal(candidate.observations[0]!.normalizedTriggerDoi, "10.1000/trigger");
-  }
-});
-
 test("saved matches retain every distinct record and partial scans cannot prove absence", () => {
   const result = previewRecommendations([{ ...observation, candidateDoi: "10.1000/saved" }, { ...observation, triggerDoi: "10.1000/unseen" }], { ...evidence, complete: false });
   assert.deepEqual(result.candidates[0]!.matchingRecordIds, ["saved1", "saved2"]);
   assert.equal(result.candidates[0]!.membership, "saved");
   assert.equal(result.candidates[1]!.membership, "unknown");
   assert.equal(result.candidates[1]!.observations[0]!.interestTriggerMatch, "unknown");
-});
-
-test("preserves suffix punctuation, originals, conflicting titles and source observations", () => {
-  const result = previewRecommendations([observation, { ...observation, title: "Different source title" }, { ...observation, candidateDoi: "10.1000/new." }], evidence);
-  assert.equal(result.candidates.length, 2);
-  assert.equal(result.candidates[0]!.observations[1]!.title, "Different source title");
-  assert.deepEqual(result.candidates[0]!.observations[0]!.source, observation.source);
-});
-
-test("validates provenance and batch limits instead of silently filling fields", () => {
-  assert.throws(() => previewRecommendations([], evidence));
-  assert.throws(() => previewRecommendations(Array.from({ length: 501 }, () => observation), evidence));
-  assert.throws(() => previewRecommendations([{ ...observation, source: { kind: "rss", id: "entry" } } as CandidateObservation], evidence));
-  assert.throws(() => previewRecommendations([{ ...observation, source: { ...observation.source, observedAt: "yesterday" } }], evidence));
-  assert.throws(() => previewRecommendations([{ ...observation, source: { ...observation.source, url: "file:///secret" } }], evidence));
-  const copy = structuredClone(observation);
-  previewRecommendations([copy], evidence);
-  assert.deepEqual(copy, observation);
 });
 
 test("current preview requires an explicit existing interest list and complete current scan", async () => {

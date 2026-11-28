@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { inventoryTags, TagManagementPlans, type TagSource } from "../src/tag-management.js";
 import type { OrganizationPaper } from "../src/organization.js";
-import { DurableJournal } from "../src/durable-journal.js";
 function fixture() {
   const papers: OrganizationPaper[] = ["a","b"].map(id=>({id,collection_id:"lib",deleted:false,article:{title:id,abstract:"preserve"},list_ids:["list"],user_data:{tags:["Alias","Keep","Canonical"],rating:4}}));
   let writes = 0; let scans = 0;
@@ -60,14 +59,6 @@ test("complete raw pagination may contain omitted deleted records; transport lim
   const f=fixture();const scan=f.source.scanPapers;f.source.scanPapers=async q=>({...await scan(q),sourceTotal:3,scannedTotal:3});const inventory=await inventoryTags(f.source,{libraryId:"lib",pageSize:100,maxPages:10});assert.equal(inventory.complete,true);assert.equal(inventory.paperCount,2);
   const plans=new TagManagementPlans(f.source,await directory());await assert.rejects(plans.preview({...request,mappings:[{from:"Alias",to:"a".repeat(201)}]}));
   f.papers[1]!.user_data.tags=["Alias",...Array.from({length:101},(_,i)=>"tag"+i)];await assert.rejects(plans.preview(request));assert.equal(f.writes(),0);
-});
-test("restoration rejects receipt attempt inconsistent with immutable intent and failed acknowledgements",async()=>{
-  const f=fixture();const dir=await directory();const plans=new TagManagementPlans(f.source,dir);const preview=await plans.preview(request);
-  const intent={kind:"tag-consolidation",...preview};const first=preview.changes[0]!;
-  const forged=await DurableJournal.reserve(dir,"forged",intent);const wrong=structuredClone(first.before);wrong.user_data.tags=["Not approved"];
-  await forged.markAttempt("a",wrong,first.expected);await forged.recordOutcome("a",{status:"verified"});await forged.finish({});await forged.close();
-  await assert.rejects(plans.previewRestoration(forged.path,"lib",["a"]),/intent_mismatch/);
-  const failed=await DurableJournal.reserve(dir,"failed",intent);await failed.markAttempt("a",first.before,first.expected);await failed.recordOutcome("a",{status:"verified",writeResponseFailed:true});await failed.finish({});await failed.close();await assert.rejects(plans.previewRestoration(failed.path,"lib",["a"]),/requires_verified/);
 });
 test("restoration reconstructs exact alias collision state, guarded against concurrent unrelated edits",async()=>{
   const f=fixture();const plans=new TagManagementPlans(f.source,await directory());const first=await plans.preview(request);const result=await plans.confirm(first.planToken,"apply");

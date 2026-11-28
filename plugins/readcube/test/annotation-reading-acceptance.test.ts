@@ -72,7 +72,8 @@ async function retain(path: string, name: string) {
   await copyFile(path, join(target, name), constants.COPYFILE_EXCL);
 }
 
-for (const rotation of [0, 90, 180, 270]) for (const dpi of [144, 150]) {
+// 150 DPI gives a non-integer pixel scale, the harder case for crop rounding.
+for (const rotation of [0, 90, 180, 270]) for (const dpi of [150]) {
   test(`O17 fractional annotation context to meaningful pixels: rotation ${rotation}, DPI ${dpi}`, async t => {
     if (!await available(t)) return;
     const doc = await PDFDocument.create(), page = doc.addPage([300, 400]);

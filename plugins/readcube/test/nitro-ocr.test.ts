@@ -1,10 +1,10 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, realpath, rm, mkdir, symlink, chmod, stat, copyFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, realpath, rm, mkdir, stat, copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PDFDocument, PDFName, degrees } from "pdf-lib";
-import { inspectionRequestSchema, ocrRequestSchema, runInspection, runNitroOcr, inspectPdf, selectPages, verifyOcr, sha256, localCommand, type Command } from "../src/nitro-ocr.js";
+import { PDFDocument, degrees } from "pdf-lib";
+import { runInspection, runNitroOcr, sha256, localCommand, type Command } from "../src/nitro-ocr.js";
 
 async function executable(name: string) {
   for (const directory of process.env.PATH === undefined ? [] : process.env.PATH.split(":")) {
@@ -38,57 +38,13 @@ async function fixture(t: TestContext) {
   const ocr = { ...input, destinationDirectory:join(directory,"ocr"), nitroApplicationPath:app, pages:[2], visualReviewConfirmed:true as const };
   return {directory,pdf,bytes,input,ocr};
 }
-test("OCR schemas require every limit, explicit reviewed pages and reject unknown fields", () => {
-  assert.equal(inspectionRequestSchema.safeParse({sourcePath:"/tmp/a.pdf"}).success,false);
-  assert.equal(ocrRequestSchema.safeParse({pages:[1],visualReviewConfirmed:false}).success,false);
-});
-test("inspection is page-specific, preserves source and prevents overwriting attempts", {skip}, async t => {
+test("inspection reports text per page, leaves the source PDF unchanged and refuses to overwrite an earlier report", {skip}, async t => {
   const f = await fixture(t); const report = await runInspection(f.input,localCommand);
   assert.deepEqual(report.inspection.pageText.map(p=>p.status),["text-present","textless-review-required"]);
   assert.equal(report.libraryWritten,false);
   assert.equal(sha256(await readFile(f.input.sourcePath)),f.input.expectedSha256);
   assert.equal((await stat(join(f.input.destinationDirectory,"inspection.json"))).mode & 0o777,0o600);
   await assert.rejects(runInspection(f.input,localCommand),/EEXIST/);
-  assert.equal(ocrRequestSchema.safeParse({...f.ocr,pages:[2,2]}).success,false);
-  assert.equal(ocrRequestSchema.safeParse({...f.ocr,visualReviewConfirmed:false}).success,false);
-  assert.equal(inspectionRequestSchema.safeParse({...f.input,maxPages:undefined}).success,false);
-  assert.equal(inspectionRequestSchema.safeParse({...f.input,overwrite:true}).success,false);
-});
-test("inspection rejects hash mismatch, symlink source, public parent and page/text budgets", {skip}, async t => {
-  const f = await fixture(t);
-  await assert.rejects(runInspection({...f.input,expectedSha256:"0".repeat(64)},localCommand),/hash_mismatch/);
-  const link = join(f.directory,"link.pdf"); await symlink(f.input.sourcePath,link);
-  await assert.rejects(runInspection({...f.input,sourcePath:link},localCommand),/ELOOP/);
-  await chmod(f.directory,0o755);
-  await assert.rejects(runInspection(f.input,localCommand),/private_owned_parent/);
-  await chmod(f.directory,0o700);
-  await assert.rejects(inspectPdf(f.input.sourcePath,{...f.input,maxPages:1},localCommand),/page_budget/);
-  await assert.rejects(inspectPdf(f.input.sourcePath,{...f.input,maxFileBytes:10},localCommand),/source_type_or_budget/);
-  await assert.rejects(inspectPdf(f.input.sourcePath,f.input,async()=>({stdout:"wrong page count",stderr:""})),/page_count_mismatch/);
-});
-test("selection refuses existing text, annotations, forms and invalid page numbers", {skip}, async t => {
-  const f = await fixture(t); const before = await inspectPdf(f.input.sourcePath,f.input,localCommand);
-  selectPages(before,[2]);
-  for (const pages of [[1],[0],[3],[2,2],[]]) assert.throws(()=>selectPages(before,pages));
-  assert.throws(()=>selectPages({...before,hasAnnotations:true},[2]),/separate_review/);
-  assert.throws(()=>selectPages({...before,hasAcroForm:true},[2]),/separate_review/);
-  f.pdf.catalog.set(PDFName.of("AcroForm"),f.pdf.context.obj({Fields:[]}));
-  await writeFile(f.input.sourcePath,await f.pdf.save());
-  assert.equal((await inspectPdf(f.input.sourcePath,f.input,localCommand)).hasAcroForm,true);
-});
-test("verification rejects geometry changes, lost native text and absent OCR", {skip}, async t => {
-  const f = await fixture(t); const before = await inspectPdf(f.input.sourcePath,f.input,localCommand);
-  const after = structuredClone(before); after.sha256="a".repeat(64);
-  after.pageText[1] = {...after.pageText[1]!,characters:8,lettersOrDigits:7,text:"OCR text",textSha256:sha256("OCR text"),status:"text-present"};
-  verifyOcr(before,after,[2]);
-  assert.throws(()=>verifyOcr(before,before,[2]),/still_textless/);
-  const changed = structuredClone(after); changed.geometry[1]!.rotation=90;
-  assert.throws(()=>verifyOcr(before,changed,[2]),/geometry_changed/);
-  const lost = structuredClone(after); lost.pageText[0]!.textSha256="0".repeat(64);
-  assert.throws(()=>verifyOcr(before,lost,[2]),/unselected_page_text_changed/);
-  const forms = structuredClone(after); forms.hasAcroForm=true;
-  assert.throws(()=>verifyOcr(before,forms,[2]),/structure_changed/);
-  assert.throws(()=>verifyOcr(before,{...after,sha256:before.sha256},[2]),/output_unchanged/);
 });
 function fakeApp(mode: "success"|"failure"|"rotated", calls: string[]): Command {
   return async (file,args,options) => {

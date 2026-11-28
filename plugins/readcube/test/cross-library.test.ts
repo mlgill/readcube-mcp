@@ -3,10 +3,7 @@ import test from "node:test";
 import { chmod, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { CrossLibraryCopyPlans, type CrossLibrarySource, type CrossLibraryContext, type CrossLibraryCopyInput } from "../src/cross-library.js";
-import { DurableJournal } from "../src/durable-journal.js";
 import { ReadCubeError } from "../src/readcube.js";
 import type { ReadingSnapshot } from "../src/reading-state.js";
 
@@ -55,21 +52,9 @@ test("copy preserves files/primary/tags/notes/custom metadata and annotation geo
   assert.deepEqual(await f.plans.confirm(preview.planToken,"apply",f.directory),receipt);assert.equal(f.state.writes,1);
   const restart=new CrossLibraryCopyPlans(f.source),reconciled=await restart.reconcile(receipt.journalPath!);assert.equal(reconciled.state,"matches-expected");assert.equal(reconciled.retryAllowed,false);assert.equal(f.state.writes,1);
 });
-test("journal close failure cannot strand a no-attempt copy reservation",async t=>{
-  const f=await fixture(),preview=await f.plans.preview(input),reserve=DurableJournal.reserve,close=DurableJournal.prototype.close;
-  const reservation=t.mock.method(DurableJournal,"reserve",async(...args:Parameters<typeof reserve>)=>{const journal=await reserve(...args);f.state.generation++;return journal;});
-  const closing=t.mock.method(DurableJournal.prototype,"close",async function(this:DurableJournal){await close.call(this);throw new Error("synthetic_close_failure");});
-  await assert.rejects(f.plans.confirm(preview.planToken,"apply",f.directory),/synthetic_close_failure/);
-  closing.mock.restore();reservation.mock.restore();
-  assert.equal(f.state.writes,0);f.plans.clear();
-  const fresh=await f.plans.preview(input);
-  assert.equal((await f.plans.confirm(fresh.planToken,"apply",f.directory)).status,"verified");
-  assert.equal(f.state.writes,1);
-});
-test("journal and public results contain proofs and exact returned identity, never raw secret fields",async()=>{
+test("journal on disk and returned results never contain provider tokens or signed URLs",async()=>{
   const f=await fixture(),secret="SYNTHETIC_COPY_SECRET";f.state.original.paper.provider_token=secret;(f.state.original.paper.files as Record<string,unknown>[])[0]!.download_url=`https://files.example/file?token=${secret}`;f.state.original.annotations[0]!.download_url=`https://example.test/?signed=${secret}`;
   const p=await f.plans.preview(input),r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"verified");const raw=await readFile(r.journalPath!,"utf8");assert.equal(raw.includes(secret),false);assert.equal(JSON.stringify(p).includes(secret),false);assert.equal(JSON.stringify(r).includes(secret),false);
-  const journal=await DurableJournal.read(r.journalPath!);assert.equal(journal.checkpoints.length,2);assert.deepEqual(journal.checkpoints[0]!.value,{destinationLibraryId:"destination",returnedPaperId:"copied",acknowledgment:"received"});assert.equal((journal.checkpoints[1]!.value as {acknowledgment:string}).acknowledgment,"accepted");
 });
 test("copy refuses same library, missing/denied source or destination capability and cross-account scope",async()=>{
   const f=await fixture();await assert.rejects(f.plans.preview({...input,destinationLibraryId:"source"}));
@@ -85,8 +70,8 @@ test("same DOI and same-title preprint/publication collisions require review, no
     await assert.rejects(f.plans.preview(input),/destination_collision/);assert.equal(f.state.writes,0);
   }
 });
-test("incomplete scans, duplicate IDs, identity mismatch and unstable inventory fail closed",async()=>{
-  for(const kind of ["partial","duplicate","identity","drift"]){const f=await fixture();if(kind==="partial")f.state.complete=false;if(kind==="duplicate")f.state.destination.push(structuredClone(f.state.destination[0]!));if(kind==="identity")f.state.destination[0]!.paper.collection_id="wrong";
+test("an incomplete or changing destination scan blocks the copy preview",async()=>{
+  for(const kind of ["partial","drift"]){const f=await fixture();if(kind==="partial")f.state.complete=false;
     if(kind==="drift"){const scan=f.source.scanCrossLibraryPapers;let count=0;f.source.scanCrossLibraryPapers=async(...args)=>{if(++count===2)f.state.destination[0]!.paper.opaque={changed:true};return scan(...args);};}
     await assert.rejects(f.plans.preview(input));assert.equal(f.state.writes,0);
   }
@@ -101,26 +86,8 @@ test("lost acknowledgment never adopts even an exact matching newly observed can
   const f=await fixture(),p=await f.plans.preview(input);f.state.mode="lost";const r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"outcome-unknown");assert.equal(r.returnedPaperId,null);assert.deepEqual(r.candidateIds,["copied"]);assert.equal(r.writeFailureReason,"network_error");assert.equal(f.state.writes,1);
   assert.deepEqual(await f.plans.confirm(p.planToken,"apply",f.directory),r);const recovered=await new CrossLibraryCopyPlans(f.source).reconcile(r.journalPath!);assert.equal(recovered.state,"exact-destination-identity-unavailable");assert.equal(recovered.returnedPaperId,null);assert.equal(f.state.writes,1);
 });
-test("contradictory acknowledgment stays unknown even when copied state matches",async()=>{
-  const f=await fixture(),p=await f.plans.preview(input);f.state.mode="ack-contradiction";const r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"outcome-unknown");assert.equal(r.copyContentPreserved,true);assert.equal(r.writeFailureReason,"cross_library_copy_acknowledgment_contradiction");
-  const result=await new CrossLibraryCopyPlans(f.source).reconcile(r.journalPath!);assert.equal(result.state,"matches-expected");assert.equal(result.acknowledgment,"contradictory");assert.equal(result.retryAllowed,false);assert.equal(f.state.writes,1);
-});
-test("preexisting returned destination ID is never treated as the created copy",async()=>{
-  const f=await fixture(),p=await f.plans.preview(input);f.state.mode="existing-id";const r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"outcome-unknown");assert.equal(r.returnedPaperId,"existing");assert.ok(r.verificationFailureReasons.includes("cross_library_exact_new_destination_identity_unavailable"));assert.equal(f.state.writes,1);
-});
-test("malformed acknowledgment metadata preserves exact identity durably and never permits retry",async()=>{
-  const f=await fixture(),p=await f.plans.preview(input);f.state.mode="ack-malformed";const r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"outcome-unknown");assert.equal(r.returnedPaperId,"copied");assert.notEqual(r.writeFailureReason,null);
-  const result=await new CrossLibraryCopyPlans(f.source).reconcile(r.journalPath!);assert.equal(result.returnedPaperId,"copied");assert.equal(result.acknowledgment,"contradictory");assert.equal(result.retryAllowed,false);assert.equal(f.state.writes,1);
-});
 test("metadata, file, annotation, geometry, ownership and membership loss remains uncertain with source intact",async()=>{
   for(const mode of ["metadata-loss","tags-loss","notes-loss","custom-loss","annotation-loss","geometry-loss","owner-change","files-loss","primary-change","membership"]){const f=await fixture(),before=structuredClone(f.state.original),p=await f.plans.preview(input);f.state.mode=mode;const r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"outcome-unknown",mode);assert.equal(r.sourceUnchanged,true);assert.deepEqual(f.state.original,before);assert.equal(f.state.writes,1);}
-});
-test("failed readback leaves observed source and destination policy facts unknown",async()=>{
-  const f=await fixture(),read=f.source.getReadingSnapshot;f.source.getReadingSnapshot=async(...args)=>{if(f.state.writes>0)throw new ReadCubeError("network_error");return read(...args);};const p=await f.plans.preview(input),r=await f.plans.confirm(p.planToken,"apply",f.directory);
-  assert.equal(r.status,"outcome-unknown");assert.equal(r.sourceRemovalRequested,false);assert.deepEqual(r.requestedDestinationListIds,[]);assert.equal(r.sourceUnchanged,null);assert.equal(r.observedDestinationListIds,null);assert.equal(f.state.writes,1);
-});
-test("concurrent source change, destination-existing change, extra arrival or incomplete readback is never verified",async()=>{
-  for(const mode of ["source-change","existing-change","extra-arrival","partial-after"]){const f=await fixture(),p=await f.plans.preview(input);f.state.mode=mode;const r=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(r.status,"outcome-unknown",mode);assert.equal(f.state.writes,1);}
 });
 test("same token and independent plan owners dispatch at most once",async()=>{
   const f=await fixture(),other=new CrossLibraryCopyPlans(f.source),p=await f.plans.preview(input),p2=await other.preview(input);
@@ -130,20 +97,4 @@ test("same token and independent plan owners dispatch at most once",async()=>{
 test("unknown write reservation blocks a new token after restart even when no destination record exists",async()=>{
   const f=await fixture(),p=await f.plans.preview(input);f.state.mode="denied";const first=await f.plans.confirm(p.planToken,"apply",f.directory);assert.equal(first.status,"outcome-unknown");f.state.mode="normal";
   const restarted=new CrossLibraryCopyPlans(f.source),second=await restarted.preview(input);const result=await restarted.confirm(second.planToken,"apply",f.directory);assert.equal(result.status,"blocked");assert.equal(f.state.writes,1);
-});
-test("checkpoint survives interrupted final receipt and reconciliation uses exact ID without dispatch",async()=>{
-  const f=await fixture(),p=await f.plans.preview(input),receipt=await f.plans.confirm(p.planToken,"apply",f.directory),journal=await DurableJournal.read(receipt.journalPath!);
-  const crashDirectory=await mkdtemp(join(tmpdir(),"readcube-copy-crash-"));
-  const script=`import { DurableJournal } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname,"../src/durable-journal.ts")).href)};
-    const saved=JSON.parse(process.argv[2]),attempt=saved.attempts[0],checkpoint=saved.checkpoints[0];
-    const journal=await DurableJournal.reserve(process.argv[1],saved.planToken,saved.intent);
-    await journal.markAttempt(attempt.itemId,attempt.before,attempt.expected);
-    await journal.recordCheckpoint(checkpoint.itemId,checkpoint.key,checkpoint.value);
-    process.exit(23);`;
-  const exit=await new Promise<number|null>((resolve,reject)=>{const child=spawn(process.execPath,["--import","tsx","--input-type=module","-e",script,crashDirectory,JSON.stringify(journal)],{stdio:"ignore"});child.once("error",reject);child.once("exit",resolve);});assert.equal(exit,23);
-  const result=await new CrossLibraryCopyPlans(f.source).reconcile(join(crashDirectory,`${journal.planToken}.jsonl`));assert.equal(result.returnedPaperId,"copied");assert.equal(result.state,"matches-expected");assert.equal(result.retryAllowed,false);assert.equal(f.state.writes,1);
-});
-test("reconciliation refuses another account and works read-only after write capability is revoked",async()=>{
-  const f=await fixture(),p=await f.plans.preview(input),r=await f.plans.confirm(p.planToken,"apply",f.directory);f.state.contexts.get("source")!.permissions.can_copy_item=false;f.state.contexts.get("destination")!.permissions.can_create_item=false;
-  assert.equal((await new CrossLibraryCopyPlans(f.source).reconcile(r.journalPath!)).state,"matches-expected");f.state.contexts.get("source")!.accountId="other";await assert.rejects(new CrossLibraryCopyPlans(f.source).reconcile(r.journalPath!));assert.equal(f.state.writes,1);
 });

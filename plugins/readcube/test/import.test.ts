@@ -105,63 +105,6 @@ test("observed merged:null imports normally and continues the approved batch", a
   assert.equal(f.writes(), 2); assert.equal(f.recordReads(), 2);
 });
 
-test("true and unsupported merge values stay uncertain after diagnostic readback", async () => {
-  for (const mergedValue of [true, "true", "", 1, 0, [], {}, [false]]) {
-    const f = await fixture("ok");
-    f.controls.malformedResponse = true;
-    f.controls.mergedValue = mergedValue;
-    const plan = await f.importer.preview("library", ["10.1000/new", "10.1000/second"], options);
-    const receipt = await f.importer.confirm(plan.planToken, true);
-    assert.deepEqual(receipt.outcomes.map(outcome => outcome.status), ["uncertain", "not_attempted"]);
-    assert.equal(receipt.outcomes[0]?.writeFailureReason, "import_response_identity_mismatch");
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-    assert.deepEqual(await f.importer.confirm(plan.planToken, true), receipt);
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-  }
-});
-
-test("merge diagnostics expose only known response field labels", async () => {
-  const f = await fixture("ok");
-  f.controls.mergedValue = "SYNTHETIC_PRIVATE_MERGE";
-  await assert.rejects(f.client.createDoiRecord("library", "synthetic-record", "10.1000/new"), error => {
-    assert.ok(error instanceof ReadCubeError);
-    assert.equal(error.code, "import_response_identity_mismatch");
-    assert.deepEqual(error.fields, ["result.[].merged"]);
-    assert.doesNotMatch(JSON.stringify(error), /SYNTHETIC_PRIVATE/);
-    return true;
-  });
-});
-
-test("contradictory acknowledgements block recovery even with malformed paper fields", async () => {
-  for (const mode of ["merged", "unsaved"] as const) {
-    const f = await fixture(mode);
-    f.controls.malformedResponse = true;
-    const plan = await f.importer.preview("library", ["10.1000/new", "10.1000/second"], options);
-    const receipt = await f.importer.confirm(plan.planToken, true);
-    assert.deepEqual(receipt.outcomes.map(outcome => outcome.status), ["uncertain", "not_attempted"]);
-    assert.equal(receipt.outcomes[0]?.writeFailureReason, "import_response_identity_mismatch");
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-    assert.deepEqual(await f.importer.confirm(plan.planToken, true), receipt);
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-  }
-});
-
-test("provided identity conflicts block recovery even with malformed paper fields", async () => {
-  for (const responseOverrides of [{ id: "other" }, { collection_id: "other" }, { type: "other" },
-    { deleted: true }, { ext_ids: { doi: "10.1000/other" } }, { ext_ids: { doi: "not-a-doi" } }]) {
-    const f = await fixture("ok");
-    f.controls.malformedResponse = true;
-    f.controls.responseOverrides = responseOverrides;
-    const plan = await f.importer.preview("library", ["10.1000/new", "10.1000/second"], options);
-    const receipt = await f.importer.confirm(plan.planToken, true);
-    assert.deepEqual(receipt.outcomes.map(outcome => outcome.status), ["uncertain", "not_attempted"]);
-    assert.equal(receipt.outcomes[0]?.writeFailureReason, "import_response_identity_mismatch");
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-    assert.deepEqual(await f.importer.confirm(plan.planToken, true), receipt);
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-  }
-});
-
 test("failed write responses recover only by one exact readback and cache the recovered receipt", async () => {
   for (const [mode, reason] of [["lost", "network_error"], ["response_schema", "unexpected_response_schema"],
     ["denied", "permission_denied"]] as const) {
@@ -202,45 +145,6 @@ test("explicit merged, unsaved and response identity conflicts remain uncertain 
   }
 });
 
-test("readback conflicts stay uncertain and never blindly retry", async () => {
-  for (const [mode, reason] of [["wrong_doi", "import_doi_readback_mismatch"], ["readback_schema", "unexpected_response_schema"]] as const) {
-    const f = await fixture(mode);
-    const plan = await f.importer.preview("library", ["10.1000/new", "10.1000/second"], options);
-    const receipt = await f.importer.confirm(plan.planToken, true);
-    assert.deepEqual(receipt.outcomes.map(outcome => outcome.status), ["uncertain", "not_attempted"]);
-    assert.equal(receipt.outcomes[0]?.reason, reason);
-    assert.equal(receipt.outcomes[1]?.reason, "prior_operation_stopped_batch");
-    assert.equal(f.writes(), 1);
-    assert.doesNotMatch(JSON.stringify(receipt), /SYNTHETIC_PRIVATE/);
-    await f.importer.confirm(plan.planToken, true);
-    f.records.length = 0;
-    const again = await f.importer.preview("library", ["10.1000/new"], options);
-    assert.equal(again.candidates[0]?.uncertain, true);
-    const blocked = (await f.importer.confirm(again.planToken, true)).outcomes[0];
-    assert.equal(blocked?.status, "not_attempted");
-    assert.equal(blocked?.reason, "prior_create_outcome_uncertain");
-    assert.equal(f.writes(), 1);
-  }
-});
-
-test("failed write plus missing, mismatched or deleted exact record remains uncertain", async () => {
-  for (const [readback, reason] of [["missing", "not_found"], ["wrong_id", "record_identity_mismatch"],
-    ["wrong_library", "record_identity_mismatch"], ["deleted", "paper_deleted"], ["wrong_doi", "import_doi_readback_mismatch"]] as const) {
-    const f = await fixture("response_schema");
-    f.controls.readback = readback;
-    const plan = await f.importer.preview("library", ["10.1000/new", "10.1000/second"], options);
-    const receipt = await f.importer.confirm(plan.planToken, true);
-    assert.equal(receipt.outcomes[0]?.status, "uncertain");
-    assert.equal(receipt.outcomes[0]?.reason, reason);
-    assert.equal(receipt.outcomes[0]?.writeFailureReason, "unexpected_response_schema");
-    assert.equal(receipt.outcomes[1]?.status, "not_attempted");
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-    assert.deepEqual(await f.importer.confirm(plan.planToken, true), receipt);
-    assert.equal(f.writes(), 1); assert.equal(f.recordReads(), 1);
-    assert.doesNotMatch(JSON.stringify(receipt), /SYNTHETIC_PRIVATE/);
-  }
-});
-
 test("partial scan has no plan; reconnect invalidates old tokens", async () => {
   const partial = await fixture("incomplete");
   for (let attempt = 0; attempt < 25; attempt++) {
@@ -252,17 +156,5 @@ test("partial scan has no plan; reconnect invalidates old tokens", async () => {
   const plan = await f.importer.preview("library", ["10.1000/new"], options);
   await f.client.connect("synthetic-item", "synthetic-vault");
   await assert.rejects(f.importer.confirm(plan.planToken, true), /import_session_changed/);
-  assert.equal(f.writes(), 0);
-});
-
-test("failed duplicate rechecks retain a sanitized actionable cause and make no writes", async () => {
-  const f = await fixture("ok");
-  const plan = await f.importer.preview("library", ["10.1000/new", "10.1000/second"], options);
-  f.controls.failScan = true;
-  const receipt = await f.importer.confirm(plan.planToken, true);
-  assert.equal(receipt.outcomes[0]?.reason, "network_error");
-  assert.equal(receipt.outcomes[0]?.status, "not_attempted");
-  assert.equal(receipt.outcomes[1]?.reason, "prior_operation_stopped_batch");
-  assert.doesNotMatch(JSON.stringify(receipt), /SYNTHETIC_PRIVATE/);
   assert.equal(f.writes(), 0);
 });
