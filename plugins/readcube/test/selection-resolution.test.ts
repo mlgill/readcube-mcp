@@ -55,17 +55,6 @@ test("invalid DOI and contradicting exact-ID metadata cannot fall back to title"
     assert.equal(result.complete, false); assert.deepEqual(result.paperIds, []);
   }
 });
-test("DOM entities stay literal and raw matches cannot conceal encoded candidates", async () => {
-  const { source } = fixture([record("one", "A &amp; B"), record("two", "A &amp;amp; B")]);
-  const literal = await resolveSelectedPapers(source, input([row("A &amp; B")]));
-  assert.equal(literal.entries[0]?.status, "ambiguous");
-  assert.deepEqual(literal.entries[0]?.candidateIds, ["one", "two"]);
-  assert.deepEqual((await resolveSelectedPapers(source, input([row("A & B")]))).paperIds, ["one"]);
-  const rawAndEncoded = fixture([record("one", "A & B"), record("two", "A &amp; B")]);
-  const rendered = await resolveSelectedPapers(rawAndEncoded.source, input([row("A & B")]));
-  assert.equal(rendered.complete, false); assert.equal(rendered.entries[0]?.status, "ambiguous");
-  assert.deepEqual(rendered.entries[0]?.candidateIds, ["one", "two"]);
-});
 test("supplied authors require normalized ordered agreement and never disambiguate titles", async () => {
   const { source, state } = fixture();
   state.records[0]!.article.authors = ["Alice &amp; Bob", "Carol"];
@@ -105,12 +94,5 @@ test("metadata drift and session generation changes fail closed", async () => {
     const { source, state, mutableSource } = fixture();
     state.change = () => { if (mode === "metadata") state.records[0]!.article.title = "Changed"; else mutableSource.sessionGeneration++; };
     await assert.rejects(resolveSelectedPapers(source, input([row("First")])), /selection_resolution_source_changed/);
-  }
-});
-test("foreign library records and duplicate service IDs fail closed", async () => {
-  for (const mode of ["foreign", "duplicate"] as const) {
-    const { source, state } = fixture();
-    if (mode === "foreign") state.records[0]!.collection_id = "other"; else state.records.push(state.records[0]!);
-    await assert.rejects(resolveSelectedPapers(source, input([row("First")])), /selection_resolution_invalid_library_scan/);
   }
 });

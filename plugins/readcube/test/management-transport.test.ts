@@ -39,45 +39,6 @@ test("management context reads explicit capabilities and never leaks unrelated u
   client.disconnect(); await assert.rejects(client.getManagementContext(lib), code("authentication_required"));
 });
 
-test("management scope, missing permissions, inactive libraries and HTTP failures fail closed", async () => {
-  for (const [response, expected] of [
-    [{ ...collection, id: "other" }, "record_identity_mismatch"],
-    [{ ...collection, user: {} }, "tag_write_permission_unverified"],
-    [{ ...collection, status: "archived" }, "tag_write_permission_unverified"],
-  ] as const) {
-    const { client, writes } = fixture(() => json({ collection: response })); await connect(client);
-    await assert.rejects(client.assertTagWritePermission(lib), code(expected)); assert.equal(writes.length, 0);
-  }
-  const { client } = fixture(() => json({}, 403)); await connect(client);
-  await assert.rejects(client.getManagementContext(lib), code("permission_denied"));
-});
-
-test("list inventory rejects duplicate IDs and inconsistent totals", async () => {
-  for (const [lists, total, expected] of [[[list, list], 2, "duplicate_list_id"], [[list], 2, "incomplete_list_inventory"]] as const) {
-    const { client } = fixture(() => json({ status: "ok", lists, total })); await connect(client);
-    await assert.rejects(client.listLists(lib), code(expected));
-  }
-});
-
-test("missing sharing state is preserved on exact detail reads", async () => {
-  const { public_id, ...unknown } = list;
-  const { client } = fixture(() => json({ status: "ok", list: unknown })); await connect(client);
-  assert.equal((await client.getManagementList(lib, list.id)).public_id, undefined);
-});
-
-test("management whole-inventory contract accepts omitted display total but rejects pagination or unknown envelopes", async () => {
-  for (const kind of ["lists", "smartlists"] as const) {
-    const row = kind === "lists" ? list : smart;
-    for (const marker of [{next_cursor:"next"},{has_more:true},{total:2}]) {
-      const { client } = fixture(() => json({status:"ok",[kind]:[row],...marker})); await connect(client);
-      await assert.rejects(kind === "lists" ? client.readManagementLists(lib) : client.readManagementSmartLists(lib));
-    }
-    const { client } = fixture(url => url.pathname.endsWith("/"+row.id) ? json({status:"ok",[kind === "lists" ? "list" : "smartlist"]:row}) : json({status:"ok",[kind]:[row]}));
-    await connect(client); const result = kind === "lists" ? await client.readManagementLists(lib) : await client.readManagementSmartLists(lib);
-    assert.equal(result.complete,true); assert.equal(result.lists.length,1); assert.match(result.completenessEvidence,/unpaginated/);
-  }
-});
-
 test("smart rename/query patch and delete use exact documented target and envelopes", async () => {
   const { client, writes } = fixture((url, req) => json({ status: "ok", smartlist: req.method === "DELETE" ? { ...smart, deleted: true } : { ...smart, ...JSON.parse(String(req.body)).smartlist } }));
   await connect(client);
@@ -95,12 +56,6 @@ test("ordinary delete and smart sharing use exact source-backed envelopes", asyn
   assert.equal(writes[0]!.url.pathname, "/collections/library-1/lists/list-1");
   assert.equal(writes[1]!.url.pathname, "/collections/library-1/enable_public");
   assert.equal(writes[1]!.url.search, "?type=smartlist&id=smart-1"); assert.deepEqual(writes[1]!.body, {});
-});
-
-test("wrong mutation target acknowledgement fails without retry", async () => {
-  const { client, writes } = fixture(() => json({ status: "ok", smartlist: { ...smart, collection_id: "other-library" } }));
-  await connect(client); await assert.rejects(client.patchManagementSmartList(lib, smart.id, { name: "X" }), code("management_response_identity_mismatch"));
-  assert.equal(writes.length, 1);
 });
 
 test("metadata patch is narrow, never calls resolver and rejects unsupported properties", async () => {

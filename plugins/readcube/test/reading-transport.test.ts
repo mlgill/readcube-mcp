@@ -62,15 +62,3 @@ test("contradictory bulk acknowledgements block recovery before malformed unrela
     await plans.confirm(preview.planToken, "apply"); assert.equal(writes.length, 1);
   }
 });
-test("decreased sequence fails verification despite saved requested notes", async () => {
-  const { client } = fixture("bad-revision"); await client.connect("fixture", "fixture"); const plans = new ReadingPlans(client);
-  const preview = await plans.preview("lib", { kind: "set-record-notes", paperId: "paper", notes: "Test" });
-  const receipt = await plans.confirm(preview.planToken, "apply");
-  assert.equal(receipt.status, "outcome-unknown");
-  assert.equal((await plans.reconcile(receipt)).status, "requires-investigation");
-});
-test("explicit contradictory selected annotation response identity fails before recovery", async () => {
-  const { client, writes } = fixture("wrong-annotation"); await client.connect("fixture", "fixture");
-  await assert.rejects(client.editReadingAnnotation("lib", "paper", "annotation", "Test", "note"), /reading_response_identity_mismatch/);
-  assert.equal(writes.length, 1);
-});

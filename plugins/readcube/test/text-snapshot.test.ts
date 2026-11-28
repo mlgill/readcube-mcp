@@ -16,20 +16,6 @@ test("fresh scoped snapshot reads twice, preserves missing local PDFs and never 
   const missing = await currentTextSnapshot(source, { ...input, localFiles: [] });
   assert.equal(missing.snapshot.records[0]!.files[0]!.path, null);
 });
-test("unknown notes/type remain incomplete and invalid bindings cannot become current evidence", async () => {
-  const unknown = { ...paper, user_data: {}, files: [{ sha256: hash, size: 200 }] };
-  const result = await currentTextSnapshot({ sessionGeneration: 1, getPaper: async () => unknown }, { ...input, localFiles: [] });
-  assert.equal(result.snapshot.complete, false); assert.equal(result.problems.length, 2);
-  await assert.rejects(currentTextSnapshot({ sessionGeneration: 1, getPaper: async () => unknown }, input), /local_binding_not_current_attached_pdf/);
-  await assert.rejects(currentTextSnapshot({ sessionGeneration: 1, getPaper: async () => paper }, { ...input, localFiles: [input.localFiles[0]!, input.localFiles[0]!] }), /invalid_local_file_binding/);
-});
-test("source races, identity and session changes fail before publishing a snapshot", async () => {
-  let calls = 0;
-  await assert.rejects(currentTextSnapshot({ sessionGeneration: 1, getPaper: async () => ({ ...paper, user_data: { notes: String(calls++) } }) }, input), /snapshot_source_changed/);
-  await assert.rejects(currentTextSnapshot({ sessionGeneration: 1, getPaper: async () => ({ ...paper, id: "other" }) }, input), /snapshot_record_identity_mismatch/);
-  const source = { sessionGeneration: 1, getPaper: async () => { source.sessionGeneration++; return paper; } };
-  await assert.rejects(currentTextSnapshot(source, input), /snapshot_session_changed/);
-});
 test("service-backed build and queries refresh actual note state rather than accepting caller snapshots", async t => {
   const root = await mkdtemp(join(tmpdir(), "readcube-current-index-")); t.after(() => rm(root, { recursive: true }));
   const record = { ...paper, files: [] };

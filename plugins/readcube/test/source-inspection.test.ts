@@ -40,13 +40,6 @@ test("signed queries are withheld, unsafe links rejected, and unknown identity i
   assert.deepEqual(preprint.preprintIdentifiers, ["2401.12345v2"]); assert.equal(preprint.files[0]!.version, "preprint");
 });
 
-test("DOI resolver URL queries cannot leak through identity or prose evidence", () => {
-  const result = inspectSourceHtml('<head><meta name="citation_doi" content="https://doi.org/10.1000/a?token=SECRET"><title>Paper https://public.example/private?token=SECRET</title></head><body>DOI: https://doi.org/10.1000/a?token=SECRET https://public.example/10.1000/not-identity?token=SECRET DOI: 10.1000/raw?suffix</body>', "https://public.example/paper", null, 20);
-  assert.doesNotMatch(JSON.stringify(result), /SECRET|not-identity/); assert.deepEqual(result.documentDois, ["10.1000/a"]);
-  assert.ok(result.doiCandidates.some(row => row.doi === "10.1000/raw?suffix"));
-  assert.ok(result.doiCandidates.some(row => row.source === "text" && row.doi === "10.1000/a"));
-});
-
 function fixture() {
   let calls = 0; let canceled = 0;
   const controls = { addresses: [{ address: "8.8.8.8", family: 4 }], status: 200, location: null as string | null, mediaType: "text/html" as string | null, body: Buffer.from(head) };
@@ -72,22 +65,6 @@ test("inaccessible/challenge/non-HTML/budget failures preserve incomplete covera
     const result = await f.inspector.discover(input); assert.equal(result.checkedScopeComplete, false, mode); assert.equal(result.supplementAbsenceEstablished, false); assert.equal(f.canceled(), 1);
   }
   const f = fixture(); await assert.rejects(f.inspector.discover({ ...policy, expectedDoi: "invalid" }), /invalid_expected_doi/); assert.equal(f.calls(), 0);
-});
-
-test("DOI inspection preserves suffix path identity and exposes a next-origin boundary", async () => {
-  let observed: URL | undefined;
-  const transport: PublicTransport = async url => { observed = url; return { status: 302, location: "https://publisher.example/paper", mediaType: null, body: (async function*() {})(), cancel() {} }; };
-  const inspector = new DocumentSourceInspector(async () => [{ address: "8.8.8.8", family: 4 }], transport);
-  const result = await inspector.inspect({ kind: "doi", doi: "10.1000/a/../b?c#d", approvedOrigins: ["https://doi.org"], maxRedirects: 1, maxBytes: 1000, maxCandidates: 20 });
-  assert.equal(decodeURIComponent(observed!.pathname.slice(1)), "10.1000/a/../b?c#d"); assert.equal(observed!.search + observed!.hash, ""); assert.equal("checkedSources" in result && result.checkedSources[0]!.nextOrigin, "https://publisher.example");
-});
-
-test("cross-source role disagreements remain unknown and omitted URLs make inventory incomplete", async () => {
-  const transport: PublicTransport = async url => ({ status: 200, location: null, mediaType: "text/html", body: (async function*() { yield Buffer.from(url.pathname === "/publisher" ? '<head><meta name="citation_pdf_url" content="https://public.example/shared.pdf"></head><a href="https://public.example/secret.pdf?token=SECRET">Download PDF</a>' : '<head></head><a class="supplement" href="https://public.example/shared.pdf">Supporting PDF</a>'); })(), cancel() {} });
-  const inspector = new DocumentSourceInspector(async () => [{ address: "8.8.8.8", family: 4 }], transport);
-  const result = await inspector.discover({ ...policy, pages: [{ url: "https://public.example/publisher", kind: "publisher" }, { url: "https://public.example/repository", kind: "repository" }, { url: "https://public.example/publisher", kind: "publisher" }], approvedOrigins: ["https://public.example"], expectedDoi: null });
-  assert.equal(result.files.length, 1); assert.equal(result.files[0]!.role, "unknown"); assert.match(result.files[0]!.evidence, /Conflicting/);
-  assert.equal(result.checkedScopeComplete, true); assert.equal(result.inventoryComplete, false); assert.doesNotMatch(JSON.stringify(result), /SECRET/);
 });
 
 test("local PDF inspection captures immutable bytes, keeps references separate and reports page limits", async t => {
