@@ -5,6 +5,7 @@ import { isAbsolute, join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { PDFDocument } from "pdf-lib";
+import { ReadCubeError } from "./readcube.js";
 const execute = promisify(execFile);
 const absolute = z.string().refine(isAbsolute, "absolute_path_required");
 const sha = z.string().regex(/^[a-f0-9]{64}$/i);
@@ -36,7 +37,7 @@ export async function buildTextIndex(request: z.infer<typeof buildTextIndexSchem
   const input = buildTextIndexSchema.parse(request);
   // An explicitly selected installed executable; never download dependencies.
   const binary = await lstat(input.pdftotextPath);
-  if (!binary.isFile() && !binary.isSymbolicLink()) throw new Error("pdftotext_unavailable");
+  if (!binary.isFile() && !binary.isSymbolicLink()) throw new ReadCubeError("pdftotext_unavailable");
   const passages: z.infer<typeof passageSchema>[] = [], coverage: z.infer<typeof coverageSchema>[] = [];
   for (const record of input.snapshot.records) {
     if (record.notes !== null && record.notes.length > 0) passages.push({ recordId: record.id, title: record.title,
@@ -48,19 +49,19 @@ export async function buildTextIndex(request: z.infer<typeof buildTextIndexSchem
       if (file.path === null) { entry.reason = "local_pdf_not_supplied"; continue; }
       try {
         const info = await lstat(file.path);
-        if (!info.isFile() || info.size > input.maxFileBytes) throw new Error("local_file_not_regular_or_over_budget");
+        if (!info.isFile() || info.size > input.maxFileBytes) throw new ReadCubeError("local_file_not_regular_or_over_budget");
         const bytes = await readFile(file.path);
-        if (bytes.length !== file.bytes || digest(bytes) !== entry.fileSha256) throw new Error("source_file_identity_mismatch");
+        if (bytes.length !== file.bytes || digest(bytes) !== entry.fileSha256) throw new ReadCubeError("source_file_identity_mismatch");
         const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
         entry.pageCount = pdf.getPageCount();
         const { stdout } = await execute(input.pdftotextPath, ["-enc", "UTF-8", "-f", "1", "-l", String(input.maxPagesPerFile), file.path, "-"],
           { maxBuffer: input.maxTextBytesPerFile, encoding: "utf8" });
         const after = await readFile(file.path);
-        if (digest(after) !== entry.fileSha256) throw new Error("source_file_changed_during_extraction");
+        if (digest(after) !== entry.fileSha256) throw new ReadCubeError("source_file_changed_during_extraction");
         const pages = stdout.split("\f");
         if (pages.at(-1)?.trim() === "") pages.pop();
         const expectedPages = Math.min(entry.pageCount, input.maxPagesPerFile);
-        if (pages.length !== expectedPages) throw new Error("extracted_page_count_mismatch");
+        if (pages.length !== expectedPages) throw new ReadCubeError("extracted_page_count_mismatch");
         pages.forEach((text, index) => {
           if (text.trim().length === 0) return;
           entry.indexedPages++;
@@ -114,11 +115,11 @@ export async function searchConceptTextIndex(request: z.infer<typeof conceptText
 async function searchIndex(request: z.infer<typeof searchTextIndexSchema>, concepts: z.infer<typeof conceptTextIndexSchema>["concepts"] | null) {
   const input = searchTextIndexSchema.parse(request);
   const info = await lstat(input.indexPath);
-  if (!info.isFile() || info.size > input.maxIndexBytes) throw new Error("index_not_regular_or_over_budget");
+  if (!info.isFile() || info.size > input.maxIndexBytes) throw new ReadCubeError("index_not_regular_or_over_budget");
   const saved = await readFile(input.indexPath);
-  if (saved.length > input.maxIndexBytes) throw new Error("index_not_regular_or_over_budget");
+  if (saved.length > input.maxIndexBytes) throw new ReadCubeError("index_not_regular_or_over_budget");
   const index = indexSchema.parse(JSON.parse(saved.toString("utf8")));
-  if (index.libraryId !== input.currentSnapshot.libraryId) throw new Error("index_library_mismatch");
+  if (index.libraryId !== input.currentSnapshot.libraryId) throw new ReadCubeError("index_library_mismatch");
   const records = new Map(input.currentSnapshot.records.map(r => [r.id, r]));
   const usable = new Set<string>(), stale: Array<{ recordId: string; fileSha256: string; reason: string }> = [];
   for (const file of index.coverage) {

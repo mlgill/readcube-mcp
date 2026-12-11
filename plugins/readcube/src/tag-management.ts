@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { DurableJournal } from "./durable-journal.js";
 import type { OrganizationPaper } from "./organization.js";
+import { ReadCubeError } from "./readcube.js";
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const tag = z.string().min(1).max(200).refine(value => value.trim() === value);
@@ -18,7 +19,7 @@ export type TagSource = {
   setManagementTags(libraryId: string, paperId: string, tags: string[]): Promise<unknown>;
   assertTagWritePermission(libraryId: string): Promise<{ accountId: string }>;
 };
-function need(value: unknown, code: string): asserts value { if (!value) throw new Error(code); }
+function need(value: unknown, code: string): asserts value { if (!value) throw new ReadCubeError(code); }
 function comparable(paper: OrganizationPaper) {
   const result = structuredClone(paper); delete result.user_data.modified;
   result.list_ids.sort(); if (Array.isArray(result.user_data.tags)) result.user_data.tags.sort(); return result;

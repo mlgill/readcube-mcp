@@ -1,5 +1,5 @@
 import { PDFDocument, PDFHexString, PDFName, PDFDict } from "pdf-lib";
-import type { ReadCubeClient } from "./readcube.js";
+import { ReadCubeError, type ReadCubeClient } from "./readcube.js";
 
 type Annotation = Awaited<ReturnType<ReadCubeClient["getAnnotations"]>>["annotations"][number];
 export const RENDER_STYLE = "normalized-yellow-highlights-red-ink" as const;
@@ -8,7 +8,7 @@ export const RENDER_STYLE = "normalized-yellow-highlights-red-ink" as const;
  * is reported rather than converted heuristically. Colors are explicitly
  * normalized, not presented as an exact ReadCube visual facsimile. */
 export async function renderAnnotations(source: Uint8Array, annotations: Annotation[], style: typeof RENDER_STYLE) {
-  if (style !== RENDER_STYLE) throw new Error("unsupported_render_style");
+  if (style !== RENDER_STYLE) throw new ReadCubeError("unsupported_render_style");
   const doc = await PDFDocument.load(source, { updateMetadata: false });
   const pages = doc.getPages();
   const skipped: Array<{ id: string; reason: string }> = [];
@@ -86,7 +86,7 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
   }
   const bytes = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
   const reread = await PDFDocument.load(bytes, { updateMetadata: false });
-  if (reread.getPageCount() !== pages.length) throw new Error("rendered_page_count_mismatch");
+  if (reread.getPageCount() !== pages.length) throw new ReadCubeError("rendered_page_count_mismatch");
   const found = new Set<string>();
   for (const page of reread.getPages()) for (const ref of page.node.Annots()?.asArray() ?? []) {
     const value = reread.context.lookup(ref);
@@ -95,7 +95,7 @@ export async function renderAnnotations(source: Uint8Array, annotations: Annotat
       if (name instanceof PDFHexString) found.add(name.decodeText());
     }
   }
-  if (rendered.some(id => !found.has(`readcube:${id}`))) throw new Error("rendered_annotations_missing");
+  if (rendered.some(id => !found.has(`readcube:${id}`))) throw new ReadCubeError("rendered_annotations_missing");
   return { bytes, pageCount: pages.length, rendered, skipped, style,
     coordinateConvention: "zero-based pages; PDF user-space coordinates; rectangles are x,y,width,height" };
 }
