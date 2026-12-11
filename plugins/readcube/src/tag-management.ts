@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { DurableJournal } from "./durable-journal.js";
+import { managementFailure } from "./list-management.js";
 import type { OrganizationPaper } from "./organization.js";
 import { ReadCubeError } from "./readcube.js";
 
@@ -86,14 +87,15 @@ export class TagManagementPlans {
     for (const change of plan.changes) need(same(await this.source.getPaper(plan.libraryId, change.paperId), change.before), "tag_precondition_changed");
     const journal = await DurableJournal.reserve(this.journalDirectory, planToken, { kind: "tag-consolidation", ...plan, scopeKey: JSON.stringify([plan.accountId,plan.libraryId]), targetKeys: plan.changes.map(c => "paper:" + c.paperId) });
     const outcomes: { paperId: string; status: string; writeResponseFailed: boolean }[] = [];
-    let stopReason: string | null = null;
+    // stopReasonCode names the failed check (for example permission_denied or tag_account_changed); stopReason keeps its original values.
+    let stopReason: string | null = null, stopReasonCode: string | null = null;
     try {
       for (const change of plan.changes) {
         try {
           if (plan.generation !== this.source.sessionGeneration || !same(await this.source.getPaper(plan.libraryId, change.paperId), change.before)) { stopReason = "precondition-changed"; break; }
           need((await this.source.assertTagWritePermission(plan.libraryId)).accountId === plan.accountId, "tag_account_changed");
           need(plan.generation === this.source.sessionGeneration, "tag_session_changed");
-        } catch { stopReason = "permission-or-precondition-check-failed"; break; }
+        } catch (error) { stopReason = "permission-or-precondition-check-failed"; stopReasonCode = managementFailure(error); break; }
         await journal.markAttempt(change.paperId, change.before, change.expected);
         let failed = false;
         try { await this.source.setManagementTags(plan.libraryId, change.paperId, change.expected.user_data.tags!); } catch { failed = true; }
@@ -103,7 +105,7 @@ export class TagManagementPlans {
         await journal.recordOutcome(change.paperId, outcome); outcomes.push(outcome);
         if (!verified || failed) { stopReason = "write-or-readback-unverified"; break; }
       }
-      const receipt = { planToken, libraryId: plan.libraryId, status: outcomes.some(o => o.status === "outcome-unknown") ? "outcome-unknown" : stopReason !== null ? "partial" : "verified", stopReason, outcomes, notAttemptedPaperIds: plan.changes.filter(c => !outcomes.some(o => o.paperId === c.paperId)).map(c => c.paperId), journalPath: journal.path, retryAllowed: false };
+      const receipt = { planToken, libraryId: plan.libraryId, status: outcomes.some(o => o.status === "outcome-unknown") ? "outcome-unknown" : stopReason !== null ? "partial" : "verified", stopReason, stopReasonCode, outcomes, notAttemptedPaperIds: plan.changes.filter(c => !outcomes.some(o => o.paperId === c.paperId)).map(c => c.paperId), journalPath: journal.path, retryAllowed: false };
       await journal.finish(receipt); return receipt;
     } finally { await journal.close(); }
   }

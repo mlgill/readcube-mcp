@@ -1,8 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { mkdir } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { normalizeDois } from "./doi.js";
 import { inspectEnvironment } from "./environment.js";
 import { verifyDownload } from "./documents.js";
@@ -38,8 +37,8 @@ import { resolveSelectedPapers, resolveSelectionSchema } from "./selection-resol
 import { formatPaperLinks, formatPaperLinksSchema } from "./paper-formatting.js";
 
 // Outside dependencies are arguments so a test can run the whole server against fakes.
-// The stdio entry point (src/main.ts) passes the real network client and credential reader.
-export function createServer(fetcher: typeof fetch, credentials: CredentialProvider) {
+// The stdio entry point (src/main.ts) passes the real network client, credential reader and journal directory.
+export function createServer(fetcher: typeof fetch, credentials: CredentialProvider, managementJournalDirectory: string) {
 const server = new McpServer({ name: "readcube", version: "0.16.0" });
 const readcube = new ReadCubeClient(fetcher, credentials);
 const doiImporter = new DoiImporter(readcube);
@@ -50,9 +49,8 @@ const saves = new PaperSavePlans(readcube, doiImporter, attachments, organizatio
 const manualRecords = new ManualRecordPlans(readcube);
 const readingPlans = new ReadingPlans(readcube);
 const smartPlans = new SmartListPlans(readcube);
-// One canonical directory across all management tools and restarts. Callers
-// cannot choose another directory to evade unresolved target reservations.
-const managementJournalDirectory = join(homedir(), ".local", "state", "readcube-management-journals");
+// One canonical directory, fixed by the entry point, across all management tools and restarts.
+// Tool callers cannot choose another directory to evade unresolved target reservations.
 async function prepareManagementJournal() {
   await mkdir(managementJournalDirectory, { recursive: true, mode: 0o700 });
   return managementJournalDirectory;
@@ -78,7 +76,7 @@ function withSession(operation: () => Promise<unknown> | unknown) {
     } catch (error) {
       return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({
         error: error instanceof ReadCubeError ? error.code : "readcube_operation_failed",
-        retryAfterSeconds: error instanceof ReadCubeError ? error.retryAfterSeconds : null,
+        retryAfterSeconds: error instanceof ReadCubeError ? error.retryAfterSeconds : undefined,
         fields: error instanceof ReadCubeError ? error.fields : undefined,
       }) }] };
     }

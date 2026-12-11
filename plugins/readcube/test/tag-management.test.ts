@@ -50,7 +50,7 @@ test("restart reconciliation and restoration reject changed account or requested
 test("permission loss midway returns durable per-item outcomes and unattempted remainder",async()=>{
   const f=fixture();let permissionChecks=0;f.source.assertTagWritePermission=async()=>{if(++permissionChecks===4)throw Error("permission_denied");return {accountId:"account"};};
   const plans=new TagManagementPlans(f.source,await directory());const preview=await plans.preview(request);const result=await plans.confirm(preview.planToken,"apply");
-  assert.equal(result.status,"partial");assert.equal(result.outcomes.length,1);assert.deepEqual(result.notAttemptedPaperIds,["b"]);assert.equal(f.writes(),1);
+  assert.equal(result.status,"partial");assert.equal(result.stopReason,"permission-or-precondition-check-failed");assert.equal(result.stopReasonCode,"permission_denied");assert.equal(result.outcomes.length,1);assert.deepEqual(result.notAttemptedPaperIds,["b"]);assert.equal(f.writes(),1);
 });
 test("mapping chains and cycles require explicit resolution",async()=>{
   const f=fixture();const p=new TagManagementPlans(f.source,await directory());await assert.rejects(p.preview({...request,mappings:[{from:"Alias",to:"Canonical"},{from:"Canonical",to:"New"}]}),/chain_or_cycle/);assert.equal(f.writes(),0);
