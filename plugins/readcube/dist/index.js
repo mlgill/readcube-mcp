@@ -63748,7 +63748,7 @@ var SmartListPlans = class {
 };
 
 // src/tag-management.ts
-import { randomUUID as randomUUID10 } from "crypto";
+import { randomUUID as randomUUID11 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
 
 // src/durable-journal.ts
@@ -63939,192 +63939,9 @@ var DurableJournal = class _DurableJournal {
   }
 };
 
-// src/tag-management.ts
-var id10 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
-var tag = external_exports.string().min(1).max(200).refine((value) => value.trim() === value);
-var transportTags = external_exports.array(tag).max(100);
-var tagInventorySchema = external_exports.object({ libraryId: id10, pageSize: external_exports.number().int().min(1).max(100), maxPages: external_exports.number().int().min(1).max(50) }).strict();
-var tagConsolidationSchema = tagInventorySchema.extend({ mappings: external_exports.array(external_exports.object({ from: tag, to: tag }).strict()).min(1).max(1e3), selectedPaperIds: external_exports.array(id10).min(1).max(1e4) }).strict();
-function need2(value, code) {
-  if (!value) throw new ReadCubeError(code);
-}
-function comparable2(paper2) {
-  const result = structuredClone(paper2);
-  delete result.user_data.modified;
-  result.list_ids.sort();
-  if (Array.isArray(result.user_data.tags)) result.user_data.tags.sort();
-  return result;
-}
-var same4 = (a, b) => isDeepStrictEqual10(comparable2(a), comparable2(b));
-async function stableScan(source, scope) {
-  async function scan() {
-    const result = await source.scanPapers({ ...scope, cursor: null });
-    source.discardSearch(result.nextCursor);
-    need2(result.complete && result.sourceTotal === result.scannedTotal && result.papers.length <= result.scannedTotal, "tag_inventory_incomplete");
-    need2(new Set(result.papers.map((p) => p.id)).size === result.papers.length, "tag_inventory_duplicate_identity");
-    need2(result.papers.every((p) => p.collection_id === scope.libraryId && !p.deleted), "tag_inventory_identity_mismatch");
-    return { papers: result.papers.map(comparable2).sort((a, b) => a.id.localeCompare(b.id)), sourceTotal: result.sourceTotal };
-  }
-  const generation = source.sessionGeneration;
-  const first = await scan();
-  const second = await scan();
-  need2(generation === source.sessionGeneration && isDeepStrictEqual10(first, second), "tag_inventory_changed");
-  return second.papers;
-}
-async function inventoryTags(source, request) {
-  const scope = tagInventorySchema.parse(request);
-  const papers = await stableScan(source, scope);
-  const tags = /* @__PURE__ */ new Map();
-  const unknownTagRecordIds = papers.filter((p) => !Array.isArray(p.user_data.tags)).map((p) => p.id);
-  for (const paper2 of papers) if (Array.isArray(paper2.user_data.tags)) for (const tag2 of new Set(paper2.user_data.tags)) {
-    const ids = tags.get(tag2);
-    if (ids) ids.push(paper2.id);
-    else tags.set(tag2, [paper2.id]);
-  }
-  return { libraryId: scope.libraryId, complete: unknownTagRecordIds.length === 0, scanComplete: true, unknownTagRecordIds, countsCoverKnownTagsOnly: unknownTagRecordIds.length > 0, paperCount: papers.length, tags: [...tags].sort(([a], [b]) => a.localeCompare(b)).map(([name, paperIds2]) => ({ name, count: paperIds2.length, paperIds: paperIds2 })), hierarchyInferred: false };
-}
-var TagManagementPlans = class {
-  constructor(source, journalDirectory) {
-    this.source = source;
-    this.journalDirectory = journalDirectory;
-  }
-  source;
-  journalDirectory;
-  #plans = /* @__PURE__ */ new Map();
-  clear() {
-    this.#plans.clear();
-  }
-  async preview(request) {
-    const input2 = tagConsolidationSchema.parse(request);
-    need2(new Set(input2.selectedPaperIds).size === input2.selectedPaperIds.length, "tag_duplicate_selection");
-    const mappings = new Map(input2.mappings.map((m) => [m.from, m.to]));
-    need2(mappings.size === input2.mappings.length && input2.mappings.every((m) => m.from !== m.to), "tag_mapping_ambiguous");
-    need2(input2.mappings.every((m) => !mappings.has(m.to)), "tag_mapping_chain_or_cycle");
-    const access2 = await this.source.assertTagWritePermission(input2.libraryId);
-    need2(typeof access2.accountId === "string" && access2.accountId.length > 0, "tag_account_unknown");
-    const generation = this.source.sessionGeneration;
-    const papers = await stableScan(this.source, { libraryId: input2.libraryId, pageSize: input2.pageSize, maxPages: input2.maxPages });
-    need2(input2.selectedPaperIds.every((id14) => papers.some((p) => p.id === id14)), "tag_selection_missing");
-    need2(input2.mappings.every((m) => papers.some((p) => p.user_data.tags?.includes(m.from))), "tag_mapping_source_missing");
-    const changes = [];
-    for (const paper2 of papers.filter((p) => input2.selectedPaperIds.includes(p.id))) {
-      need2(Array.isArray(paper2.user_data.tags), "tag_selected_record_unknown_tags");
-      const expected2 = structuredClone(paper2);
-      expected2.user_data.tags = [...new Set(paper2.user_data.tags.map((tag2) => mappings.has(tag2) ? mappings.get(tag2) : tag2))].sort();
-      transportTags.parse(expected2.user_data.tags);
-      if (!same4(paper2, expected2)) changes.push({ paperId: paper2.id, before: paper2, expected: expected2 });
-    }
-    need2(generation === this.source.sessionGeneration, "tag_session_changed");
-    const planToken = randomUUID10();
-    const plan = { accountId: access2.accountId, libraryId: input2.libraryId, generation, changes, mappings: input2.mappings };
-    this.#plans.set(planToken, structuredClone(plan));
-    return { planToken, ...structuredClone(plan), unknownTagRecordIds: papers.filter((p) => !Array.isArray(p.user_data.tags)).map((p) => p.id), requiresConfirmation: true, undo: "Only a separately previewed, concurrently guarded exact restoration; alias merges have no global inverse." };
-  }
-  async confirm(planToken, confirmation) {
-    need2(confirmation === "apply", "tag_confirmation_required");
-    const plan = this.#plans.get(planToken);
-    need2(plan, "tag_plan_unavailable");
-    this.#plans.delete(planToken);
-    need2(plan.generation === this.source.sessionGeneration, "tag_session_changed");
-    need2((await this.source.assertTagWritePermission(plan.libraryId)).accountId === plan.accountId, "tag_account_changed");
-    for (const change of plan.changes) need2(same4(await this.source.getPaper(plan.libraryId, change.paperId), change.before), "tag_precondition_changed");
-    const journal = await DurableJournal.reserve(this.journalDirectory, planToken, { kind: "tag-consolidation", ...plan, scopeKey: JSON.stringify([plan.accountId, plan.libraryId]), targetKeys: plan.changes.map((c) => "paper:" + c.paperId) });
-    const outcomes = [];
-    let stopReason = null;
-    try {
-      for (const change of plan.changes) {
-        try {
-          if (plan.generation !== this.source.sessionGeneration || !same4(await this.source.getPaper(plan.libraryId, change.paperId), change.before)) {
-            stopReason = "precondition-changed";
-            break;
-          }
-          need2((await this.source.assertTagWritePermission(plan.libraryId)).accountId === plan.accountId, "tag_account_changed");
-          need2(plan.generation === this.source.sessionGeneration, "tag_session_changed");
-        } catch {
-          stopReason = "permission-or-precondition-check-failed";
-          break;
-        }
-        await journal.markAttempt(change.paperId, change.before, change.expected);
-        let failed = false;
-        try {
-          await this.source.setManagementTags(plan.libraryId, change.paperId, change.expected.user_data.tags);
-        } catch {
-          failed = true;
-        }
-        let verified = false;
-        try {
-          verified = plan.generation === this.source.sessionGeneration && same4(await this.source.getPaper(plan.libraryId, change.paperId), change.expected);
-        } catch {
-        }
-        const outcome = { paperId: change.paperId, status: verified && !failed ? "verified" : "outcome-unknown", matchesExpected: verified, writeResponseFailed: failed };
-        await journal.recordOutcome(change.paperId, outcome);
-        outcomes.push(outcome);
-        if (!verified || failed) {
-          stopReason = "write-or-readback-unverified";
-          break;
-        }
-      }
-      const receipt = { planToken, libraryId: plan.libraryId, status: outcomes.some((o) => o.status === "outcome-unknown") ? "outcome-unknown" : stopReason !== null ? "partial" : "verified", stopReason, outcomes, notAttemptedPaperIds: plan.changes.filter((c) => !outcomes.some((o) => o.paperId === c.paperId)).map((c) => c.paperId), journalPath: journal.path, retryAllowed: false };
-      await journal.finish(receipt);
-      return receipt;
-    } finally {
-      await journal.close();
-    }
-  }
-  async previewRestoration(path2, libraryId, selectedPaperIds) {
-    id10.parse(libraryId);
-    external_exports.array(id10).min(1).max(1e4).parse(selectedPaperIds);
-    need2(new Set(selectedPaperIds).size === selectedPaperIds.length, "tag_duplicate_selection");
-    const journal = await DurableJournal.read(path2);
-    const intent = journal.intent;
-    need2(intent.kind === "tag-consolidation" && intent.libraryId === libraryId && !journal.incompleteTail && Object.hasOwn(journal, "receipt"), "tag_restoration_receipt_ineligible");
-    const generation = this.source.sessionGeneration;
-    need2((await this.source.assertTagWritePermission(libraryId)).accountId === intent.accountId, "tag_account_changed");
-    const changes = [];
-    for (const paperId of selectedPaperIds) {
-      const attempt = journal.attempts.find((a) => a.itemId === paperId);
-      need2(attempt && attempt.outcome !== null && typeof attempt.outcome === "object" && "status" in attempt.outcome && attempt.outcome.status === "verified", "tag_restoration_requires_verified_item");
-      need2(!("writeResponseFailed" in attempt.outcome && attempt.outcome.writeResponseFailed === true) && !("writeFailureReason" in attempt.outcome && attempt.outcome.writeFailureReason != null), "tag_restoration_requires_verified_item");
-      const before = attempt.before;
-      const expected2 = attempt.expected;
-      const intended = intent.changes.find((change) => change.paperId === paperId);
-      need2(intended && same4(intended.before, before) && same4(intended.expected, expected2), "tag_restoration_intent_mismatch");
-      need2(before.id === paperId && expected2.id === paperId && before.collection_id === libraryId && expected2.collection_id === libraryId && Array.isArray(before.user_data.tags), "tag_restoration_identity_mismatch");
-      const current2 = await this.source.getPaper(libraryId, paperId);
-      need2(same4(current2, expected2), "tag_restoration_precondition_changed");
-      const restored = structuredClone(current2);
-      restored.user_data.tags = structuredClone(before.user_data.tags);
-      transportTags.parse(restored.user_data.tags);
-      changes.push({ paperId, before: current2, expected: restored });
-    }
-    need2(generation === this.source.sessionGeneration, "tag_session_changed");
-    const plan = { accountId: intent.accountId, libraryId, generation, changes, mappings: [] };
-    const planToken = randomUUID10();
-    this.#plans.set(planToken, structuredClone(plan));
-    return { planToken, ...structuredClone(plan), restoresJournalPath: path2, requiresConfirmation: true, scope: "Exact per-record tags only; any concurrent projected metadata or membership change blocks restoration." };
-  }
-  async reconcile(path2, libraryId) {
-    const journal = await DurableJournal.read(path2);
-    const intent = journal.intent;
-    need2(intent.kind === "tag-consolidation" && intent.libraryId === libraryId, "tag_receipt_scope_mismatch");
-    need2((await this.source.assertTagWritePermission(libraryId)).accountId === intent.accountId, "tag_account_changed");
-    const outcomes = [];
-    for (const attempt of journal.attempts) {
-      let status = "readback-unavailable";
-      try {
-        const current2 = await this.source.getPaper(libraryId, attempt.itemId);
-        status = same4(current2, attempt.expected) ? "matches-expected" : same4(current2, attempt.before) ? "matches-before" : "changed";
-      } catch {
-      }
-      outcomes.push({ paperId: attempt.itemId, status });
-    }
-    return { journalPath: path2, libraryId, outcomes, retryAllowed: false, readOnly: true, incompleteTail: journal.incompleteTail };
-  }
-};
-
 // src/list-management.ts
-import { randomUUID as randomUUID11 } from "crypto";
-import { isDeepStrictEqual as same5 } from "util";
+import { randomUUID as randomUUID10 } from "crypto";
+import { isDeepStrictEqual as same4 } from "util";
 var managementId = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 var managementBudget = external_exports.object({ libraryId: managementId, pageSize: external_exports.number().int().min(1).max(100), maxPages: external_exports.number().int().min(1).max(50) });
 var managementAccessSchema = external_exports.object({ accountId: managementId, libraryId: managementId, capabilities: external_exports.object({
@@ -64247,7 +64064,7 @@ var ListManagementPlans = class {
   }
   async #stable(input2) {
     const first = await this.#snapshot(input2), second = await this.#snapshot(input2);
-    managementNeed(same5(first, second), "management_scope_changed");
+    managementNeed(same4(first, second), "management_scope_changed");
     return second;
   }
   async preview(raw) {
@@ -64256,7 +64073,7 @@ var ListManagementPlans = class {
     const access2 = await managementAccess(this.source, input2.libraryId, input2.action.kind === "delete-empty-list" ? "deleteLists" : "editLists");
     const before = await this.#stable(input2), { steps, expected: expected2 } = project(input2, before);
     managementNeed(generation === this.source.sessionGeneration, "session_changed");
-    const plan = { kind: "list-management", planToken: randomUUID11(), generation, input: input2, access: access2, before, expected: expected2, steps };
+    const plan = { kind: "list-management", planToken: randomUUID10(), generation, input: input2, access: access2, before, expected: expected2, steps };
     this.#plans.set(plan.planToken, structuredClone(plan));
     return { ...plan, requiresConfirmation: true, reversible: input2.action.kind !== "delete-empty-list", undo: "No automatic undo; a fresh exact-state preview is required.", preservation: "Full projected paper and unrelated list state; provider transaction isolation is unavailable." };
   }
@@ -64274,16 +64091,16 @@ var ListManagementPlans = class {
     try {
       try {
         const capability2 = plan.input.action.kind === "delete-empty-list" ? "deleteLists" : "editLists";
-        managementNeed(same5(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
-        managementNeed(same5(plan.before, await this.#stable(plan.input)), "management_scope_changed");
+        managementNeed(same4(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
+        managementNeed(same4(plan.before, await this.#stable(plan.input)), "management_scope_changed");
         managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
         const scopeKey = JSON.stringify([plan.access.accountId, plan.input.libraryId]), targetKeys = plan.steps.map((s) => `list:${s.itemId}`);
         await DurableJournal.assertTargetsAvailable(journalDirectory, scopeKey, targetKeys);
         journal = await DurableJournal.reserve(journalDirectory, token, { ...plan, scopeKey, targetKeys });
         for (const step of plan.steps) {
           managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
-          managementNeed(same5(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
-          managementNeed(same5(step.before, await this.#stable(plan.input)), "management_scope_changed");
+          managementNeed(same4(plan.access, await managementAccess(this.source, plan.input.libraryId, capability2)), "management_access_changed");
+          managementNeed(same4(step.before, await this.#stable(plan.input)), "management_scope_changed");
           managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
           await journal.markAttempt(step.itemId, step.before, step.expected);
           managementNeed(plan.generation === this.source.sessionGeneration, "session_changed");
@@ -64301,7 +64118,7 @@ var ListManagementPlans = class {
           } catch (e) {
             readFailureReason = managementFailure(e);
           }
-          const verified = writeFailureReason === null && readFailureReason === null && same5(after, step.expected) && plan.generation === this.source.sessionGeneration;
+          const verified = writeFailureReason === null && readFailureReason === null && same4(after, step.expected) && plan.generation === this.source.sessionGeneration;
           const outcome = { itemId: step.itemId, status: verified ? "verified" : "outcome-unknown", writeFailureReason, readFailureReason, after, retryAllowed: false };
           await journal.recordOutcome(step.itemId, outcome);
           outcomes.push(outcome);
@@ -64334,7 +64151,191 @@ var ListManagementPlans = class {
     const access2 = managementAccessSchema.parse(await this.source.getManagementAccess(input2.libraryId));
     managementNeed(access2.accountId === intent.access.accountId && access2.libraryId === input2.libraryId, "management_access_changed");
     const current2 = await this.#stable(input2);
-    return { status: same5(current2, intent.expected) ? "matches-expected" : same5(current2, intent.before) ? "matches-before" : "changed-or-partial", current: current2, journal: saved, retryAllowed: false, readOnly: true, scope: "State match does not override failed or missing acknowledgments and does not authorize retry or undo." };
+    return { status: same4(current2, intent.expected) ? "matches-expected" : same4(current2, intent.before) ? "matches-before" : "changed-or-partial", current: current2, journal: saved, retryAllowed: false, readOnly: true, scope: "State match does not override failed or missing acknowledgments and does not authorize retry or undo." };
+  }
+};
+
+// src/tag-management.ts
+var id10 = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+var tag = external_exports.string().min(1).max(200).refine((value) => value.trim() === value);
+var transportTags = external_exports.array(tag).max(100);
+var tagInventorySchema = external_exports.object({ libraryId: id10, pageSize: external_exports.number().int().min(1).max(100), maxPages: external_exports.number().int().min(1).max(50) }).strict();
+var tagConsolidationSchema = tagInventorySchema.extend({ mappings: external_exports.array(external_exports.object({ from: tag, to: tag }).strict()).min(1).max(1e3), selectedPaperIds: external_exports.array(id10).min(1).max(1e4) }).strict();
+function need2(value, code) {
+  if (!value) throw new ReadCubeError(code);
+}
+function comparable2(paper2) {
+  const result = structuredClone(paper2);
+  delete result.user_data.modified;
+  result.list_ids.sort();
+  if (Array.isArray(result.user_data.tags)) result.user_data.tags.sort();
+  return result;
+}
+var same5 = (a, b) => isDeepStrictEqual10(comparable2(a), comparable2(b));
+async function stableScan(source, scope) {
+  async function scan() {
+    const result = await source.scanPapers({ ...scope, cursor: null });
+    source.discardSearch(result.nextCursor);
+    need2(result.complete && result.sourceTotal === result.scannedTotal && result.papers.length <= result.scannedTotal, "tag_inventory_incomplete");
+    need2(new Set(result.papers.map((p) => p.id)).size === result.papers.length, "tag_inventory_duplicate_identity");
+    need2(result.papers.every((p) => p.collection_id === scope.libraryId && !p.deleted), "tag_inventory_identity_mismatch");
+    return { papers: result.papers.map(comparable2).sort((a, b) => a.id.localeCompare(b.id)), sourceTotal: result.sourceTotal };
+  }
+  const generation = source.sessionGeneration;
+  const first = await scan();
+  const second = await scan();
+  need2(generation === source.sessionGeneration && isDeepStrictEqual10(first, second), "tag_inventory_changed");
+  return second.papers;
+}
+async function inventoryTags(source, request) {
+  const scope = tagInventorySchema.parse(request);
+  const papers = await stableScan(source, scope);
+  const tags = /* @__PURE__ */ new Map();
+  const unknownTagRecordIds = papers.filter((p) => !Array.isArray(p.user_data.tags)).map((p) => p.id);
+  for (const paper2 of papers) if (Array.isArray(paper2.user_data.tags)) for (const tag2 of new Set(paper2.user_data.tags)) {
+    const ids = tags.get(tag2);
+    if (ids) ids.push(paper2.id);
+    else tags.set(tag2, [paper2.id]);
+  }
+  return { libraryId: scope.libraryId, complete: unknownTagRecordIds.length === 0, scanComplete: true, unknownTagRecordIds, countsCoverKnownTagsOnly: unknownTagRecordIds.length > 0, paperCount: papers.length, tags: [...tags].sort(([a], [b]) => a.localeCompare(b)).map(([name, paperIds2]) => ({ name, count: paperIds2.length, paperIds: paperIds2 })), hierarchyInferred: false };
+}
+var TagManagementPlans = class {
+  constructor(source, journalDirectory) {
+    this.source = source;
+    this.journalDirectory = journalDirectory;
+  }
+  source;
+  journalDirectory;
+  #plans = /* @__PURE__ */ new Map();
+  clear() {
+    this.#plans.clear();
+  }
+  async preview(request) {
+    const input2 = tagConsolidationSchema.parse(request);
+    need2(new Set(input2.selectedPaperIds).size === input2.selectedPaperIds.length, "tag_duplicate_selection");
+    const mappings = new Map(input2.mappings.map((m) => [m.from, m.to]));
+    need2(mappings.size === input2.mappings.length && input2.mappings.every((m) => m.from !== m.to), "tag_mapping_ambiguous");
+    need2(input2.mappings.every((m) => !mappings.has(m.to)), "tag_mapping_chain_or_cycle");
+    const access2 = await this.source.assertTagWritePermission(input2.libraryId);
+    need2(typeof access2.accountId === "string" && access2.accountId.length > 0, "tag_account_unknown");
+    const generation = this.source.sessionGeneration;
+    const papers = await stableScan(this.source, { libraryId: input2.libraryId, pageSize: input2.pageSize, maxPages: input2.maxPages });
+    need2(input2.selectedPaperIds.every((id14) => papers.some((p) => p.id === id14)), "tag_selection_missing");
+    need2(input2.mappings.every((m) => papers.some((p) => p.user_data.tags?.includes(m.from))), "tag_mapping_source_missing");
+    const changes = [];
+    for (const paper2 of papers.filter((p) => input2.selectedPaperIds.includes(p.id))) {
+      need2(Array.isArray(paper2.user_data.tags), "tag_selected_record_unknown_tags");
+      const expected2 = structuredClone(paper2);
+      expected2.user_data.tags = [...new Set(paper2.user_data.tags.map((tag2) => mappings.has(tag2) ? mappings.get(tag2) : tag2))].sort();
+      transportTags.parse(expected2.user_data.tags);
+      if (!same5(paper2, expected2)) changes.push({ paperId: paper2.id, before: paper2, expected: expected2 });
+    }
+    need2(generation === this.source.sessionGeneration, "tag_session_changed");
+    const planToken = randomUUID11();
+    const plan = { accountId: access2.accountId, libraryId: input2.libraryId, generation, changes, mappings: input2.mappings };
+    this.#plans.set(planToken, structuredClone(plan));
+    return { planToken, ...structuredClone(plan), unknownTagRecordIds: papers.filter((p) => !Array.isArray(p.user_data.tags)).map((p) => p.id), requiresConfirmation: true, undo: "Only a separately previewed, concurrently guarded exact restoration; alias merges have no global inverse." };
+  }
+  async confirm(planToken, confirmation) {
+    need2(confirmation === "apply", "tag_confirmation_required");
+    const plan = this.#plans.get(planToken);
+    need2(plan, "tag_plan_unavailable");
+    this.#plans.delete(planToken);
+    need2(plan.generation === this.source.sessionGeneration, "tag_session_changed");
+    need2((await this.source.assertTagWritePermission(plan.libraryId)).accountId === plan.accountId, "tag_account_changed");
+    for (const change of plan.changes) need2(same5(await this.source.getPaper(plan.libraryId, change.paperId), change.before), "tag_precondition_changed");
+    const journal = await DurableJournal.reserve(this.journalDirectory, planToken, { kind: "tag-consolidation", ...plan, scopeKey: JSON.stringify([plan.accountId, plan.libraryId]), targetKeys: plan.changes.map((c) => "paper:" + c.paperId) });
+    const outcomes = [];
+    let stopReason = null, stopReasonCode = null;
+    try {
+      for (const change of plan.changes) {
+        try {
+          if (plan.generation !== this.source.sessionGeneration || !same5(await this.source.getPaper(plan.libraryId, change.paperId), change.before)) {
+            stopReason = "precondition-changed";
+            break;
+          }
+          need2((await this.source.assertTagWritePermission(plan.libraryId)).accountId === plan.accountId, "tag_account_changed");
+          need2(plan.generation === this.source.sessionGeneration, "tag_session_changed");
+        } catch (error62) {
+          stopReason = "permission-or-precondition-check-failed";
+          stopReasonCode = managementFailure(error62);
+          break;
+        }
+        await journal.markAttempt(change.paperId, change.before, change.expected);
+        let failed = false;
+        try {
+          await this.source.setManagementTags(plan.libraryId, change.paperId, change.expected.user_data.tags);
+        } catch {
+          failed = true;
+        }
+        let verified = false;
+        try {
+          verified = plan.generation === this.source.sessionGeneration && same5(await this.source.getPaper(plan.libraryId, change.paperId), change.expected);
+        } catch {
+        }
+        const outcome = { paperId: change.paperId, status: verified && !failed ? "verified" : "outcome-unknown", matchesExpected: verified, writeResponseFailed: failed };
+        await journal.recordOutcome(change.paperId, outcome);
+        outcomes.push(outcome);
+        if (!verified || failed) {
+          stopReason = "write-or-readback-unverified";
+          break;
+        }
+      }
+      const receipt = { planToken, libraryId: plan.libraryId, status: outcomes.some((o) => o.status === "outcome-unknown") ? "outcome-unknown" : stopReason !== null ? "partial" : "verified", stopReason, stopReasonCode, outcomes, notAttemptedPaperIds: plan.changes.filter((c) => !outcomes.some((o) => o.paperId === c.paperId)).map((c) => c.paperId), journalPath: journal.path, retryAllowed: false };
+      await journal.finish(receipt);
+      return receipt;
+    } finally {
+      await journal.close();
+    }
+  }
+  async previewRestoration(path2, libraryId, selectedPaperIds) {
+    id10.parse(libraryId);
+    external_exports.array(id10).min(1).max(1e4).parse(selectedPaperIds);
+    need2(new Set(selectedPaperIds).size === selectedPaperIds.length, "tag_duplicate_selection");
+    const journal = await DurableJournal.read(path2);
+    const intent = journal.intent;
+    need2(intent.kind === "tag-consolidation" && intent.libraryId === libraryId && !journal.incompleteTail && Object.hasOwn(journal, "receipt"), "tag_restoration_receipt_ineligible");
+    const generation = this.source.sessionGeneration;
+    need2((await this.source.assertTagWritePermission(libraryId)).accountId === intent.accountId, "tag_account_changed");
+    const changes = [];
+    for (const paperId of selectedPaperIds) {
+      const attempt = journal.attempts.find((a) => a.itemId === paperId);
+      need2(attempt && attempt.outcome !== null && typeof attempt.outcome === "object" && "status" in attempt.outcome && attempt.outcome.status === "verified", "tag_restoration_requires_verified_item");
+      need2(!("writeResponseFailed" in attempt.outcome && attempt.outcome.writeResponseFailed === true) && !("writeFailureReason" in attempt.outcome && attempt.outcome.writeFailureReason != null), "tag_restoration_requires_verified_item");
+      const before = attempt.before;
+      const expected2 = attempt.expected;
+      const intended = intent.changes.find((change) => change.paperId === paperId);
+      need2(intended && same5(intended.before, before) && same5(intended.expected, expected2), "tag_restoration_intent_mismatch");
+      need2(before.id === paperId && expected2.id === paperId && before.collection_id === libraryId && expected2.collection_id === libraryId && Array.isArray(before.user_data.tags), "tag_restoration_identity_mismatch");
+      const current2 = await this.source.getPaper(libraryId, paperId);
+      need2(same5(current2, expected2), "tag_restoration_precondition_changed");
+      const restored = structuredClone(current2);
+      restored.user_data.tags = structuredClone(before.user_data.tags);
+      transportTags.parse(restored.user_data.tags);
+      changes.push({ paperId, before: current2, expected: restored });
+    }
+    need2(generation === this.source.sessionGeneration, "tag_session_changed");
+    const plan = { accountId: intent.accountId, libraryId, generation, changes, mappings: [] };
+    const planToken = randomUUID11();
+    this.#plans.set(planToken, structuredClone(plan));
+    return { planToken, ...structuredClone(plan), restoresJournalPath: path2, requiresConfirmation: true, scope: "Exact per-record tags only; any concurrent projected metadata or membership change blocks restoration." };
+  }
+  async reconcile(path2, libraryId) {
+    const journal = await DurableJournal.read(path2);
+    const intent = journal.intent;
+    need2(intent.kind === "tag-consolidation" && intent.libraryId === libraryId, "tag_receipt_scope_mismatch");
+    need2((await this.source.assertTagWritePermission(libraryId)).accountId === intent.accountId, "tag_account_changed");
+    const outcomes = [];
+    for (const attempt of journal.attempts) {
+      let status = "readback-unavailable";
+      try {
+        const current2 = await this.source.getPaper(libraryId, attempt.itemId);
+        status = same5(current2, attempt.expected) ? "matches-expected" : same5(current2, attempt.before) ? "matches-before" : "changed";
+      } catch {
+      }
+      outcomes.push({ paperId: attempt.itemId, status });
+    }
+    return { journalPath: path2, libraryId, outcomes, retryAllowed: false, readOnly: true, incompleteTail: journal.incompleteTail };
   }
 };
 
