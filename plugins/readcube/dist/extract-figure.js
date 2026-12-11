@@ -41013,31 +41013,77 @@ var manualRecordSchema = external_exports.object({
     journal: external_exports.string().trim().max(1e3)
   }).strict(),
   custom_metadata: external_exports.object({ date: bibliographicDateSchema }).strict()
-}).strict().refine((value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year, "Date and year must agree");
+}).strict().refine(
+  (value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year,
+  "Date and year must agree"
+);
 
 // src/organization-schema.ts
 var id = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 var text = external_exports.string().trim().max(2e3);
 var recordMetadataFieldsSchema = external_exports.object({
-  article: external_exports.object({ year: external_exports.string().regex(/^\d{4}$|^$/).optional(), volume: text.optional(), issue: text.optional(), pagination: text.optional(), abstract: external_exports.string().max(2e4).optional() }).strict().optional(),
-  ext_ids: external_exports.object({ pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(), pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(), arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional() }).strict().optional(),
-  custom_metadata: external_exports.object({ date: bibliographicDateSchema.optional(), url: text.optional(), publisher: text.optional(), title_short: text.optional(), language: text.optional() }).strict().optional()
-}).strict().refine((fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0), "An explicit field repair is required").refine((fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year), "Date must include its matching explicit year");
+  article: external_exports.object({
+    year: external_exports.string().regex(/^\d{4}$|^$/).optional(),
+    volume: text.optional(),
+    issue: text.optional(),
+    pagination: text.optional(),
+    abstract: external_exports.string().max(2e4).optional()
+  }).strict().optional(),
+  ext_ids: external_exports.object({
+    pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(),
+    pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(),
+    arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional()
+  }).strict().optional(),
+  custom_metadata: external_exports.object({
+    date: bibliographicDateSchema.optional(),
+    url: text.optional(),
+    publisher: text.optional(),
+    title_short: text.optional(),
+    language: text.optional()
+  }).strict().optional()
+}).strict().refine(
+  (fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0),
+  "An explicit field repair is required"
+).refine(
+  (fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year),
+  "Date must include its matching explicit year"
+);
 var metadataRepairFieldsSchema = external_exports.object({
   title: external_exports.string().trim().min(1).max(2e3).optional(),
   authors: external_exports.array(external_exports.string().trim().min(1).max(500)).min(1).max(100).optional(),
   journal: external_exports.string().trim().min(1).max(1e3).optional()
-}).strict().refine((fields) => Object.values(fields).some((value) => value !== void 0), "An explicit field repair is required");
+}).strict().refine(
+  (fields) => Object.values(fields).some((value) => value !== void 0),
+  "An explicit field repair is required"
+);
 var organizationActionSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({ kind: external_exports.literal("create-list"), name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("rename-list"), listId: id, name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("reparent-list"), listId: id, parentId: id.nullable() }).strict(),
   external_exports.object({ kind: external_exports.literal("add-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
   external_exports.object({ kind: external_exports.literal("remove-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("move-list-items"), destinationListId: id, sourceListIds: external_exports.array(id).min(1).max(100), paperIds: external_exports.array(id).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("add-tags"), paperId: id, tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("remove-tags"), paperIds: external_exports.array(id).min(1).max(100), tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("rename-tag"), paperIds: external_exports.array(id).min(1).max(100), tag: external_exports.string().trim().min(1).max(200), renameTo: external_exports.string().trim().min(1).max(200) }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("move-list-items"),
+    destinationListId: id,
+    sourceListIds: external_exports.array(id).min(1).max(100),
+    paperIds: external_exports.array(id).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("add-tags"),
+    paperId: id,
+    tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("remove-tags"),
+    paperIds: external_exports.array(id).min(1).max(100),
+    tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("rename-tag"),
+    paperIds: external_exports.array(id).min(1).max(100),
+    tag: external_exports.string().trim().min(1).max(200),
+    renameTo: external_exports.string().trim().min(1).max(200)
+  }).strict(),
   external_exports.object({ kind: external_exports.literal("set-rating"), paperId: id, rating: external_exports.number().int().min(1).max(5).nullable() }).strict(),
   external_exports.object({
     kind: external_exports.literal("repair-metadata"),
@@ -41174,9 +41220,17 @@ var ReadCubeError = class extends Error {
 var execute = promisify(execFile);
 var validRect = (rect) => Object.values(rect).every(Number.isFinite) && rect.width > 0 && rect.height > 0;
 function pdfPageGeometry(physicalPage, mediaBox, cropBox, angle) {
-  if (!validRect(mediaBox) || !validRect(cropBox) || !Number.isFinite(angle) || angle % 90 !== 0 || cropBox.x < mediaBox.x || cropBox.y < mediaBox.y || cropBox.x + cropBox.width > mediaBox.x + mediaBox.width || cropBox.y + cropBox.height > mediaBox.y + mediaBox.height) throw new ReadCubeError("pdf_geometry_invalid_boxes_or_rotation");
+  if (!validRect(mediaBox) || !validRect(cropBox) || !Number.isFinite(angle) || angle % 90 !== 0 || cropBox.x < mediaBox.x || cropBox.y < mediaBox.y || cropBox.x + cropBox.width > mediaBox.x + mediaBox.width || cropBox.y + cropBox.height > mediaBox.y + mediaBox.height)
+    throw new ReadCubeError("pdf_geometry_invalid_boxes_or_rotation");
   const rotation = (angle % 360 + 360) % 360;
-  return { physicalPage, mediaBox, cropBox, rotation, renderedWidth: rotation % 180 === 0 ? cropBox.width : cropBox.height, renderedHeight: rotation % 180 === 0 ? cropBox.height : cropBox.width };
+  return {
+    physicalPage,
+    mediaBox,
+    cropBox,
+    rotation,
+    renderedWidth: rotation % 180 === 0 ? cropBox.width : cropBox.height,
+    renderedHeight: rotation % 180 === 0 ? cropBox.height : cropBox.width
+  };
 }
 function rectWithin(rect, width, height, tolerance) {
   return validRect(rect) && rect.x >= -tolerance && rect.y >= -tolerance && rect.x + rect.width <= width + tolerance && rect.y + rect.height <= height + tolerance;
@@ -41197,16 +41251,30 @@ var figureExtractionRequestSchema = external_exports.object({
   localPdf: absolutePath,
   sourceSha256: external_exports.string().regex(/^[a-f0-9]{64}$/),
   physicalPage: external_exports.number().int().positive(),
-  crop: external_exports.object({ x: external_exports.number().nonnegative(), y: external_exports.number().nonnegative(), width: external_exports.number().positive(), height: external_exports.number().positive() }).strict(),
+  crop: external_exports.object({
+    x: external_exports.number().nonnegative(),
+    y: external_exports.number().nonnegative(),
+    width: external_exports.number().positive(),
+    height: external_exports.number().positive()
+  }).strict(),
   formats: external_exports.array(external_exports.enum(["png", "svg"])).min(1).max(2).refine((value) => new Set(value).size === value.length),
   pngDpi: external_exports.number().positive().max(2400).nullable(),
-  provenance: external_exports.object({ sourceId: text2, citation: text2, version: text2.nullable(), sourceUrl: sourceUrl.nullable(), figureLabel: text2.nullable() }).strict(),
+  provenance: external_exports.object({
+    sourceId: text2,
+    citation: text2,
+    version: text2.nullable(),
+    sourceUrl: sourceUrl.nullable(),
+    figureLabel: text2.nullable()
+  }).strict(),
   destination: absolutePath,
   pdftoppmPath: absolutePath.nullable(),
   pdftocairoPath: absolutePath.nullable()
 }).strict().superRefine((value, context) => {
   if (value.formats.includes("png") !== (value.pngDpi !== null && value.pdftoppmPath !== null) || !value.formats.includes("png") && (value.pngDpi !== null || value.pdftoppmPath !== null) || value.formats.includes("svg") !== (value.pdftocairoPath !== null)) {
-    context.addIssue({ code: "custom", message: "Provide DPI and executable paths for requested formats; use null for unused settings" });
+    context.addIssue({
+      code: "custom",
+      message: "Provide DPI and executable paths for requested formats; use null for unused settings"
+    });
   }
 });
 var execute2 = promisify2(execFile2);
@@ -41216,7 +41284,12 @@ var fail = (message) => {
 };
 function displayedCropToPdf(page, crop) {
   if (!rectWithin(crop, page.renderedWidth, page.renderedHeight, 0)) return fail("crop_out_of_bounds");
-  const points = [[crop.x, crop.y], [crop.x + crop.width, crop.y], [crop.x, crop.y + crop.height], [crop.x + crop.width, crop.y + crop.height]].map(([x, y]) => {
+  const points = [
+    [crop.x, crop.y],
+    [crop.x + crop.width, crop.y],
+    [crop.x, crop.y + crop.height],
+    [crop.x + crop.width, crop.y + crop.height]
+  ].map(([x, y]) => {
     switch (page.rotation) {
       case 0:
         return [page.cropBox.x + x, page.cropBox.y + page.cropBox.height - y];
@@ -41231,7 +41304,12 @@ function displayedCropToPdf(page, crop) {
     }
   });
   const xs = points.map((point2) => point2[0]), ys = points.map((point2) => point2[1]);
-  return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  return {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys)
+  };
 }
 async function executable(path, name) {
   try {
@@ -41258,7 +41336,11 @@ async function extractFigure(rawRequest) {
   if (sha256(source) !== request.sourceSha256) return fail("source_hash_mismatch");
   let pdf;
   try {
-    pdf = await PDFDocument_default.load(source, { ignoreEncryption: false, throwOnInvalidObject: true, updateMetadata: false });
+    pdf = await PDFDocument_default.load(source, {
+      ignoreEncryption: false,
+      throwOnInvalidObject: true,
+      updateMetadata: false
+    });
   } catch {
     return fail("invalid_or_encrypted_pdf");
   }
@@ -41283,7 +41365,13 @@ async function extractFigure(rawRequest) {
   const renderers = [];
   for (const format of request.formats) {
     const requestedPath = format === "png" ? request.pdftoppmPath : request.pdftocairoPath;
-    renderers.push({ format, requestedPath, resolvedPath: await executable(requestedPath, format === "png" ? "pdftoppm" : "pdftocairo"), version: null, args: [] });
+    renderers.push({
+      format,
+      requestedPath,
+      resolvedPath: await executable(requestedPath, format === "png" ? "pdftoppm" : "pdftocairo"),
+      version: null,
+      args: []
+    });
   }
   try {
     await mkdir(request.destination, { mode: 448 });
@@ -41295,7 +41383,12 @@ async function extractFigure(rawRequest) {
     status: "failed",
     request,
     source: { resolvedPath: sourcePath, sha256: sha256(source), bytes: source.length, pageCount: pdf.getPageCount() },
-    geometry: { page: geometry, displayedCrop: request.crop, nativeCrop, coordinateConvention: "one-based physical page; displayed CropBox top-left points, 72 points per inch; x,y,width,height" },
+    geometry: {
+      page: geometry,
+      displayedCrop: request.crop,
+      nativeCrop,
+      coordinateConvention: "one-based physical page; displayed CropBox top-left points, 72 points per inch; x,y,width,height"
+    },
     renderers,
     outputs: [],
     errors: [],
@@ -41310,13 +41403,17 @@ async function extractFigure(rawRequest) {
     selected.setCropBox(nativeCrop.x, nativeCrop.y, nativeCrop.width, nativeCrop.height);
     cropped.addPage(selected);
     const croppedPath = join3(staging, "region.pdf");
-    await writeFile2(croppedPath, await cropped.save({ useObjectStreams: false, updateFieldAppearances: false }), { flag: "wx", mode: 384 });
+    await writeFile2(croppedPath, await cropped.save({ useObjectStreams: false, updateFieldAppearances: false }), {
+      flag: "wx",
+      mode: 384
+    });
     for (const renderer of renderers) {
       try {
         const version2 = await execute2(renderer.resolvedPath, ["-v"], { encoding: "utf8", maxBuffer: 1024 * 1024 });
         renderer.version = `${version2.stdout}
 ${version2.stderr}`.trim().split("\n")[0].slice(0, 256);
-        if (!renderer.version.startsWith(`${renderer.format === "png" ? "pdftoppm" : "pdftocairo"} version `)) throw new Error("version_unverified");
+        if (!renderer.version.startsWith(`${renderer.format === "png" ? "pdftoppm" : "pdftocairo"} version `))
+          throw new Error("version_unverified");
         const outputPath = join3(staging, `figure.${renderer.format}`);
         renderer.args = renderer.format === "png" ? ["-png", "-singlefile", "-cropbox", "-r", String(request.pngDpi), croppedPath, join3(staging, "figure")] : ["-svg", "-f", "1", "-l", "1", croppedPath, outputPath];
         await execute2(renderer.resolvedPath, renderer.args, { encoding: "utf8", maxBuffer: 1024 * 1024 });
@@ -41324,32 +41421,47 @@ ${version2.stderr}`.trim().split("\n")[0].slice(0, 256);
         const bytes = await readFile(outputPath);
         let pixelWidth = null, pixelHeight = null;
         if (renderer.format === "png") {
-          if (bytes.length < 33 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || bytes.toString("ascii", 12, 16) !== "IHDR") throw new Error("invalid_png");
+          if (bytes.length < 33 || !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) || bytes.toString("ascii", 12, 16) !== "IHDR")
+            throw new Error("invalid_png");
           pixelWidth = bytes.readUInt32BE(16);
           pixelHeight = bytes.readUInt32BE(20);
-          if (pixelWidth !== Math.ceil(request.crop.width * request.pngDpi / 72) || pixelHeight !== Math.ceil(request.crop.height * request.pngDpi / 72)) throw new Error("png_geometry_mismatch");
+          if (pixelWidth !== Math.ceil(request.crop.width * request.pngDpi / 72) || pixelHeight !== Math.ceil(request.crop.height * request.pngDpi / 72))
+            throw new Error("png_geometry_mismatch");
         } else {
           const svg = bytes.toString("utf8");
           const root = svg.match(/<svg\b[^>]*>/)?.[0];
           if (!root || !svg.includes("</svg>")) throw new Error("invalid_svg");
           const width = Number(root.match(/\bwidth="([\d.]+)pt"/)?.[1]), height = Number(root.match(/\bheight="([\d.]+)pt"/)?.[1]);
-          if (Math.abs(width - request.crop.width) > 1e-3 || Math.abs(height - request.crop.height) > 1e-3 || !Number.isFinite(width) || !Number.isFinite(height)) throw new Error("svg_geometry_mismatch");
+          if (Math.abs(width - request.crop.width) > 1e-3 || Math.abs(height - request.crop.height) > 1e-3 || !Number.isFinite(width) || !Number.isFinite(height))
+            throw new Error("svg_geometry_mismatch");
         }
         const file2 = `figure.${renderer.format}`;
         await writeFile2(join3(request.destination, file2), bytes, { flag: "wx", mode: 384 });
-        manifest.outputs.push({ format: renderer.format, file: file2, sha256: sha256(bytes), bytes: bytes.length, pixelWidth, pixelHeight });
+        manifest.outputs.push({
+          format: renderer.format,
+          file: file2,
+          sha256: sha256(bytes),
+          bytes: bytes.length,
+          pixelWidth,
+          pixelHeight
+        });
       } catch {
         manifest.errors.push({ format: renderer.format, code: "renderer_failed_or_output_invalid" });
       }
     }
   } catch {
-    for (const format of request.formats) if (!manifest.outputs.some((output2) => output2.format === format) && !manifest.errors.some((error63) => error63.format === format)) manifest.errors.push({ format, code: "region_preparation_failed" });
+    for (const format of request.formats)
+      if (!manifest.outputs.some((output2) => output2.format === format) && !manifest.errors.some((error63) => error63.format === format))
+        manifest.errors.push({ format, code: "region_preparation_failed" });
   } finally {
     if (staging !== void 0) await rm2(staging, { recursive: true, force: true });
   }
   manifest.status = manifest.outputs.length === request.formats.length ? "complete" : manifest.outputs.length > 0 ? "partial" : "failed";
   await writeFile2(join3(request.destination, "manifest.json"), `${JSON.stringify(manifest, null, 2)}
-`, { flag: "wx", mode: 384 });
+`, {
+    flag: "wx",
+    mode: 384
+  });
   return manifest;
 }
 
@@ -41357,8 +41469,10 @@ ${version2.stderr}`.trim().split("\n")[0].slice(0, 256);
 var [requestPath, ...extra] = process.argv.slice(2);
 var usage = "Usage: node dist/extract-figure.js REQUEST_JSON";
 if (requestPath === "--help" && !extra.length) {
-  console.log(`${usage}
-Extract a local PDF region as PNG and/or native SVG. Explicit SHA-256, one-based physical page, displayed top-left crop in points, PNG DPI, provenance, new destination and Poppler executable paths are required. No network, ReadCube writes, dependency installation, overwrite or subprocess timeout. SVG may retain raster artwork. Partial/failed results have nonzero exit status and a manifest in the destination. See skills/readcube-research-workflows/references/figure-extraction.md.`);
+  console.log(
+    `${usage}
+Extract a local PDF region as PNG and/or native SVG. Explicit SHA-256, one-based physical page, displayed top-left crop in points, PNG DPI, provenance, new destination and Poppler executable paths are required. No network, ReadCube writes, dependency installation, overwrite or subprocess timeout. SVG may retain raster artwork. Partial/failed results have nonzero exit status and a manifest in the destination. See skills/readcube-research-workflows/references/figure-extraction.md.`
+  );
 } else if (!requestPath || extra.length) {
   console.error(usage);
   process.exitCode = 1;
@@ -41366,10 +41480,19 @@ Extract a local PDF region as PNG and/or native SVG. Explicit SHA-256, one-based
   try {
     const request = JSON.parse(await readFile2(requestPath, "utf8"));
     const result = await extractFigure(request);
-    console.log(JSON.stringify({ status: result.status, destination: result.request.destination, outputs: result.outputs, errors: result.errors }));
+    console.log(
+      JSON.stringify({
+        status: result.status,
+        destination: result.request.destination,
+        outputs: result.outputs,
+        errors: result.errors
+      })
+    );
     if (result.status !== "complete") process.exitCode = 1;
   } catch (error63) {
-    console.error(error63 instanceof Error && /^figure_[a-z_]+$/.test(error63.message) ? error63.message : "figure_request_or_operation_failed");
+    console.error(
+      error63 instanceof Error && /^figure_[a-z_]+$/.test(error63.message) ? error63.message : "figure_request_or_operation_failed"
+    );
     process.exitCode = 1;
   }
 }

@@ -10,10 +10,15 @@ export async function selectionBrowser() {
   const browser = await chromium.launch();
   return {
     close: () => browser.close(),
-    async capture(expression: string, html: string, url: string, metadata: BrowserSelectionMetadata): Promise<SelectionSnapshot> {
+    async capture(
+      expression: string,
+      html: string,
+      url: string,
+      metadata: BrowserSelectionMetadata,
+    ): Promise<SelectionSnapshot> {
       const page = await browser.newPage();
       try {
-        await page.route("**/*", route => route.fulfill({ status: 200, contentType: "text/html", body: html }));
+        await page.route("**/*", (route) => route.fulfill({ status: 200, contentType: "text/html", body: html }));
         await page.goto(url);
         return await page.evaluate(`(${expression})(${JSON.stringify(metadata)})`);
       } finally {

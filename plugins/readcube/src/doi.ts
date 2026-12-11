@@ -36,6 +36,6 @@ export function normalizeDois(inputs: string[]): {
   uniqueDois: string[];
 } {
   const results = inputs.map(normalizeDoi);
-  const uniqueDois = [...new Set(results.flatMap((result) => result.normalized ? [result.normalized] : []))];
+  const uniqueDois = [...new Set(results.flatMap((result) => (result.normalized ? [result.normalized] : [])))];
   return { results, uniqueDois };
 }
