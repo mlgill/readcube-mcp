@@ -13,9 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        # 22 is the minimum in package.json "engines"; lts/* is the current long-term-support release.
-        node: ["22", "lts/*"]
+        # 22.7.0 is the minimum in package.json "engines" and lts/* is the current long-term-support release.
+        # The floor runs on Ubuntu only: macOS runners are scarce and a second macOS job adds no coverage.
+        os: [ubuntu-latest]
+        node: ["22.7.0", "lts/*"]
+        include:
+          - os: macos-latest
+            node: "lts/*"
     runs-on: ${{ matrix.os }}
     defaults:
       run:

@@ -63,14 +63,15 @@ export function findingsIn(text: string): Array<{ kind: Kind; value: string }> {
   return found;
 }
 
-// Tracked files except the committed bundle and the lock file, which hold dependency code and hashes, not this project's text,
-// and this file, whose allowlist necessarily spells out the allowed values.
+// Tracked files except the committed bundle, the lock file and the generated notices file, which hold dependency code, hashes and
+// third-party license texts (with their authors' names and addresses) rather than this project's text, and this file, whose
+// allowlist necessarily spells out the allowed values.
 function trackedTextFiles(): Array<{ name: string; text: string }> {
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const names = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
   const files: Array<{ name: string; text: string }> = [];
   for (const name of names) {
-    if (name.startsWith("plugins/readcube/dist/") || name.endsWith("package-lock.json") || name === "plugins/readcube/test/no-private-material.test.ts") continue;
+    if (name.startsWith("plugins/readcube/dist/") || name.endsWith("package-lock.json") || name === "plugins/readcube/THIRD_PARTY_NOTICES.md" || name === "plugins/readcube/test/no-private-material.test.ts") continue;
     let data: Buffer;
     try { data = readFileSync(join(root, name)); } catch { continue; } // tracked but deleted in the working tree
     if (data.includes(0)) continue;
