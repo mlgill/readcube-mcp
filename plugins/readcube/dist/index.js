@@ -60422,7 +60422,7 @@ var OrganizationPlans = class {
       writeFailureReason = error62 instanceof ReadCubeError ? error62.code : "organization_write_failed";
     }
     try {
-      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
+      if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
       const afterLists = before.lists === null ? null : await this.source.listLists(libraryId);
       const afterPapers = [];
       const readFailures = [];
@@ -60435,8 +60435,8 @@ var OrganizationPlans = class {
           readFailures.push(error62 instanceof ReadCubeError ? error62.code : "organization_readback_failed");
         }
       }
-      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
-      if (afterLists?.some((list) => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map((list) => list.id)).size !== afterLists.length) throw new ReadCubeError("identity_mismatch");
+      if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
+      if (afterLists?.some((list) => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map((list) => list.id)).size !== afterLists.length) throw new Error("identity_mismatch");
       let verified;
       if (action.kind === "create-list") {
         const previous = new Set(before.lists.map((list) => list.id));
