@@ -8,7 +8,9 @@
   "scripts": {
     "build": "tsup",
     "check": "tsc --noEmit",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.0",
@@ -19,6 +21,7 @@
   "devDependencies": {
     "@types/node": "26.4.0",
     "playwright": "1.63.0",
+    "prettier": "3.10.2",
     "tsup": "8.5.1",
     "tsx": "4.20.5",
     "typescript": "7.0.2"
