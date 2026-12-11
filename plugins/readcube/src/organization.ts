@@ -275,7 +275,7 @@ export class OrganizationPlans {
     } catch (error) { writeResponseFailed = true; writeFailureReason = error instanceof ReadCubeError ? error.code : "organization_write_failed"; }
     // Read back once, including after transport failures. Never blindly replay.
     try {
-      if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
+      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
       const afterLists = before.lists === null ? null : await this.source.listLists(libraryId);
       const afterPapers: OrganizationPaper[] = [];
       const readFailures: string[] = [];
@@ -286,8 +286,8 @@ export class OrganizationPlans {
           afterPapers.push(after);
         } catch (error) { readFailures.push(error instanceof ReadCubeError ? error.code : "organization_readback_failed"); }
       }
-      if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
-      if (afterLists?.some(list => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map(list => list.id)).size !== afterLists.length) throw new Error("identity_mismatch");
+      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
+      if (afterLists?.some(list => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map(list => list.id)).size !== afterLists.length) throw new ReadCubeError("identity_mismatch");
       let verified: boolean;
       if (action.kind === "create-list") {
         const previous = new Set(before.lists!.map(list => list.id));

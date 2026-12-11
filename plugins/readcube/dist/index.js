@@ -59627,7 +59627,7 @@ var PDFButton_default = PDFButton;
 // src/render.ts
 var RENDER_STYLE = "normalized-yellow-highlights-red-ink";
 async function renderAnnotations(source, annotations, style) {
-  if (style !== RENDER_STYLE) throw new Error("unsupported_render_style");
+  if (style !== RENDER_STYLE) throw new ReadCubeError("unsupported_render_style");
   const doc = await PDFDocument_default.load(source, { updateMetadata: false });
   const pages = doc.getPages();
   const skipped = [];
@@ -59751,7 +59751,7 @@ async function renderAnnotations(source, annotations, style) {
   }
   const bytes2 = await doc.save({ useObjectStreams: false, updateFieldAppearances: false });
   const reread = await PDFDocument_default.load(bytes2, { updateMetadata: false });
-  if (reread.getPageCount() !== pages.length) throw new Error("rendered_page_count_mismatch");
+  if (reread.getPageCount() !== pages.length) throw new ReadCubeError("rendered_page_count_mismatch");
   const found = /* @__PURE__ */ new Set();
   for (const page of reread.getPages()) for (const ref of page.node.Annots()?.asArray() ?? []) {
     const value = reread.context.lookup(ref);
@@ -59760,7 +59760,7 @@ async function renderAnnotations(source, annotations, style) {
       if (name instanceof PDFHexString_default) found.add(name.decodeText());
     }
   }
-  if (rendered.some((id14) => !found.has(`readcube:${id14}`))) throw new Error("rendered_annotations_missing");
+  if (rendered.some((id14) => !found.has(`readcube:${id14}`))) throw new ReadCubeError("rendered_annotations_missing");
   return {
     bytes: bytes2,
     pageCount: pages.length,
@@ -60422,7 +60422,7 @@ var OrganizationPlans = class {
       writeFailureReason = error62 instanceof ReadCubeError ? error62.code : "organization_write_failed";
     }
     try {
-      if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
+      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
       const afterLists = before.lists === null ? null : await this.source.listLists(libraryId);
       const afterPapers = [];
       const readFailures = [];
@@ -60435,8 +60435,8 @@ var OrganizationPlans = class {
           readFailures.push(error62 instanceof ReadCubeError ? error62.code : "organization_readback_failed");
         }
       }
-      if (plan.generation !== this.source.sessionGeneration) throw new Error("session_changed");
-      if (afterLists?.some((list) => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map((list) => list.id)).size !== afterLists.length) throw new Error("identity_mismatch");
+      if (plan.generation !== this.source.sessionGeneration) throw new ReadCubeError("session_changed");
+      if (afterLists?.some((list) => list.collection_id !== libraryId || list.deleted) || afterLists && new Set(afterLists.map((list) => list.id)).size !== afterLists.length) throw new ReadCubeError("identity_mismatch");
       let verified;
       if (action.kind === "create-list") {
         const previous = new Set(before.lists.map((list) => list.id));
@@ -60907,7 +60907,7 @@ var indexSchema = external_exports.object({
 async function buildTextIndex(request) {
   const input2 = buildTextIndexSchema.parse(request);
   const binary2 = await lstat3(input2.pdftotextPath);
-  if (!binary2.isFile() && !binary2.isSymbolicLink()) throw new Error("pdftotext_unavailable");
+  if (!binary2.isFile() && !binary2.isSymbolicLink()) throw new ReadCubeError("pdftotext_unavailable");
   const passages = [], coverage = [];
   for (const record2 of input2.snapshot.records) {
     if (record2.notes !== null && record2.notes.length > 0) passages.push({
@@ -60936,9 +60936,9 @@ async function buildTextIndex(request) {
       }
       try {
         const info = await lstat3(file2.path);
-        if (!info.isFile() || info.size > input2.maxFileBytes) throw new Error("local_file_not_regular_or_over_budget");
+        if (!info.isFile() || info.size > input2.maxFileBytes) throw new ReadCubeError("local_file_not_regular_or_over_budget");
         const bytes2 = await readFile4(file2.path);
-        if (bytes2.length !== file2.bytes || digest2(bytes2) !== entry.fileSha256) throw new Error("source_file_identity_mismatch");
+        if (bytes2.length !== file2.bytes || digest2(bytes2) !== entry.fileSha256) throw new ReadCubeError("source_file_identity_mismatch");
         const pdf = await PDFDocument_default.load(bytes2, { updateMetadata: false });
         entry.pageCount = pdf.getPageCount();
         const { stdout } = await execute(
@@ -60947,11 +60947,11 @@ async function buildTextIndex(request) {
           { maxBuffer: input2.maxTextBytesPerFile, encoding: "utf8" }
         );
         const after = await readFile4(file2.path);
-        if (digest2(after) !== entry.fileSha256) throw new Error("source_file_changed_during_extraction");
+        if (digest2(after) !== entry.fileSha256) throw new ReadCubeError("source_file_changed_during_extraction");
         const pages = stdout.split("\f");
         if (pages.at(-1)?.trim() === "") pages.pop();
         const expectedPages = Math.min(entry.pageCount, input2.maxPagesPerFile);
-        if (pages.length !== expectedPages) throw new Error("extracted_page_count_mismatch");
+        if (pages.length !== expectedPages) throw new ReadCubeError("extracted_page_count_mismatch");
         pages.forEach((text4, index2) => {
           if (text4.trim().length === 0) return;
           entry.indexedPages++;
@@ -61028,11 +61028,11 @@ async function searchConceptTextIndex(request) {
 async function searchIndex(request, concepts) {
   const input2 = searchTextIndexSchema.parse(request);
   const info = await lstat3(input2.indexPath);
-  if (!info.isFile() || info.size > input2.maxIndexBytes) throw new Error("index_not_regular_or_over_budget");
+  if (!info.isFile() || info.size > input2.maxIndexBytes) throw new ReadCubeError("index_not_regular_or_over_budget");
   const saved = await readFile4(input2.indexPath);
-  if (saved.length > input2.maxIndexBytes) throw new Error("index_not_regular_or_over_budget");
+  if (saved.length > input2.maxIndexBytes) throw new ReadCubeError("index_not_regular_or_over_budget");
   const index = indexSchema.parse(JSON.parse(saved.toString("utf8")));
-  if (index.libraryId !== input2.currentSnapshot.libraryId) throw new Error("index_library_mismatch");
+  if (index.libraryId !== input2.currentSnapshot.libraryId) throw new ReadCubeError("index_library_mismatch");
   const records = new Map(input2.currentSnapshot.records.map((r) => [r.id, r]));
   const usable = /* @__PURE__ */ new Set(), stale = [];
   for (const file2 of index.coverage) {
@@ -62588,7 +62588,7 @@ async function currentTextSnapshot(source, request) {
   const bindings = /* @__PURE__ */ new Map();
   for (const file2 of input2.localFiles) {
     const key3 = `${file2.paperId}:${file2.sha256.toLowerCase()}`;
-    if (!input2.paperIds.includes(file2.paperId) || bindings.has(key3)) throw new Error("invalid_local_file_binding");
+    if (!input2.paperIds.includes(file2.paperId) || bindings.has(key3)) throw new ReadCubeError("invalid_local_file_binding");
     bindings.set(key3, file2.path);
   }
   const generation = source.sessionGeneration;
@@ -62598,7 +62598,7 @@ async function currentTextSnapshot(source, request) {
     const found = /* @__PURE__ */ new Set();
     for (const paperId of input2.paperIds) {
       const paper2 = await source.getPaper(input2.libraryId, paperId);
-      if (paper2.id !== paperId || paper2.collection_id !== input2.libraryId) throw new Error("snapshot_record_identity_mismatch");
+      if (paper2.id !== paperId || paper2.collection_id !== input2.libraryId) throw new ReadCubeError("snapshot_record_identity_mismatch");
       if (paper2.deleted) {
         problems.push({ recordId: paperId, reason: "record_deleted" });
         continue;
@@ -62612,12 +62612,12 @@ async function currentTextSnapshot(source, request) {
       }).sort((a, b) => a.sha256.localeCompare(b.sha256));
       records.push({ id: paperId, title: paper2.article.title ?? null, notes: paper2.user_data.notes ?? null, files });
     }
-    for (const [key3] of bindings) if (!found.has(key3)) throw new Error("local_binding_not_current_attached_pdf");
+    for (const [key3] of bindings) if (!found.has(key3)) throw new ReadCubeError("local_binding_not_current_attached_pdf");
     return { records, problems };
   }
   const first = await read(), second = await read();
-  if (generation !== source.sessionGeneration) throw new Error("snapshot_session_changed");
-  if (!isDeepStrictEqual7(first, second)) throw new Error("snapshot_source_changed");
+  if (generation !== source.sessionGeneration) throw new ReadCubeError("snapshot_session_changed");
+  if (!isDeepStrictEqual7(first, second)) throw new ReadCubeError("snapshot_source_changed");
   return {
     snapshot: textSnapshotSchema.parse({
       libraryId: input2.libraryId,
@@ -63920,7 +63920,7 @@ import { lstat as lstat8, open as open8, unlink as unlink2 } from "fs/promises";
 import { dirname as dirname5, isAbsolute as isAbsolute13, join as join10 } from "path";
 var digest6 = (value) => createHash12("sha256").update(value).digest("hex");
 function need(value, message) {
-  if (!value) throw new Error(message);
+  if (!value) throw new ReadCubeError(message);
 }
 async function privateDirectory(directory) {
   need(isAbsolute13(directory), "journal_directory_must_be_absolute_nonsymlink");
@@ -64079,7 +64079,7 @@ var DurableJournal = class _DurableJournal {
       } else if (event.kind === "finish") {
         result.receipt = event.receipt;
         finished = true;
-      } else throw new Error("journal_unknown_event");
+      } else throw new ReadCubeError("journal_unknown_event");
     }
     need(result, "journal_missing_intent");
     return result;
@@ -64096,7 +64096,7 @@ var DurableJournal = class _DurableJournal {
         if (error62.code === "ENOENT") continue;
         throw error62;
       }
-      throw new Error("journal_target_requires_reconciliation");
+      throw new ReadCubeError("journal_target_requires_reconciliation");
     }
   }
 };
@@ -64108,7 +64108,7 @@ var transportTags = external_exports.array(tag).max(100);
 var tagInventorySchema = external_exports.object({ libraryId: id10, pageSize: external_exports.number().int().min(1).max(100), maxPages: external_exports.number().int().min(1).max(50) }).strict();
 var tagConsolidationSchema = tagInventorySchema.extend({ mappings: external_exports.array(external_exports.object({ from: tag, to: tag }).strict()).min(1).max(1e3), selectedPaperIds: external_exports.array(id10).min(1).max(1e4) }).strict();
 function need2(value, code) {
-  if (!value) throw new Error(code);
+  if (!value) throw new ReadCubeError(code);
 }
 function comparable2(paper2) {
   const result = structuredClone(paper2);
@@ -65075,13 +65075,13 @@ var bulkReviewSchema = external_exports.object({
 var escape2 = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 function renderBulkReview(request) {
   const input2 = bulkReviewSchema.parse(request);
-  if (new Set(input2.items.map((i) => i.id)).size !== input2.items.length) throw new Error("bulk_review_duplicate_identity");
+  if (new Set(input2.items.map((i) => i.id)).size !== input2.items.length) throw new ReadCubeError("bulk_review_duplicate_identity");
   const rows = input2.items.map((item, index) => `<article data-id="${escape2(item.id)}"><h2><label><input type="checkbox" ${item.status === "proposed" ? "checked" : "disabled"}> ${escape2(item.label)}</label></h2><p>Record: <code>${escape2(item.id)}</code> \xB7 <strong>${escape2(item.status)}</strong></p><label for="change-${index}">Proposed change (JSON)</label><textarea id="change-${index}" ${item.status === "proposed" ? "" : "readonly"}>${escape2(JSON.stringify(item.proposedChange, null, 2))}</textarea><p>${escape2(item.outcome === null ? "No outcome recorded." : item.outcome)}</p><p>${item.reversible ? "Restoration may be possible, but requires a new exact-state preview and approval." : "No undo is offered for this operation."}</p></article>`).join("\n");
   const verified = input2.items.filter((i) => i.status === "verified").length;
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'"><title>${escape2(input2.title)}</title><style>body{max-width:960px;margin:2rem auto;padding:0 1rem;font:16px system-ui;line-height:1.5;background:#f6f7fa;color:#192330}article{background:white;border:1px solid #cad3df;border-radius:8px;padding:1rem;margin:1rem 0}h2{font-size:1.1rem}textarea{display:block;box-sizing:border-box;width:100%;min-height:10rem;font:14px monospace}button{padding:.7rem;font:inherit}code{overflow-wrap:anywhere}#error{color:#a00}</style><h1>${escape2(input2.title)}</h1><p id="library" data-id="${escape2(input2.libraryId)}">Library: ${escape2(input2.libraryId)}</p><p>${verified} of ${input2.items.length} items verified. This is a point-in-time receipt, not live progress.</p><p>Select or edit proposed changes, then export a selection for a fresh preview. Nothing on this page changes the library. Uncertain outcomes must be reconciled read-only, never automatically retried.</p><main>${rows}</main><button id="export">Export selected proposals</button><p id="error" role="alert"></p><script>document.getElementById('export').addEventListener('click',()=>{try{const items=[...document.querySelectorAll('article')].filter(row=>row.querySelector('input').checked&&!row.querySelector('input').disabled).map(row=>({id:row.dataset.id,proposedChange:JSON.parse(row.querySelector('textarea').value)}));const blob=new Blob([JSON.stringify({libraryId:document.getElementById('library').dataset.id,items,requiresNewPreview:true,authorizesMutation:false},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='readcube-review-selection.json';link.click();URL.revokeObjectURL(url);document.getElementById('error').textContent='Selection exported. Request a fresh preview before confirming any changes.';}catch(error){document.getElementById('error').textContent='Invalid proposal JSON; no selection exported.';}});</script></html>`;
 }
 async function exportBulkReview(path2, input2) {
-  if (!isAbsolute14(path2)) throw new Error("bulk_review_absolute_path_required");
+  if (!isAbsolute14(path2)) throw new ReadCubeError("bulk_review_absolute_path_required");
   const html = renderBulkReview(input2);
   const file2 = await open9(path2, "wx", 384);
   try {

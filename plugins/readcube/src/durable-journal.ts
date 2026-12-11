@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, unlink, type FileHandle } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
+import { ReadCubeError } from "./readcube.js";
 
 type Attempt = { itemId: string; before: unknown; expected: unknown; outcome?: unknown };
 type Checkpoint = { itemId: string; key: string; value: unknown };
 export type JournalSnapshot = { planToken: string; intent: unknown; attempts: Attempt[]; checkpoints: Checkpoint[]; receipt?: unknown; incompleteTail: boolean; retryAllowed: false };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-function need(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
+function need(value: unknown, message: string): asserts value { if (!value) throw new ReadCubeError(message); }
 async function privateDirectory(directory: string) {
   need(isAbsolute(directory), "journal_directory_must_be_absolute_nonsymlink");
   const stat = await lstat(directory);
@@ -131,7 +132,7 @@ export class DurableJournal {
         need(attempt && !Object.hasOwn(attempt,"outcome") && typeof event.key === "string" && event.key.length > 0 && Object.hasOwn(event,"value") && !result!.checkpoints.some(c => c.itemId === event.itemId && c.key === event.key), "journal_invalid_checkpoint");
         result!.checkpoints.push({itemId:event.itemId,key:event.key,value:event.value});
       } else if (event.kind === "finish") { result!.receipt = event.receipt; finished = true; }
-      else throw new Error("journal_unknown_event");
+      else throw new ReadCubeError("journal_unknown_event");
     }
     need(result, "journal_missing_intent"); return result;
   }
@@ -141,7 +142,7 @@ export class DurableJournal {
     for (const target of targetKeys) {
       try { await lstat(DurableJournal.#lockPath(directory, scopeKey, target)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
-      throw new Error("journal_target_requires_reconciliation");
+      throw new ReadCubeError("journal_target_requires_reconciliation");
     }
   }
 }
