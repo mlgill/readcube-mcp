@@ -3,9 +3,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { readFile, writeFile, lstat, open } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-const [entrypoint,itemId,vaultId,requestPath,receiptPath,mode] = process.argv.slice(2);
-if(process.argv.length!==8 || ![entrypoint,requestPath,receiptPath].every(isAbsolute) || !["preview","apply","verify"].includes(mode)) {
-  console.error("Usage: node live-smart-lists.mjs <absolute-server> <item-id> <vault-id> <absolute-request-json> <new-absolute-receipt-json> <preview|apply|verify>");process.exit(2);
+const [entrypoint,itemId,vaultId,keychainServiceName,requestPath,receiptPath,mode] = process.argv.slice(2);
+if(process.argv.length!==9 || ![entrypoint,requestPath,receiptPath].every(isAbsolute) || !["preview","apply","verify"].includes(mode)) {
+  console.error("Usage: node live-smart-lists.mjs <absolute-server> <item-id> <vault-id> <keychain-service-name> <absolute-request-json> <new-absolute-receipt-json> <preview|apply|verify>");process.exit(2);
 }
 try{await lstat(receiptPath);throw new Error("exists");}catch(e){if(e.code!=="ENOENT")throw new Error("receipt_path_must_be_new");}
 const requests=JSON.parse(await readFile(requestPath,"utf8"));
@@ -18,7 +18,7 @@ async function call(name,args){const result=await client.callTool({name,argument
 try{
   await client.connect(new StdioClientTransport({command:process.execPath,args:[entrypoint]}));
   const status=await call("get_status",{});console.log(JSON.stringify({version:status.version}));
-  await call("connect_readcube",{onePasswordItemId:itemId,onePasswordVaultId:vaultId});
+  await call("connect_readcube",{onePasswordItemId:itemId,onePasswordVaultId:vaultId,keychainServiceName});
   for(const input of requests){
     if(mode==="verify"){
       const lists=await call("list_smart_lists",{libraryId:input.libraryId});

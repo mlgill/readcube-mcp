@@ -5,11 +5,11 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { isAbsolute } from "node:path";
 
 const args = process.argv.slice(2);
-if (args.length !== 8) {
-  console.error("Usage: node scripts/live-smoke.mjs <absolute-server-entrypoint> <1password-item-id> <1password-vault-id> <library-id> <title-query> <file-sha256> <absolute-destination> <max-bytes>");
+if (args.length !== 9) {
+  console.error("Usage: node scripts/live-smoke.mjs <absolute-server-entrypoint> <1password-item-id> <1password-vault-id> <keychain-service-name> <library-id> <title-query> <file-sha256> <absolute-destination> <max-bytes>");
   process.exit(2);
 }
-const [serverEntrypoint, onePasswordItemId, onePasswordVaultId, libraryId, query, fileSha256, destination, byteLimit] = args;
+const [serverEntrypoint, onePasswordItemId, onePasswordVaultId, keychainServiceName, libraryId, query, fileSha256, destination, byteLimit] = args;
 if (!isAbsolute(serverEntrypoint)) process.exit(2);
 const maxBytes = Number(byteLimit);
 if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) process.exit(2);
@@ -32,7 +32,7 @@ try {
     args: [serverEntrypoint] }));
   const status = await call("get_status", {});
   console.log(JSON.stringify({ version: status.version }));
-  const connection = await call("connect_readcube", { onePasswordItemId, onePasswordVaultId });
+  const connection = await call("connect_readcube", { onePasswordItemId, onePasswordVaultId, keychainServiceName });
   if (!connection.connected || !connection.libraries.some(library => library.id === libraryId)) fail("selected_library_unavailable");
   const lists = await call("list_lists", { libraryId });
   console.log(JSON.stringify({ connected: true, libraryCount: connection.libraries.length, listCount: lists.length }));

@@ -207,12 +207,16 @@ export class ReadCubeClient {
     return response;
   }
 
-  async connect(onePasswordItemId: string, onePasswordVaultId: string) {
+  async connect(onePasswordItemId: string, onePasswordVaultId: string, keychainServiceName?: string) {
     this.disconnect();
     try {
       let credentials;
-      try { credentials = await this.credentials(onePasswordItemId, onePasswordVaultId); }
-      catch { throw new ReadCubeError("credential_access_failed"); }
+      try { credentials = await this.credentials(onePasswordItemId, onePasswordVaultId, keychainServiceName); }
+      catch (error) {
+        // Only a missing setting's name passes through; every other credential failure stays opaque.
+        if (error instanceof Error && error.message === "credential_setting_missing") throw Object.assign(new ReadCubeError("credential_setting_missing"), { fields: [String((error as Error & { setting?: unknown }).setting)] });
+        throw new ReadCubeError("credential_access_failed");
+      }
       const body = new URLSearchParams({ client: "webapp", api: "", client_version: "", ...credentials });
       const response = await this.#request(LOGIN, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
       const data = await readJson(response);
