@@ -103,6 +103,8 @@ npm test
 
 The tests replace the network, 1Password and the Keychain with fakes and need no credentials.
 
+They do need two tools on the machine: Poppler (`pdftotext`, `pdftoppm`, `pdftocairo`) on `PATH` (`brew install poppler`, or `apt-get install poppler-utils`) and Playwright's Chromium (`npx playwright install chromium`). A missing tool fails the tests; they do not skip.
+
 `dist/` is committed because the plugin runs from it: both hosts start `node dist/index.js`, and the build bundles every dependency into each file, so the server does not need `node_modules` (Codex installs the plugin without one). Any change to `src/`, to a script listed in `tsup.config.ts`, or to `package.json` or `package-lock.json` must be followed by `npm run build`, with the rebuilt `dist/` committed in the same change; after a build, `git status` must show nothing further.
 
 `plugins/readcube/scripts/` holds manual live checks that start the built server and call it against a real account: `live-smoke.mjs`, `live-documents-smoke.mjs`, `live-export-smoke.mjs` and `verify-management-readonly.mjs` make no library changes; `live-smart-lists.mjs` creates smart lists in its `apply` mode. Each takes a 1Password item ID, vault ID and Keychain service name, and needs real credentials. `live-acquisition-smoke.mjs` downloads public files without signing in. Each script prints its usage when run without arguments. None runs in `npm test`.

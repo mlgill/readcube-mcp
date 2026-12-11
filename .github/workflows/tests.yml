@@ -1,0 +1,54 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.7.0 is the minimum in package.json "engines" and lts/* is the current long-term-support release.
+        # The floor runs on Ubuntu only: macOS runners are scarce and a second macOS job adds no coverage.
+        os: [ubuntu-latest]
+        node: ["22.7.0", "lts/*"]
+        include:
+          - os: macos-latest
+            node: "lts/*"
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: plugins/readcube
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      # The tests render PDFs with Poppler (pdftotext, pdftoppm, pdftocairo) and drive headless Chromium through Playwright.
+      - name: Install Poppler
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y poppler-utils
+          else
+            brew install poppler
+          fi
+        working-directory: .
+      - run: node --version
+      - run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: npm run build
+      - name: Fail if the committed bundle is stale
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - run: npm test
