@@ -97,9 +97,12 @@ Write-ups of how the read-side tools behave, with their limits, are in [`docs/`]
 cd plugins/readcube
 npm ci
 npm run check   # type check
+npm run format  # applies Prettier (line width 120); `npm run format:check` only reports
 npm run build   # writes dist/
 npm test
 ```
+
+`npm run format` rewrites `src/`, `test/`, `scripts/` and the configuration files; it leaves Markdown, the HTML test fixture, `dist/` and `package-lock.json` alone (see `.prettierignore`). CI runs `npm run format:check` on one Ubuntu job. The commit that first applied Prettier is listed in `.git-blame-ignore-revs`; to hide it from `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once in your clone (GitHub's blame view reads the file without configuration).
 
 The tests replace the network, 1Password and the Keychain with fakes and need no credentials.
 
