@@ -212,3 +212,21 @@ test("standalone bundle exposes truthful status and read-only verification over 
     await client.close();
   }
 });
+
+test("a tag-management failure reaches the agent as its own code instead of readcube_operation_failed", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "readcube-tag-error-protocol-"));
+  t.after(() => rm(directory, { recursive: true }));
+  const bundle = join(directory, "index.mjs");
+  await copyFile(new URL("../dist/index.js", import.meta.url), bundle);
+  const client = new Client({ name: "readcube-tag-error-test", version: "1.0.0" });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [bundle], cwd: directory });
+  try {
+    await client.connect(transport);
+    // The repeated paper ID is rejected before any session or network access.
+    const result = await client.callTool({ name: "preview_tag_consolidation", arguments: { libraryId: "fixture", pageSize: 10, maxPages: 1, mappings: [{ from: "Alias", to: "Canonical" }], selectedPaperIds: ["paper", "paper"] } });
+    assert.equal(result.isError, true);
+    assert.equal(JSON.parse((result.content as Array<{ text: string }>)[0]!.text).error, "tag_duplicate_selection");
+  } finally {
+    await client.close();
+  }
+});
