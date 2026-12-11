@@ -47,15 +47,17 @@ The server depends on no other repository. `literature-scout` is an optional com
 
 ## macOS and Linux
 
-Two tools and one helper script call macOS programs. Everything else in `plugins/readcube/src` calls no macOS program and does not check the platform.
+The server is developed and tested on macOS, where the full test suite passes. CI runs the same suite on Linux (Ubuntu). The server should run on Linux, but it has had no use there beyond the tests. Windows is untested.
+
+Two tools and one helper script call macOS programs. Everything else in `plugins/readcube/src` calls no macOS program and does not check the platform. Off macOS, the `ocr` operation of the OCR helper does not work, and `inspect_local_environment` cannot find a ReadCube installation.
 
 | Part | On macOS | On Linux |
 | --- | --- | --- |
-| `connect_readcube` | Reads the Keychain entry named by `keychainServiceName` with `/usr/bin/security`, then runs `op` (see Credentials above). | Ignores `keychainServiceName`, skips the Keychain and runs `op` directly. No test covers this path. |
+| `connect_readcube` | Reads the Keychain entry named by `keychainServiceName` with `/usr/bin/security`, then runs `op` (see Credentials above). | Ignores `keychainServiceName`, skips the Keychain and runs `op` directly. The server passes `op` only a fixed list of environment variables (`HOME`, `PATH`, `USER` and similar), not `OP_SERVICE_ACCOUNT_TOKEN` or a sign-in session, so `op` must be able to authenticate on its own, for example through the 1Password desktop app's CLI integration. No test covers this path. |
 | `inspect_local_environment` | Reports whether `/Applications/ReadCube.app` exists, its version (read with `/usr/bin/plutil`), and the legacy databases and configured library paths in `~/Library/Application Support/ReadCube`. | Looks only in those macOS locations, so it reports the app and the folder as absent. |
 | OCR helper `plugins/readcube/dist/nitro-ocr.js` (a command-line script, not an MCP tool) | `ocr` drives Nitro PDF Pro through `/usr/bin/osascript` and reads its bundle with `/usr/libexec/PlistBuddy`. `inspect` needs only `pdftotext`. | `ocr` stops with `ocr_macos_required` before running any program. `inspect` runs as on macOS. |
 
-CI runs the full test suite on Ubuntu with Node.js 22.7.0 and the current long-term-support release. The suite also runs on macOS with the same commands (see Development). Outside the test suite, no tool has been run on Linux against a real ReadCube account.
+CI runs the suite with Node.js 22.7.0 and the current long-term-support release. On macOS the same commands run it (see Development).
 
 ## Install
 
