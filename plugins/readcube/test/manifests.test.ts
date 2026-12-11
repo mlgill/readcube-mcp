@@ -17,7 +17,7 @@ test("Claude Code and Codex manifests describe the same plugin release", async (
   assert.equal(codex.version, claude.version);
   assert.equal(codex.description, claude.description);
   assert.equal(pkg.version, claude.version);
-  assert.equal(claude.repository, "https://github.com/mlgill/readcube");
+  assert.equal(claude.repository, "https://github.com/mlgill/readcube-mcp");
   assert.equal(codex.repository, claude.repository);
-  assert.deepEqual(pkg.repository, { type: "git", url: "git+https://github.com/mlgill/readcube.git", directory: "plugins/readcube" });
+  assert.deepEqual(pkg.repository, { type: "git", url: "git+https://github.com/mlgill/readcube-mcp.git", directory: "plugins/readcube" });
 });
