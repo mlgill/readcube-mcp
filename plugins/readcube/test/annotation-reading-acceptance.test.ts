@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { createRequire } from "node:module";
 import { degrees, PDFDocument, rgb } from "pdf-lib";
+import { popplerTool } from "./poppler.js";
 import { extractAnnotationContext } from "../src/annotation-context.js";
 import { exportReadingPacket, exportReadingRegion } from "../src/reading.js";
 
-// Existing installed Poppler only; absence is an explicit skip, never an install.
-const pdftotextPath = "/opt/homebrew/bin/pdftotext";
-const pdftoppmPath = "/opt/homebrew/bin/pdftoppm";
+// Poppler comes from PATH; a missing tool fails the test.
+const pdftotextPath = popplerTool("pdftotext");
+const pdftoppmPath = popplerTool("pdftoppm");
 // The installed CommonJS dependency exposes its implementation as default.
 const UPNG = createRequire(import.meta.url)("@pdf-lib/upng").default as typeof import("@pdf-lib/upng");
 const crop = { x: 20.25, y: 30.5, width: 200.5, height: 300.25 };
@@ -22,10 +23,6 @@ const anchors = [
   { x: 123, y: 102, color: [0, 1, 0] as const },
   { x: 63, y: 136, color: [0, 0, 1] as const },
 ];
-async function available(t: TestContext) {
-  try { await Promise.all([access(pdftotextPath), access(pdftoppmPath)]); return true; }
-  catch { t.skip("Explicit installed Poppler absent; no installation attempted"); return false; }
-}
 function pixels(bytes: Uint8Array) {
   const decoded = UPNG.decode(Uint8Array.from(bytes).buffer);
   return { width: decoded.width, height: decoded.height, rgba: new Uint8Array(UPNG.toRGBA8(decoded)[0]!) };
@@ -75,7 +72,6 @@ async function retain(path: string, name: string) {
 // 150 DPI gives a non-integer pixel scale, the harder case for crop rounding.
 for (const rotation of [0, 90, 180, 270]) for (const dpi of [150]) {
   test(`O17 fractional annotation context to meaningful pixels: rotation ${rotation}, DPI ${dpi}`, async t => {
-    if (!await available(t)) return;
     const doc = await PDFDocument.create(), page = doc.addPage([300, 400]);
     page.setCropBox(crop.x, crop.y, crop.width, crop.height); page.setRotation(degrees(rotation));
     for (const anchor of anchors) page.drawRectangle({ x: anchor.x - 4, y: anchor.y - 4,
@@ -120,7 +116,6 @@ for (const rotation of [0, 90, 180, 270]) for (const dpi of [150]) {
 }
 
 test("O17 real raster-only page renders content but never claims extracted annotation text or OCR", async t => {
-  if (!await available(t)) return;
   // Rasterize visible text first; embed ONLY that raster in the final PDF.
   const original = await PDFDocument.create(); original.addPage([300, 400]).drawText("SCAN ONLY 731", { x: 30, y: 200, size: 22 });
   const text = await fixture(t, await original.save(), { type: "highlight", rects: [[30, 195, 240, 30]], text: "SCAN ONLY 731" });

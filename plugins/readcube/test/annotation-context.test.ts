@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { contextForAnnotation, extractAnnotationContext } from "../src/annotation-context.js";
+import { popplerTool } from "./poppler.js";
 import { pdfPageGeometry, type PdfLayoutPage } from "../src/pdf-geometry.js";
 
 const geometry = pdfPageGeometry(1, { x: 0, y: 0, width: 600, height: 800 }, { x: 0, y: 0, width: 600, height: 800 }, 0);
@@ -42,7 +43,7 @@ test("published underline sync rectangles select the same PDF words, not only th
 });
 
 test("annotation context from a real PDF returns the highlighted words and fails when annotations or the file change", async t => {
-  const binary = "/opt/homebrew/bin/pdftotext"; try { await access(binary); } catch { t.skip("Explicit installed Poppler absent; no install attempted"); return; }
+  const binary = popplerTool("pdftotext");
   const directory = await mkdtemp(join(tmpdir(), "readcube-annotation-test-"));
   try {
     const doc = await PDFDocument.create(); const font = await doc.embedFont(StandardFonts.Helvetica); doc.addPage([600, 800]).drawText("Selected phrase.", { x: 60, y: 690, size: 12, font }); const bytes = await doc.save(), hash = createHash("sha256").update(bytes).digest("hex"), path = join(directory, "source.pdf"); await writeFile(path, bytes);

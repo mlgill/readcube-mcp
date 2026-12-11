@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { access } from "node:fs/promises";
 import { test } from "node:test";
 import { PDFDocument, StandardFonts, degrees } from "pdf-lib";
+import { popplerTool } from "./poppler.js";
 import { pdfRectToRendered, readPdfLayout } from "../src/pdf-geometry.js";
 
 test("actual Poppler bounds agree with native text across all right-angle rotations and crops", async t => {
-  const binary = "/opt/homebrew/bin/pdftotext"; try { await access(binary); } catch { t.skip("Explicit Poppler executable absent; no install attempted"); return; }
+  const binary = popplerTool("pdftotext");
   for (const angle of [0, 90, 180, 270]) {
     const pdf = await PDFDocument.create(); const font = await pdf.embedFont(StandardFonts.Helvetica); const page = pdf.addPage([600, 800]); page.setCropBox(30, 40, 500, 700); page.setRotation(degrees(angle)); page.drawText("Evidence", { x: 50, y: 100, size: 12, font });
     const layout = await readPdfLayout(await pdf.save(), { pdftotextPath: binary, maxPages: 1, maxTextBytes: 100000, maxWords: 100 });
@@ -17,7 +17,7 @@ test("actual Poppler bounds agree with native text across all right-angle rotati
   }
 });
 test("actual two-column layout and blank/scanned-like page remain separate block/no-text evidence", async t => {
-  const binary = "/opt/homebrew/bin/pdftotext"; try { await access(binary); } catch { t.skip("Explicit Poppler executable absent; no install attempted"); return; }
+  const binary = popplerTool("pdftotext");
   const pdf = await PDFDocument.create(); const font = await pdf.embedFont(StandardFonts.Helvetica); const page = pdf.addPage([600, 800]);
   page.drawText("Left column selected words.", { x: 30, y: 700, size: 12, font }); page.drawText("Right unrelated paragraph.", { x: 330, y: 700, size: 12, font }); pdf.addPage([600, 800]);
   const result = await readPdfLayout(await pdf.save(), { pdftotextPath: binary, maxPages: 2, maxTextBytes: 100000, maxWords: 100 });
