@@ -8,18 +8,21 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const args = process.argv.slice(2);
 if (args.length !== 2) {
-  console.error("Usage: node scripts/live-acquisition-smoke.mjs <absolute-server-entrypoint> <existing-private-output-directory>");
+  console.error(
+    "Usage: node scripts/live-acquisition-smoke.mjs <absolute-server-entrypoint> <existing-private-output-directory>",
+  );
   process.exit(2);
 }
 const [serverEntrypoint, outputRoot] = args;
-if (!isAbsolute(serverEntrypoint) || !isAbsolute(outputRoot) || !(await stat(outputRoot)).isDirectory()) process.exit(2);
+if (!isAbsolute(serverEntrypoint) || !isAbsolute(outputRoot) || !(await stat(outputRoot)).isDirectory())
+  process.exit(2);
 
 const outputDirectory = await mkdtemp(join(outputRoot, "readcube-acquisition-smoke-"));
 const destination = join(outputDirectory, "main.pdf");
 const client = new Client({ name: "readcube-acquisition-smoke", version: "1.0.0" });
 async function call(name, parameters) {
   const result = await client.callTool({ name, arguments: parameters });
-  const text = result.content?.find(block => block.type === "text")?.text;
+  const text = result.content?.find((block) => block.type === "text")?.text;
   if (typeof text !== "string") throw new Error("missing_tool_result");
   const data = JSON.parse(text);
   if (result.isError) throw new Error(data.error ?? "mcp_step_failed");
@@ -49,23 +52,36 @@ try {
     maxRedirects: 2,
     expectedSha256: null,
     expectedBytes: null,
-    checkedSources: [{
-      url: "https://arxiv.org/abs/2602.11354",
-      status: "checked",
-      evidence: "Official article page and primary PDF inspected in a prior quality trial.",
-    }],
+    checkedSources: [
+      {
+        url: "https://arxiv.org/abs/2602.11354",
+        status: "checked",
+        evidence: "Official article page and primary PDF inspected in a prior quality trial.",
+      },
+    ],
     supplementCoverage: "not-checked",
   });
   assert.equal(Object.hasOwn(preview.document, "libraryId"), false);
   assert.equal(Object.hasOwn(preview.document, "paperId"), false);
   assert.equal(preview.requiresConfirmation, true);
-  const receipt = await call("confirm_document_acquisition", { planToken: preview.planToken, confirmation: "download" });
+  const receipt = await call("confirm_document_acquisition", {
+    planToken: preview.planToken,
+    confirmation: "download",
+  });
   assert.equal(receipt.status, "verified-local");
   assert.equal(receipt.libraryWritten, false);
   assert.equal(receipt.version, "preprint");
   assert.equal(receipt.path, destination);
-  console.log(JSON.stringify({ version: status.version, status: receipt.status, bytes: receipt.bytes,
-    sha256: receipt.sha256, path: receipt.path, libraryWritten: receipt.libraryWritten }));
+  console.log(
+    JSON.stringify({
+      version: status.version,
+      status: receipt.status,
+      bytes: receipt.bytes,
+      sha256: receipt.sha256,
+      path: receipt.path,
+      libraryWritten: receipt.libraryWritten,
+    }),
+  );
 } catch {
   console.error(JSON.stringify({ error: "live_acquisition_smoke_failed", outputDirectory }));
   process.exitCode = 1;

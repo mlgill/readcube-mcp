@@ -5,4 +5,8 @@ import { credentialsFromOnePassword } from "./credentials.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-await createServer(fetch, credentialsFromOnePassword, join(homedir(), ".local", "state", "readcube-management-journals")).connect(new StdioServerTransport());
+await createServer(
+  fetch,
+  credentialsFromOnePassword,
+  join(homedir(), ".local", "state", "readcube-management-journals"),
+).connect(new StdioServerTransport());

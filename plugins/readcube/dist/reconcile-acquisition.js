@@ -23998,7 +23998,12 @@ var attachmentInputSchema = external_exports.object({
   sourceUrl: external_exports.string().url().nullable(),
   identity: external_exports.union([
     external_exports.object({ doi: external_exports.string().min(1), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict(),
-    external_exports.object({ doi: external_exports.null(), title: external_exports.string().trim().min(1).max(2e3), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict()
+    external_exports.object({
+      doi: external_exports.null(),
+      title: external_exports.string().trim().min(1).max(2e3),
+      evidence: external_exports.string().trim().min(1).max(2e3),
+      confirmed: external_exports.literal(true)
+    }).strict()
   ])
 }).strict();
 var pendingAttachmentRecoverySchema = external_exports.object({
@@ -41045,31 +41050,77 @@ var manualRecordSchema = external_exports.object({
     journal: external_exports.string().trim().max(1e3)
   }).strict(),
   custom_metadata: external_exports.object({ date: bibliographicDateSchema }).strict()
-}).strict().refine((value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year, "Date and year must agree");
+}).strict().refine(
+  (value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year,
+  "Date and year must agree"
+);
 
 // src/organization-schema.ts
 var id = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 var text = external_exports.string().trim().max(2e3);
 var recordMetadataFieldsSchema = external_exports.object({
-  article: external_exports.object({ year: external_exports.string().regex(/^\d{4}$|^$/).optional(), volume: text.optional(), issue: text.optional(), pagination: text.optional(), abstract: external_exports.string().max(2e4).optional() }).strict().optional(),
-  ext_ids: external_exports.object({ pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(), pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(), arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional() }).strict().optional(),
-  custom_metadata: external_exports.object({ date: bibliographicDateSchema.optional(), url: text.optional(), publisher: text.optional(), title_short: text.optional(), language: text.optional() }).strict().optional()
-}).strict().refine((fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0), "An explicit field repair is required").refine((fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year), "Date must include its matching explicit year");
+  article: external_exports.object({
+    year: external_exports.string().regex(/^\d{4}$|^$/).optional(),
+    volume: text.optional(),
+    issue: text.optional(),
+    pagination: text.optional(),
+    abstract: external_exports.string().max(2e4).optional()
+  }).strict().optional(),
+  ext_ids: external_exports.object({
+    pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(),
+    pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(),
+    arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional()
+  }).strict().optional(),
+  custom_metadata: external_exports.object({
+    date: bibliographicDateSchema.optional(),
+    url: text.optional(),
+    publisher: text.optional(),
+    title_short: text.optional(),
+    language: text.optional()
+  }).strict().optional()
+}).strict().refine(
+  (fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0),
+  "An explicit field repair is required"
+).refine(
+  (fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year),
+  "Date must include its matching explicit year"
+);
 var metadataRepairFieldsSchema = external_exports.object({
   title: external_exports.string().trim().min(1).max(2e3).optional(),
   authors: external_exports.array(external_exports.string().trim().min(1).max(500)).min(1).max(100).optional(),
   journal: external_exports.string().trim().min(1).max(1e3).optional()
-}).strict().refine((fields) => Object.values(fields).some((value) => value !== void 0), "An explicit field repair is required");
+}).strict().refine(
+  (fields) => Object.values(fields).some((value) => value !== void 0),
+  "An explicit field repair is required"
+);
 var organizationActionSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({ kind: external_exports.literal("create-list"), name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("rename-list"), listId: id, name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("reparent-list"), listId: id, parentId: id.nullable() }).strict(),
   external_exports.object({ kind: external_exports.literal("add-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
   external_exports.object({ kind: external_exports.literal("remove-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("move-list-items"), destinationListId: id, sourceListIds: external_exports.array(id).min(1).max(100), paperIds: external_exports.array(id).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("add-tags"), paperId: id, tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("remove-tags"), paperIds: external_exports.array(id).min(1).max(100), tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("rename-tag"), paperIds: external_exports.array(id).min(1).max(100), tag: external_exports.string().trim().min(1).max(200), renameTo: external_exports.string().trim().min(1).max(200) }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("move-list-items"),
+    destinationListId: id,
+    sourceListIds: external_exports.array(id).min(1).max(100),
+    paperIds: external_exports.array(id).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("add-tags"),
+    paperId: id,
+    tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("remove-tags"),
+    paperIds: external_exports.array(id).min(1).max(100),
+    tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("rename-tag"),
+    paperIds: external_exports.array(id).min(1).max(100),
+    tag: external_exports.string().trim().min(1).max(200),
+    renameTo: external_exports.string().trim().min(1).max(200)
+  }).strict(),
   external_exports.object({ kind: external_exports.literal("set-rating"), paperId: id, rating: external_exports.number().int().min(1).max(5).nullable() }).strict(),
   external_exports.object({
     kind: external_exports.literal("repair-metadata"),
@@ -41216,7 +41267,8 @@ function sourceProvenance(url2) {
       continue;
     }
     seen.add(name);
-    if (url2.hostname === "journals.plos.org" && (name === "id" && /^10\.1371\/journal\.[a-z]+\.\d+(?:\.[a-z]\d+)?$/i.test(value) || name === "type" && ["printable", "supplementary"].includes(value))) safe.searchParams.append(name, value);
+    if (url2.hostname === "journals.plos.org" && (name === "id" && /^10\.1371\/journal\.[a-z]+\.\d+(?:\.[a-z]\d+)?$/i.test(value) || name === "type" && ["printable", "supplementary"].includes(value)))
+      safe.searchParams.append(name, value);
     else redacted = true;
   }
   safe.searchParams.sort();
@@ -41255,29 +41307,37 @@ function checkedZip(data, maxBytes) {
     const extraBytes = data.readUInt16LE(offset + 30);
     const commentBytes = data.readUInt16LE(offset + 32);
     const local = data.readUInt32LE(offset + 42);
-    if (flags & 1 || ![0, 8].includes(method) || data.readUInt16LE(offset + 34) || compressed === 4294967295 || size === 4294967295 || local === 4294967295 || offset + 46 + nameBytes + extraBytes + commentBytes > end || local + 30 > start || data.readUInt32LE(local) !== 67324752) return invalid();
+    if (flags & 1 || ![0, 8].includes(method) || data.readUInt16LE(offset + 34) || compressed === 4294967295 || size === 4294967295 || local === 4294967295 || offset + 46 + nameBytes + extraBytes + commentBytes > end || local + 30 > start || data.readUInt32LE(local) !== 67324752)
+      return invalid();
     const name = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(offset + 46, offset + 46 + nameBytes));
-    if (names.has(name) || name.startsWith("/") || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(name) || name.includes("\0")) return invalid();
+    if (names.has(name) || name.startsWith("/") || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(name) || name.includes("\0"))
+      return invalid();
     names.add(name);
     const localName = data.readUInt16LE(local + 26);
     const localExtra = data.readUInt16LE(local + 28);
     const bodyStart = local + 30 + localName + localExtra;
     const bodyEnd = bodyStart + compressed;
-    if (data.readUInt16LE(local + 6) !== flags || data.readUInt16LE(local + 8) !== method || !data.subarray(local + 30, local + 30 + localName).equals(data.subarray(offset + 46, offset + 46 + nameBytes)) || bodyEnd > start || extents.some(([a, b]) => local < b && bodyEnd > a)) return invalid();
+    if (data.readUInt16LE(local + 6) !== flags || data.readUInt16LE(local + 8) !== method || !data.subarray(local + 30, local + 30 + localName).equals(data.subarray(offset + 46, offset + 46 + nameBytes)) || bodyEnd > start || extents.some(([a, b]) => local < b && bodyEnd > a))
+      return invalid();
     let extentEnd = bodyEnd;
     if (flags & 8) {
-      if (![0, crc].includes(data.readUInt32LE(local + 14)) || ![0, compressed].includes(data.readUInt32LE(local + 18)) || ![0, size].includes(data.readUInt32LE(local + 22)) || bodyEnd + 12 > start) return invalid();
+      if (![0, crc].includes(data.readUInt32LE(local + 14)) || ![0, compressed].includes(data.readUInt32LE(local + 18)) || ![0, size].includes(data.readUInt32LE(local + 22)) || bodyEnd + 12 > start)
+        return invalid();
       const descriptorStart = data.readUInt32LE(bodyEnd) === 134695760 ? bodyEnd + 4 : bodyEnd;
-      if (descriptorStart + 12 > start || data.readUInt32LE(descriptorStart) !== crc || data.readUInt32LE(descriptorStart + 4) !== compressed || data.readUInt32LE(descriptorStart + 8) !== size) return invalid();
+      if (descriptorStart + 12 > start || data.readUInt32LE(descriptorStart) !== crc || data.readUInt32LE(descriptorStart + 4) !== compressed || data.readUInt32LE(descriptorStart + 8) !== size)
+        return invalid();
       extentEnd = descriptorStart + 12;
-    } else if (data.readUInt32LE(local + 14) !== crc || data.readUInt32LE(local + 18) !== compressed || data.readUInt32LE(local + 22) !== size) return invalid();
+    } else if (data.readUInt32LE(local + 14) !== crc || data.readUInt32LE(local + 18) !== compressed || data.readUInt32LE(local + 22) !== size)
+      return invalid();
     if (extents.some(([a, b]) => local < b && extentEnd > a)) return invalid();
     extents.push([local, extentEnd]);
     expanded += size;
     if (expanded > maxBytes) return invalid();
     let content;
     try {
-      content = method === 0 ? data.subarray(bodyStart, bodyEnd) : inflateRawSync(data.subarray(bodyStart, bodyEnd), { maxOutputLength: Math.max(1, maxBytes - expanded + size) });
+      content = method === 0 ? data.subarray(bodyStart, bodyEnd) : inflateRawSync(data.subarray(bodyStart, bodyEnd), {
+        maxOutputLength: Math.max(1, maxBytes - expanded + size)
+      });
     } catch {
       return invalid();
     }
@@ -41300,7 +41360,8 @@ async function inspectAttachmentFile(input2) {
   });
   try {
     const before = await handle.stat();
-    if (!before.isFile() || before.size < 1 || before.size > input2.maxBytes) throw new ReadCubeError("attachment_source_size_or_type_invalid");
+    if (!before.isFile() || before.size < 1 || before.size > input2.maxBytes)
+      throw new ReadCubeError("attachment_source_size_or_type_invalid");
     const chunks = [];
     let received = 0;
     const buffer = Buffer.alloc(64 * 1024);
@@ -41312,7 +41373,8 @@ async function inspectAttachmentFile(input2) {
       chunks.push(Buffer.from(buffer.subarray(0, read.bytesRead)));
     }
     const after = await handle.stat();
-    if (received !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) throw new ReadCubeError("attachment_source_changed");
+    if (received !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs)
+      throw new ReadCubeError("attachment_source_changed");
     const data = Buffer.concat(chunks);
     let pages = null;
     if (input2.mediaType === "pdf") {
@@ -41326,10 +41388,12 @@ async function inspectAttachmentFile(input2) {
       }
     } else if (input2.mediaType === "xlsx" || input2.mediaType === "zip") {
       const names = checkedZip(data, input2.maxBytes);
-      if (input2.mediaType === "xlsx" && (!names.has("[Content_Types].xml") || !names.has("xl/workbook.xml"))) throw new ReadCubeError("attachment_not_xlsx");
+      if (input2.mediaType === "xlsx" && (!names.has("[Content_Types].xml") || !names.has("xl/workbook.xml")))
+        throw new ReadCubeError("attachment_not_xlsx");
     } else {
       const text2 = new TextDecoder("utf-8", { fatal: true }).decode(data);
-      if (text2.includes("\0") || /^\s*(?:<!doctype\s+html|<html|<form)/i.test(text2)) throw new ReadCubeError("attachment_not_supported_text");
+      if (text2.includes("\0") || /^\s*(?:<!doctype\s+html|<html|<form)/i.test(text2))
+        throw new ReadCubeError("attachment_not_supported_text");
     }
     return { local: { bytes: received, sha256: createHash3("sha256").update(data).digest("hex"), pages }, data };
   } finally {
@@ -41351,7 +41415,13 @@ var acquisitionInputSchema = external_exports.object({
   maxRedirects: external_exports.number().int().min(0).max(8),
   expectedSha256: external_exports.string().regex(/^[a-f0-9]{64}$/i).nullable(),
   expectedBytes: external_exports.number().int().positive().max(512 * 1024 * 1024).nullable(),
-  checkedSources: external_exports.array(external_exports.object({ url: httpsUrl, status: external_exports.enum(["checked", "inaccessible", "failed"]), evidence: external_exports.string().trim().min(1).max(2e3) }).strict()).min(1).max(50),
+  checkedSources: external_exports.array(
+    external_exports.object({
+      url: httpsUrl,
+      status: external_exports.enum(["checked", "inaccessible", "failed"]),
+      evidence: external_exports.string().trim().min(1).max(2e3)
+    }).strict()
+  ).min(1).max(50),
   supplementCoverage: external_exports.enum(["not-checked", "listed-sources-only"])
 }).strict();
 var acquisitionIdentityVerification = "caller-confirmed inspected document identity/version evidence; parsing/byte validation is independent";
@@ -41367,11 +41437,17 @@ async function syncDirectory(directory2) {
 async function publicationIdentity(path) {
   const stat = await lstat2(path, { bigint: true });
   if (!stat.isFile() || stat.isSymbolicLink()) throw new ReadCubeError("acquisition_publication_not_regular");
-  return { dev: stat.dev.toString(), ino: stat.ino.toString(), size: stat.size.toString(), mtimeNs: stat.mtimeNs.toString() };
+  return {
+    dev: stat.dev.toString(),
+    ino: stat.ino.toString(),
+    size: stat.size.toString(),
+    mtimeNs: stat.mtimeNs.toString()
+  };
 }
 async function acquisitionDirectoryIdentity(path) {
   const stat = await lstat2(path, { bigint: true });
-  if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(path) !== path) throw new ReadCubeError("acquisition_directory_not_canonical");
+  if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(path) !== path)
+    throw new ReadCubeError("acquisition_directory_not_canonical");
   return { dev: stat.dev.toString(), ino: stat.ino.toString() };
 }
 
@@ -41461,17 +41537,44 @@ function safeProvenance(value) {
   return url2.protocol === "https:" && !url2.username && !url2.password && !url2.hash && sourceProvenance(url2).url === value;
 }
 function validateBinding(header, checkpoint) {
-  need(header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id, "journal_attempt_mismatch");
+  need(
+    header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id,
+    "journal_attempt_mismatch"
+  );
   need(isDeepStrictEqual3(header.preview.document, checkpoint.document), "journal_document_mismatch");
   need(isDeepStrictEqual3(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
-  need(header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256, "journal_source_mismatch");
-  need(header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256, "journal_expected_integrity_mismatch");
-  need(isDeepStrictEqual3(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
-  need(checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size, "journal_size_mismatch");
-  need(checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes, "journal_source_integrity_mismatch");
-  need(checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(), "journal_source_integrity_mismatch");
-  need(checkpoint.document.sourceUrl !== null && safeProvenance(checkpoint.document.sourceUrl) && checkpoint.checkedSources.every((row) => safeProvenance(row.url)), "journal_unsafe_source_provenance");
-  need(checkpoint.document.role === "primary" ? checkpoint.document.mediaType === "pdf" && checkpoint.document.version !== "supplement" : checkpoint.document.version === "supplement", "journal_role_version_mismatch");
+  need(
+    header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256,
+    "journal_source_mismatch"
+  );
+  need(
+    header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256,
+    "journal_expected_integrity_mismatch"
+  );
+  need(
+    isDeepStrictEqual3(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage,
+    "journal_coverage_mismatch"
+  );
+  need(
+    checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size,
+    "journal_size_mismatch"
+  );
+  need(
+    checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes,
+    "journal_source_integrity_mismatch"
+  );
+  need(
+    checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(),
+    "journal_source_integrity_mismatch"
+  );
+  need(
+    checkpoint.document.sourceUrl !== null && safeProvenance(checkpoint.document.sourceUrl) && checkpoint.checkedSources.every((row) => safeProvenance(row.url)),
+    "journal_unsafe_source_provenance"
+  );
+  need(
+    checkpoint.document.role === "primary" ? checkpoint.document.mediaType === "pdf" && checkpoint.document.version !== "supplement" : checkpoint.document.version === "supplement",
+    "journal_role_version_mismatch"
+  );
 }
 var journalLimit = 1024 * 1024;
 async function readJournal(path) {
@@ -41490,9 +41593,18 @@ async function readJournal(path) {
       chunks.push(Buffer.from(buffer.subarray(0, read.bytesRead)));
     }
     const after = await file2.stat({ bigint: true }), named = await lstat3(path, { bigint: true });
-    need(!named.isSymbolicLink() && before.dev === named.dev && before.ino === named.ino && before.size === after.size && before.mtimeNs === after.mtimeNs && before.ctimeNs === after.ctimeNs && BigInt(size) === before.size, "journal_changed_during_inspection");
+    need(
+      !named.isSymbolicLink() && before.dev === named.dev && before.ino === named.ino && before.size === after.size && before.mtimeNs === after.mtimeNs && before.ctimeNs === after.ctimeNs && BigInt(size) === before.size,
+      "journal_changed_during_inspection"
+    );
     const bytes = Buffer.concat(chunks), text2 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return { text: text2, sha256: hash3(bytes), identity: { dev: before.dev.toString(), ino: before.ino.toString() }, size: before.size.toString(), mtimeNs: before.mtimeNs.toString() };
+    return {
+      text: text2,
+      sha256: hash3(bytes),
+      identity: { dev: before.dev.toString(), ino: before.ino.toString() },
+      size: before.size.toString(),
+      mtimeNs: before.mtimeNs.toString()
+    };
   } finally {
     await file2.close();
   }
@@ -41531,35 +41643,68 @@ async function inspectAcquisitionAttempt(directory2, afterFileInspection) {
     need(lines.length >= 1 && lines.length <= 3 && lines.every((line) => line.length > 0), "journal_sequence_invalid");
     const rows = lines.map((line) => JSON.parse(line));
     const first = rows[0];
-    need(typeof first === "object" && first !== null && "schema_version" in first && first.schema_version === 2, "legacy_journal_lacks_durable_publication_proof");
+    need(
+      typeof first === "object" && first !== null && "schema_version" in first && first.schema_version === 2,
+      "legacy_journal_lacks_durable_publication_proof"
+    );
     const header = headerSchema.parse(first);
-    need(isDeepStrictEqual3(header.directory_identity, directoryIdentity) && isDeepStrictEqual3(header.journal_identity, journal.identity), "journal_or_directory_substituted");
+    need(
+      isDeepStrictEqual3(header.directory_identity, directoryIdentity) && isDeepStrictEqual3(header.journal_identity, journal.identity),
+      "journal_or_directory_substituted"
+    );
     report.attempt_id = header.attempt_id;
     report.paper_title = header.paper_title;
     need(lines.length >= 2, "journal_lacks_durable_publication_checkpoint");
     const validated = checkpointSchema.parse(rows[1]);
-    need(validated.attempt_id === header.attempt_id && validated.started_sha256 === hash3(lines[0] + "\n"), "journal_checkpoint_binding_mismatch");
+    need(
+      validated.attempt_id === header.attempt_id && validated.started_sha256 === hash3(lines[0] + "\n"),
+      "journal_checkpoint_binding_mismatch"
+    );
     need(Date.parse(validated.observed_at) >= Date.parse(header.observed_at), "journal_timestamp_order_invalid");
     const checkpoint = validated.checkpoint;
     validateBinding(header, checkpoint);
-    need(checkpoint.document.path === join4(directory2, checkpoint.document.fileName) && checkpoint.document.fileName !== "acquisition.jsonl", "journal_destination_scope_mismatch");
+    need(
+      checkpoint.document.path === join4(directory2, checkpoint.document.fileName) && checkpoint.document.fileName !== "acquisition.jsonl",
+      "journal_destination_scope_mismatch"
+    );
     let finished = null;
     if (lines.length === 3) {
       finished = finishedSchema.parse(rows[2]);
-      need(finished.attempt_id === header.attempt_id && finished.checkpoint_sha256 === hash3(lines[1] + "\n"), "journal_finished_binding_mismatch");
+      need(
+        finished.attempt_id === header.attempt_id && finished.checkpoint_sha256 === hash3(lines[1] + "\n"),
+        "journal_finished_binding_mismatch"
+      );
       need(Date.parse(finished.observed_at) >= Date.parse(validated.observed_at), "journal_timestamp_order_invalid");
       const receipt = finished.receipt;
       need(receipt.status === "verified-local" && receipt.reason === null, "journal_contradictory_finished_receipt");
-      need(receipt.path === checkpoint.document.path && receipt.bytes === checkpoint.bytes && receipt.sha256 === checkpoint.sha256 && receipt.role === checkpoint.document.role && receipt.version === checkpoint.document.version && receipt.sourceKind === checkpoint.sourceKind && receipt.sourceUrl === checkpoint.document.sourceUrl && receipt.sourceUrlSha256 === checkpoint.sourceUrlSha256 && isDeepStrictEqual3(receipt.checkedSources, checkpoint.checkedSources), "journal_finished_receipt_mismatch");
-      need(receipt.supplementCoverage === acquisitionCoverage(checkpoint.supplementCoverage) && receipt.identityVerification === acquisitionIdentityVerification, "journal_finished_provenance_mismatch");
+      need(
+        receipt.path === checkpoint.document.path && receipt.bytes === checkpoint.bytes && receipt.sha256 === checkpoint.sha256 && receipt.role === checkpoint.document.role && receipt.version === checkpoint.document.version && receipt.sourceKind === checkpoint.sourceKind && receipt.sourceUrl === checkpoint.document.sourceUrl && receipt.sourceUrlSha256 === checkpoint.sourceUrlSha256 && isDeepStrictEqual3(receipt.checkedSources, checkpoint.checkedSources),
+        "journal_finished_receipt_mismatch"
+      );
+      need(
+        receipt.supplementCoverage === acquisitionCoverage(checkpoint.supplementCoverage) && receipt.identityVerification === acquisitionIdentityVerification,
+        "journal_finished_provenance_mismatch"
+      );
     }
-    need(isDeepStrictEqual3(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity), "publication_file_substituted_or_changed");
+    need(
+      isDeepStrictEqual3(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity),
+      "publication_file_substituted_or_changed"
+    );
     const inspection = await inspectAttachmentFile(checkpoint.document);
-    need(inspection.local.bytes === checkpoint.bytes && inspection.local.sha256 === checkpoint.sha256 && inspection.local.pages === checkpoint.pages, "publication_bytes_or_parser_mismatch");
+    need(
+      inspection.local.bytes === checkpoint.bytes && inspection.local.sha256 === checkpoint.sha256 && inspection.local.pages === checkpoint.pages,
+      "publication_bytes_or_parser_mismatch"
+    );
     if (afterFileInspection !== null) await afterFileInspection();
-    need(isDeepStrictEqual3(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity) && isDeepStrictEqual3(await acquisitionDirectoryIdentity(directory2), directoryIdentity), "publication_changed_during_inspection");
+    need(
+      isDeepStrictEqual3(await publicationIdentity(checkpoint.document.path), checkpoint.fileIdentity) && isDeepStrictEqual3(await acquisitionDirectoryIdentity(directory2), directoryIdentity),
+      "publication_changed_during_inspection"
+    );
     const after = await readJournal(journalPath);
-    need(after.sha256 === journal.sha256 && isDeepStrictEqual3(after.identity, journal.identity) && after.size === journal.size && after.mtimeNs === journal.mtimeNs, "journal_changed_during_inspection");
+    need(
+      after.sha256 === journal.sha256 && isDeepStrictEqual3(after.identity, journal.identity) && after.size === journal.size && after.mtimeNs === journal.mtimeNs,
+      "journal_changed_during_inspection"
+    );
     report.status = finished === null ? "verified-recovered-local" : "verified-local";
     report.download_observed_at = finished === null ? null : finished.observed_at;
     report.validated_at = validated.observed_at;
@@ -41576,9 +41721,15 @@ async function inspectAcquisitionAttempt(directory2, afterFileInspection) {
   return report;
 }
 async function reconcileAcquisition(directory2, reportPath2) {
-  need(isAbsolute5(directory2) && resolve(directory2) === directory2 && await realpath2(directory2) === directory2, "absolute_canonical_attempt_directory_required");
+  need(
+    isAbsolute5(directory2) && resolve(directory2) === directory2 && await realpath2(directory2) === directory2,
+    "absolute_canonical_attempt_directory_required"
+  );
   await acquisitionDirectoryIdentity(directory2);
-  need(isAbsolute5(reportPath2) && resolve(reportPath2) === reportPath2 && await realpath2(dirname3(reportPath2)) === dirname3(reportPath2), "absolute_canonical_report_path_required");
+  need(
+    isAbsolute5(reportPath2) && resolve(reportPath2) === reportPath2 && await realpath2(dirname3(reportPath2)) === dirname3(reportPath2),
+    "absolute_canonical_report_path_required"
+  );
   need(reportPath2 !== directory2 && !reportPath2.startsWith(directory2 + sep), "separate_recovery_report_required");
   const report = await inspectAcquisitionAttempt(directory2, null);
   const file2 = await open5(reportPath2, "wx", 384);
@@ -41596,13 +41747,25 @@ async function reconcileAcquisition(directory2, reportPath2) {
 var [directory, reportPath, ...extra] = process.argv.slice(2);
 var usage = "Usage: node dist/reconcile-acquisition.js ABSOLUTE_ATTEMPT_DIRECTORY NEW_ABSOLUTE_REPORT_JSON";
 if (directory === "--help" && reportPath === void 0 && extra.length === 0) {
-  console.log(`${usage}
+  console.log(
+    `${usage}
 
-Inspect exact local checkpoint/file evidence and write a new report outside the attempt directory. No network or library operations.`);
+Inspect exact local checkpoint/file evidence and write a new report outside the attempt directory. No network or library operations.`
+  );
 } else if (!directory || !reportPath || extra.length) throw new Error(usage);
 else {
   const report = await reconcileAcquisition(directory, reportPath);
-  console.log(JSON.stringify({ status: report.status, reason: report.reason, report_path: reportPath, localCheckpointIntegrityVerified: report.localCheckpointIntegrityVerified, sourceIntegrityVerified: report.sourceIntegrityVerified, retryAllowed: report.retryAllowed, libraryWritten: report.libraryWritten }));
+  console.log(
+    JSON.stringify({
+      status: report.status,
+      reason: report.reason,
+      report_path: reportPath,
+      localCheckpointIntegrityVerified: report.localCheckpointIntegrityVerified,
+      sourceIntegrityVerified: report.sourceIntegrityVerified,
+      retryAllowed: report.retryAllowed,
+      libraryWritten: report.libraryWritten
+    })
+  );
   if (report.status === "uncertain") process.exitCode = 1;
 }
 /*! Bundled license information:

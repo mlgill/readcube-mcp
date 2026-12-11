@@ -12,8 +12,19 @@ import { ReadCubeError, type ReadCubeClient } from "../src/readcube.js";
 
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 type Annotation = Awaited<ReturnType<ReadCubeClient["getAnnotations"]>>["annotations"][number];
-const annotation = (id: string, sha256: string): Annotation => ({ id, item_id: "library:paper", type: "highlight", sha256,
-  text: "Example text", note: "Unicode note: αβ", page_start: 0, page_end: 0, rects: [[20, 20, 60, 12]], renderer: "html5", fileInCurrentRecord: true });
+const annotation = (id: string, sha256: string): Annotation => ({
+  id,
+  item_id: "library:paper",
+  type: "highlight",
+  sha256,
+  text: "Example text",
+  note: "Unicode note: αβ",
+  page_start: 0,
+  page_end: 0,
+  rects: [[20, 20, 60, 12]],
+  renderer: "html5",
+  fileInCurrentRecord: true,
+});
 async function pdf() {
   const doc = await PDFDocument.create();
   doc.addPage([300, 400]).drawText("Example text", { x: 20, y: 20, size: 10 });
@@ -24,7 +35,18 @@ test("native annotated copies preserve pages, Unicode notes, geometry and origin
   const bytes = await pdf();
   const before = hash(bytes);
   const a = annotation("a1", before);
-  const ink: Annotation = { ...a, id: "a2", type: "freehand", paths: [[[10, 50], [90, 80]]], renderer: "pspdfios" };
+  const ink: Annotation = {
+    ...a,
+    id: "a2",
+    type: "freehand",
+    paths: [
+      [
+        [10, 50],
+        [90, 80],
+      ],
+    ],
+    renderer: "pspdfios",
+  };
   const note: Annotation = { ...a, id: "a3", type: "note", position: [100, 100] };
   const result = await renderAnnotations(bytes, [a, ink, note], RENDER_STYLE);
   assert.equal(result.pageCount, 1);
@@ -40,29 +62,72 @@ test("native annotated copies preserve pages, Unicode notes, geometry and origin
 async function fixture() {
   const bytes = await pdf();
   const supplement = Buffer.from("value,unit\n1,nm\n");
-  const sha = hash(bytes), suppSha = hash(supplement);
-  const paper = { id: "paper", collection_id: "library", deleted: false, article: { title: "Fixture" },
-    ext_ids: { doi: "10.1000/example" }, user_data: { notes: "Paper notes" }, list_ids: [], primary_file_hash: sha,
-    files: [{ name: "../../paper.pdf", file_type: "pdf", type: "article", size: bytes.length, sha256: sha },
-      { name: "../../paper.pdf", file_type: "csv", type: "supplement", size: supplement.length, sha256: suppSha }] };
-  const annotations = { libraryId: "library", paperId: "paper", fileSha256: null, annotations: [annotation("a", sha)],
-    returnedCount: 1, matchingCount: 1, activeCount: 1, sourceCount: 1, complete: true,
-    pageConvention: "fixture", geometryConvention: "fixture", scope: "fixture", observationTime: "fixture" };
+  const sha = hash(bytes),
+    suppSha = hash(supplement);
+  const paper = {
+    id: "paper",
+    collection_id: "library",
+    deleted: false,
+    article: { title: "Fixture" },
+    ext_ids: { doi: "10.1000/example" },
+    user_data: { notes: "Paper notes" },
+    list_ids: [],
+    primary_file_hash: sha,
+    files: [
+      { name: "../../paper.pdf", file_type: "pdf", type: "article", size: bytes.length, sha256: sha },
+      { name: "../../paper.pdf", file_type: "csv", type: "supplement", size: supplement.length, sha256: suppSha },
+    ],
+  };
+  const annotations = {
+    libraryId: "library",
+    paperId: "paper",
+    fileSha256: null,
+    annotations: [annotation("a", sha)],
+    returnedCount: 1,
+    matchingCount: 1,
+    activeCount: 1,
+    sourceCount: 1,
+    complete: true,
+    pageConvention: "fixture",
+    geometryConvention: "fixture",
+    scope: "fixture",
+    observationTime: "fixture",
+  };
   const source: Pick<ReadCubeClient, "getPaper" | "getAnnotations" | "download"> = {
-    getPaper: async () => paper, getAnnotations: async () => annotations,
+    getPaper: async () => paper,
+    getAnnotations: async () => annotations,
     download: async (libraryId, paperId, selected, destination) => {
       const data = selected === sha ? bytes : supplement;
       await writeFile(destination, data, { flag: "wx", mode: 0o600 });
-      return { ...await verifyDownload({ path: destination, expectedBytes: data.length, expectedSha256: selected, expectedType: selected === sha ? "pdf" : "other" }),
-        libraryId, paperId, originalName: "fixture", fileType: selected === sha ? "pdf" : "csv", isPrimary: selected === sha };
+      return {
+        ...(await verifyDownload({
+          path: destination,
+          expectedBytes: data.length,
+          expectedSha256: selected,
+          expectedType: selected === sha ? "pdf" : "other",
+        })),
+        libraryId,
+        paperId,
+        originalName: "fixture",
+        fileType: selected === sha ? "pdf" : "csv",
+        isPrimary: selected === sha,
+      };
     },
   };
   return { source, bytes, paper, annotations };
 }
-const request = (destination: string): ExportRequest => ({ libraryId: "library", paperId: "paper", destination,
-  maxFileBytes: 1000000, maxTotalDownloadBytes: 2000000, maxAnnotations: 100, includeAnnotatedPdfs: true, renderStyle: RENDER_STYLE });
+const request = (destination: string): ExportRequest => ({
+  libraryId: "library",
+  paperId: "paper",
+  destination,
+  maxFileBytes: 1000000,
+  maxTotalDownloadBytes: 2000000,
+  maxAnnotations: 100,
+  includeAnnotatedPdfs: true,
+  renderStyle: RENDER_STYLE,
+});
 
-test("complete bundle reads back checksums and preserves names without traversal or collisions", async t => {
+test("complete bundle reads back checksums and preserves names without traversal or collisions", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "readcube-export-test-"));
   t.after(() => rm(root, { recursive: true }));
   const { source, bytes } = await fixture();
@@ -90,13 +155,16 @@ test("complete bundle reads back checksums and preserves names without traversal
   assert.ok(exportFilename("a".repeat(200) + ".pdf", "pdf", 0).endsWith(".pdf"));
 });
 
-test("download failure and unsupported annotations leave an explicitly partial, recoverable bundle", async t => {
+test("download failure and unsupported annotations leave an explicitly partial, recoverable bundle", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "readcube-export-partial-"));
   t.after(() => rm(root, { recursive: true }));
   const { source, annotations } = await fixture();
   const originalDownload = source.download;
   let calls = 0;
-  source.download = async (...args) => { if (++calls === 2) throw new ReadCubeError("permission_denied"); return originalDownload(...args); };
+  source.download = async (...args) => {
+    if (++calls === 2) throw new ReadCubeError("permission_denied");
+    return originalDownload(...args);
+  };
   const failed = await exportPaperBundle(source, request(join(root, "failed")));
   assert.equal(failed.status, "partial");
   assert.equal(failed.exportedOriginalFiles, 1);
@@ -107,7 +175,10 @@ test("download failure and unsupported annotations leave an explicitly partial, 
   assert.equal(skipped.status, "partial");
   assert.equal(skipped.annotationDataComplete, true);
   assert.equal(skipped.problems[0]?.code, "unverified_coordinate_renderer");
-  const dataOnly = await exportPaperBundle(source, { ...request(join(root, "data-only")), includeAnnotatedPdfs: false });
+  const dataOnly = await exportPaperBundle(source, {
+    ...request(join(root, "data-only")),
+    includeAnnotatedPdfs: false,
+  });
   assert.equal(dataOnly.status, "complete");
   assert.equal(dataOnly.renderedAnnotationCount, 0);
 });

@@ -39409,7 +39409,10 @@ async function capture(path, maxBytes) {
       parts.push(Buffer.from(chunk.subarray(0, bytesRead)));
     }
     const after = await file2.stat();
-    check2(count === before.size && before.size === after.size && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs, "ocr_source_changed");
+    check2(
+      count === before.size && before.size === after.size && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs,
+      "ocr_source_changed"
+    );
     return Buffer.concat(parts);
   } finally {
     await file2.close();
@@ -39428,8 +39431,14 @@ async function writeNew(path, value) {
 async function prepare(input2) {
   const parent = await realpath(dirname(input2.destinationDirectory));
   const info = await lstat(parent);
-  check2(info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 63) === 0, "ocr_private_owned_parent_required");
-  check2(join(parent, basename(input2.destinationDirectory)) === input2.destinationDirectory, "ocr_canonical_destination_required");
+  check2(
+    info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 63) === 0,
+    "ocr_private_owned_parent_required"
+  );
+  check2(
+    join(parent, basename(input2.destinationDirectory)) === input2.destinationDirectory,
+    "ocr_canonical_destination_required"
+  );
   const tool = await realpath(input2.pdftotextPath);
   check2(basename(tool) === "pdftotext" && (await lstat(tool)).isFile(), "ocr_pdftotext_unavailable");
   const bytes = await capture(input2.sourcePath, input2.maxFileBytes);
@@ -39442,13 +39451,24 @@ async function prepare(input2) {
 }
 async function inspectPdf(path, input2, command) {
   const bytes = await capture(path, input2.maxFileBytes);
-  const pdf = await PDFDocument_default.load(bytes, { ignoreEncryption: false, updateMetadata: false, throwOnInvalidObject: true });
+  const pdf = await PDFDocument_default.load(bytes, {
+    ignoreEncryption: false,
+    updateMetadata: false,
+    throwOnInvalidObject: true
+  });
   const pages = pdf.getPages();
   check2(pages.length > 0 && pages.length <= input2.maxPages, "ocr_page_budget_exceeded");
-  const geometry = pages.map((p) => ({ media: p.getMediaBox(), crop: p.getCropBox(), rotation: p.getRotation().angle }));
+  const geometry = pages.map((p) => ({
+    media: p.getMediaBox(),
+    crop: p.getCropBox(),
+    rotation: p.getRotation().angle
+  }));
   const hasAnnotations = pages.some((p) => (p.node.Annots()?.size() ?? 0) > 0);
   const hasAcroForm = pdf.catalog.has(PDFName_default.of("AcroForm"));
-  const extracted = await command(input2.pdftotextPath, ["-enc", "UTF-8", "-layout", path, "-"], { encoding: "utf8", maxBuffer: input2.maxTextBytes });
+  const extracted = await command(input2.pdftotextPath, ["-enc", "UTF-8", "-layout", path, "-"], {
+    encoding: "utf8",
+    maxBuffer: input2.maxTextBytes
+  });
   const textPages = extracted.stdout.split("\f");
   if (textPages.at(-1)?.trim() === "") textPages.pop();
   check2(textPages.length === pages.length, "ocr_extracted_page_count_mismatch");
@@ -39477,13 +39497,25 @@ async function inspectPdf(path, input2, command) {
   };
 }
 function selectPages(before, pages) {
-  check2(pages.length > 0 && new Set(pages).size === pages.length && pages.every((p) => Number.isInteger(p) && p > 0 && p <= before.pageCount), "ocr_invalid_page_selection");
+  check2(
+    pages.length > 0 && new Set(pages).size === pages.length && pages.every((p) => Number.isInteger(p) && p > 0 && p <= before.pageCount),
+    "ocr_invalid_page_selection"
+  );
   check2(!before.hasAcroForm && !before.hasAnnotations, "ocr_forms_or_embedded_annotations_require_separate_review");
-  check2(pages.every((p) => before.pageText[p - 1].characters === 0), "ocr_existing_text_preserved_select_textless_pages_only");
+  check2(
+    pages.every((p) => before.pageText[p - 1].characters === 0),
+    "ocr_existing_text_preserved_select_textless_pages_only"
+  );
 }
 function verifyOcr(before, after, pages) {
-  check2(before.pageCount === after.pageCount && JSON.stringify(before.geometry) === JSON.stringify(after.geometry), "ocr_page_geometry_changed");
-  check2(before.hasAnnotations === after.hasAnnotations && before.hasAcroForm === after.hasAcroForm, "ocr_document_structure_changed");
+  check2(
+    before.pageCount === after.pageCount && JSON.stringify(before.geometry) === JSON.stringify(after.geometry),
+    "ocr_page_geometry_changed"
+  );
+  check2(
+    before.hasAnnotations === after.hasAnnotations && before.hasAcroForm === after.hasAcroForm,
+    "ocr_document_structure_changed"
+  );
   for (const page of before.pageText) {
     const result = after.pageText[page.page - 1];
     if (pages.includes(page.page)) check2(result.lettersOrDigits > 0, "ocr_selected_page_still_textless");
@@ -39522,9 +39554,15 @@ async function application(path, command) {
   const info = await lstat(path);
   check2(info.isDirectory() && !info.isSymbolicLink(), "ocr_nitro_application_required");
   const plist = join(path, "Contents", "Info.plist");
-  const id = (await command("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleIdentifier", plist], { encoding: "utf8", maxBuffer: 4096 })).stdout.trim();
+  const id = (await command("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleIdentifier", plist], {
+    encoding: "utf8",
+    maxBuffer: 4096
+  })).stdout.trim();
   check2(["com.gonitro.NitroPDFPro", "com.gonitro.NitroPDFPro-setapp"].includes(id), "ocr_nitro_application_required");
-  const version2 = (await command("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleShortVersionString", plist], { encoding: "utf8", maxBuffer: 4096 })).stdout.trim();
+  const version2 = (await command("/usr/libexec/PlistBuddy", ["-c", "Print CFBundleShortVersionString", plist], {
+    encoding: "utf8",
+    maxBuffer: 4096
+  })).stdout.trim();
   return { id, version: version2, path };
 }
 async function runInspection(request, command) {
@@ -39545,19 +39583,37 @@ async function runNitroOcr(request, command, platform) {
   selectPages(before, input2.pages);
   const original = await PDFDocument_default.load(bytes, { updateMetadata: false });
   const selected = await PDFDocument_default.create();
-  const selectedPages = await selected.copyPages(original, input2.pages.map((p) => p - 1));
+  const selectedPages = await selected.copyPages(
+    original,
+    input2.pages.map((p) => p - 1)
+  );
   for (const page of selectedPages) selected.addPage(page);
   const workingPath = join(input2.destinationDirectory, "ocr.pdf");
   await writeFile(workingPath, await selected.save(), { flag: "wx", mode: 384 });
   const scriptPath = join(input2.destinationDirectory, "run.applescript");
   await writeNew(scriptPath, nitroScript(input2.nitroApplicationPath));
-  await writeNew(join(input2.destinationDirectory, "dispatch.json"), { status: "outcome-unknown", observedAt: (/* @__PURE__ */ new Date()).toISOString(), app, pages: input2.pages, workingPath });
+  await writeNew(join(input2.destinationDirectory, "dispatch.json"), {
+    status: "outcome-unknown",
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    app,
+    pages: input2.pages,
+    workingPath
+  });
   try {
-    const result = await command("/usr/bin/osascript", [scriptPath, workingPath], { encoding: "utf8", maxBuffer: 65536 });
+    const result = await command("/usr/bin/osascript", [scriptPath, workingPath], {
+      encoding: "utf8",
+      maxBuffer: 65536
+    });
     check2(result.stdout.trim() === "ocr-saved", "ocr_app_completion_unverified");
     const ocrInspection = await inspectPdf(workingPath, input2, command);
-    check2(ocrInspection.pageCount === input2.pages.length && !ocrInspection.hasAcroForm && !ocrInspection.hasAnnotations, "ocr_selected_document_structure_changed");
-    check2(JSON.stringify(ocrInspection.geometry) === JSON.stringify(input2.pages.map((p) => before.geometry[p - 1])), "ocr_page_geometry_changed");
+    check2(
+      ocrInspection.pageCount === input2.pages.length && !ocrInspection.hasAcroForm && !ocrInspection.hasAnnotations,
+      "ocr_selected_document_structure_changed"
+    );
+    check2(
+      JSON.stringify(ocrInspection.geometry) === JSON.stringify(input2.pages.map((p) => before.geometry[p - 1])),
+      "ocr_page_geometry_changed"
+    );
     const converted = await PDFDocument_default.load(await capture(workingPath, input2.maxFileBytes), { updateMetadata: false });
     const replacementPages = await original.copyPages(converted, converted.getPageIndices());
     for (let i = 0; i < input2.pages.length; i++) {
@@ -39570,7 +39626,10 @@ async function runNitroOcr(request, command, platform) {
     const after = await inspectPdf(outputPath, input2, command);
     await writeNew(join(input2.destinationDirectory, "after.json"), after);
     verifyOcr(before, after, input2.pages);
-    check2(sha256(await capture(input2.sourcePath, input2.maxFileBytes)) === input2.expectedSha256 && sha256(await capture(join(input2.destinationDirectory, "original.pdf"), input2.maxFileBytes)) === input2.expectedSha256, "ocr_original_changed");
+    check2(
+      sha256(await capture(input2.sourcePath, input2.maxFileBytes)) === input2.expectedSha256 && sha256(await capture(join(input2.destinationDirectory, "original.pdf"), input2.maxFileBytes)) === input2.expectedSha256,
+      "ocr_original_changed"
+    );
     const receipt = {
       status: "ready-for-visual-review",
       observedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -39607,8 +39666,10 @@ async function runNitroOcr(request, command, platform) {
 var [operation, requestPath, ...extra] = process.argv.slice(2);
 var usage = "Usage: node dist/nitro-ocr.js inspect|ocr REQUEST_JSON";
 if (operation === "--help" && !requestPath && !extra.length) {
-  console.log(`${usage}
-Local PDFs only; no network or ReadCube writes. Explicit limits, SHA-256 and new private destination required. OCR requires Nitro PDF Pro on macOS, visually reviewed textless pages, and native automation approval. No automatic retry or custom timeout.`);
+  console.log(
+    `${usage}
+Local PDFs only; no network or ReadCube writes. Explicit limits, SHA-256 and new private destination required. OCR requires Nitro PDF Pro on macOS, visually reviewed textless pages, and native automation approval. No automatic retry or custom timeout.`
+  );
 } else if (!["inspect", "ocr"].includes(operation ?? "") || !requestPath || extra.length) {
   console.error(usage);
   process.exitCode = 1;
@@ -39618,7 +39679,9 @@ Local PDFs only; no network or ReadCube writes. Explicit limits, SHA-256 and new
     const result = operation === "inspect" ? await runInspection(request, localCommand) : await runNitroOcr(request, localCommand, process.platform);
     console.log(JSON.stringify({ status: result.status, libraryWritten: false }));
   } catch (error63) {
-    console.error(error63 instanceof Error && /^ocr_[a-z_]+$/.test(error63.message) ? error63.message : "ocr_request_or_operation_failed; inspect the private attempt directory");
+    console.error(
+      error63 instanceof Error && /^ocr_[a-z_]+$/.test(error63.message) ? error63.message : "ocr_request_or_operation_failed; inspect the private attempt directory"
+    );
     process.exitCode = 1;
   }
 }

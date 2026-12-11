@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
-test("packaged standalone downloader starts from a directory with no project dependencies", async t => {
+test("packaged standalone downloader starts from a directory with no project dependencies", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "readcube-cli-test-"));
   t.after(() => rm(directory, { recursive: true }));
   const bundle = join(directory, "acquire-document.js");

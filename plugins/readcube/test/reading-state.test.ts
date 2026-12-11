@@ -4,12 +4,42 @@ import { ReadingPlans, type ReadingSource, type ReadingSnapshot } from "../src/r
 import { ReadCubeError } from "../src/readcube.js";
 
 function fixture(mode: "ok" | "lost" | "damage" | "conflict" | "read-fails") {
-  const snapshot: ReadingSnapshot = { paper: { id: "paper", collection_id: "lib", deleted: false,
-    article: { title: "Preserve", secretUnknown: { nested: true } }, ext_ids: {}, custom_metadata: { custom: "keep" },
-    user_data: { unread: true, notes: null, modified: "before", unknown: "keep", last_read: null, last_read_total: null, view_count: null, view_count_total: 0 },
-    files: [{ sha256: "a".repeat(64), file_type: "pdf", pages: 1 }], primary_file_hash: "a".repeat(64), list_ids: [] },
-    annotations: [{ id: "annotation", item_id: "lib:paper", type: "highlight", note: "Original", has_note: true, sha256: "a".repeat(64), rects: [[1, 2, 3, 4]], unknown: "keep" },
-      { id: "deleted", item_id: "lib:paper", type: "note", deleted: true, note: "tombstone" }] };
+  const snapshot: ReadingSnapshot = {
+    paper: {
+      id: "paper",
+      collection_id: "lib",
+      deleted: false,
+      article: { title: "Preserve", secretUnknown: { nested: true } },
+      ext_ids: {},
+      custom_metadata: { custom: "keep" },
+      user_data: {
+        unread: true,
+        notes: null,
+        modified: "before",
+        unknown: "keep",
+        last_read: null,
+        last_read_total: null,
+        view_count: null,
+        view_count_total: 0,
+      },
+      files: [{ sha256: "a".repeat(64), file_type: "pdf", pages: 1 }],
+      primary_file_hash: "a".repeat(64),
+      list_ids: [],
+    },
+    annotations: [
+      {
+        id: "annotation",
+        item_id: "lib:paper",
+        type: "highlight",
+        note: "Original",
+        has_note: true,
+        sha256: "a".repeat(64),
+        rects: [[1, 2, 3, 4]],
+        unknown: "keep",
+      },
+      { id: "deleted", item_id: "lib:paper", type: "note", deleted: true, note: "tombstone" },
+    ],
+  };
   const state = { snapshot, writes: 0, generation: 1, reads: 0 };
   const finish = () => {
     if (mode === "damage") (snapshot.paper.article as Record<string, unknown>).secretUnknown = false;
@@ -17,12 +47,54 @@ function fixture(mode: "ok" | "lost" | "damage" | "conflict" | "read-fails") {
     if (mode === "conflict") throw new ReadCubeError("reading_response_identity_mismatch");
   };
   const source: ReadingSource = {
-    get sessionGeneration() { return state.generation; },
-    async getReadingSnapshot() { state.reads++; if (mode === "read-fails" && state.writes) throw new Error("PRIVATE_READ"); return structuredClone(snapshot); },
-    async setReadingState(_lib, _paper, unread) { state.writes++; const user = snapshot.paper.user_data as Record<string, unknown>; Object.assign(user, { unread, modified: "2026-10-04T12:00:00Z", last_read: unread ? null : "2026-10-04T12:00:00Z", last_read_total: unread ? null : "2026-10-04T12:00:00Z", view_count: unread ? null : 1, view_count_total: unread ? 0 : 1 }); finish(); },
-    async setReadingNotes(_lib, _paper, notes) { state.writes++; (snapshot.paper.user_data as Record<string, unknown>).notes = notes; finish(); },
-    async editReadingAnnotation(_lib, _paper, annotationId, note, type) { state.writes++; const row = snapshot.annotations.find(row => row.id === annotationId)!; row.note = note; if (type !== "note") row.has_note = Boolean(note); row.modified = "2026-10-04T12:00:00Z"; (snapshot.paper.user_data as Record<string, unknown>).last_annotated = row.modified; finish(); },
-    async createReadingNote(_lib, _paper, note) { state.writes++; snapshot.annotations.push({ ...note, item_id: "lib:paper", created: "2026-10-04T12:00:00Z", modified: "2026-10-04T12:00:00Z", owner: "private-owner" }); (snapshot.paper.user_data as Record<string, unknown>).has_annotations = true; (snapshot.paper.user_data as Record<string, unknown>).last_annotated = "2026-10-04T12:00:00Z"; finish(); },
+    get sessionGeneration() {
+      return state.generation;
+    },
+    async getReadingSnapshot() {
+      state.reads++;
+      if (mode === "read-fails" && state.writes) throw new Error("PRIVATE_READ");
+      return structuredClone(snapshot);
+    },
+    async setReadingState(_lib, _paper, unread) {
+      state.writes++;
+      const user = snapshot.paper.user_data as Record<string, unknown>;
+      Object.assign(user, {
+        unread,
+        modified: "2026-10-04T12:00:00Z",
+        last_read: unread ? null : "2026-10-04T12:00:00Z",
+        last_read_total: unread ? null : "2026-10-04T12:00:00Z",
+        view_count: unread ? null : 1,
+        view_count_total: unread ? 0 : 1,
+      });
+      finish();
+    },
+    async setReadingNotes(_lib, _paper, notes) {
+      state.writes++;
+      (snapshot.paper.user_data as Record<string, unknown>).notes = notes;
+      finish();
+    },
+    async editReadingAnnotation(_lib, _paper, annotationId, note, type) {
+      state.writes++;
+      const row = snapshot.annotations.find((row) => row.id === annotationId)!;
+      row.note = note;
+      if (type !== "note") row.has_note = Boolean(note);
+      row.modified = "2026-10-04T12:00:00Z";
+      (snapshot.paper.user_data as Record<string, unknown>).last_annotated = row.modified;
+      finish();
+    },
+    async createReadingNote(_lib, _paper, note) {
+      state.writes++;
+      snapshot.annotations.push({
+        ...note,
+        item_id: "lib:paper",
+        created: "2026-10-04T12:00:00Z",
+        modified: "2026-10-04T12:00:00Z",
+        owner: "private-owner",
+      });
+      (snapshot.paper.user_data as Record<string, unknown>).has_annotations = true;
+      (snapshot.paper.user_data as Record<string, unknown>).last_annotated = "2026-10-04T12:00:00Z";
+      finish();
+    },
   };
   return { state, plans: new ReadingPlans(source), source };
 }
@@ -50,7 +122,8 @@ test("reading notes/state edits restore exact original values and cache dispatch
   delete restored.annotations[0]!.modified;
   assert.deepEqual(restored, original);
   const noOp = await plans.preview("lib", { kind: "set-record-notes", paperId: "paper", notes: null });
-  assert.equal((await plans.confirm(noOp.planToken, "apply")).noOp, true); assert.equal(state.writes, 6);
+  assert.equal((await plans.confirm(noOp.planToken, "apply")).noOp, true);
+  assert.equal(state.writes, 6);
 });
 test("raw unknown metadata change, tombstone change and changed file prevent writes", async () => {
   for (const field of ["metadata", "tombstone", "file"]) {
@@ -70,54 +143,106 @@ test("lost ack recovers by exact independent read; explicit conflict never recov
     const receipt = await plans.confirm(preview.planToken, "apply");
     assert.equal(receipt.status, mode === "lost" ? "verified" : "outcome-unknown");
     assert.ok(!JSON.stringify(receipt).includes("PRIVATE"));
-    assert.deepEqual(await plans.confirm(preview.planToken, "apply"), receipt); assert.equal(state.writes, 1);
+    assert.deepEqual(await plans.confirm(preview.planToken, "apply"), receipt);
+    assert.equal(state.writes, 1);
     if (mode === "conflict") assert.equal((await plans.reconcile(receipt)).status, "requires-investigation");
   }
 });
 test("create note preserves prior rows; lost ack can reconcile across restart without another create", async () => {
   const { plans, source, state } = fixture("lost");
-  const preview = await plans.preview("lib", { kind: "create-note", paperId: "paper", fileSha256: "a".repeat(64), pageIndex: 0,
-    position: [30, 30], note: "Synthetic validation", colorId: 1, geometryEvidence: "User verified PDF point", confirmedPdfSpace: true });
+  const preview = await plans.preview("lib", {
+    kind: "create-note",
+    paperId: "paper",
+    fileSha256: "a".repeat(64),
+    pageIndex: 0,
+    position: [30, 30],
+    note: "Synthetic validation",
+    colorId: 1,
+    geometryEvidence: "User verified PDF point",
+    confirmedPdfSpace: true,
+  });
   const receipt = await plans.confirm(preview.planToken, "apply");
-  assert.equal(receipt.status, "verified"); assert.equal(state.snapshot.annotations.length, 3);
-  assert.equal((await new ReadingPlans(source).reconcile(receipt)).status, "verified"); assert.equal(state.writes, 1);
+  assert.equal(receipt.status, "verified");
+  assert.equal(state.snapshot.annotations.length, 3);
+  assert.equal((await new ReadingPlans(source).reconcile(receipt)).status, "verified");
+  assert.equal(state.writes, 1);
   state.snapshot.annotations[0]!.unknown = "changed";
   assert.equal((await new ReadingPlans(source).reconcile(receipt)).status, "requires-investigation");
   assert.ok(!JSON.stringify(receipt).includes("private-owner"));
 });
 test("invalid pages, unknown annotation types, stale session and absent-vs-null originals fail closed", async () => {
   const { plans, state } = fixture("ok");
-  await assert.rejects(plans.preview("lib", { kind: "create-note", paperId: "paper", fileSha256: "a".repeat(64), pageIndex: 1,
-    position: [1, 1], note: "Test", colorId: 1, geometryEvidence: "User point", confirmedPdfSpace: true }), /reading_annotation_file_unverified/);
+  await assert.rejects(
+    plans.preview("lib", {
+      kind: "create-note",
+      paperId: "paper",
+      fileSha256: "a".repeat(64),
+      pageIndex: 1,
+      position: [1, 1],
+      note: "Test",
+      colorId: 1,
+      geometryEvidence: "User point",
+      confirmedPdfSpace: true,
+    }),
+    /reading_annotation_file_unverified/,
+  );
   state.snapshot.annotations[0]!.type = "unknown";
-  await assert.rejects(plans.preview("lib", { kind: "edit-annotation-note", paperId: "paper", annotationId: "annotation", note: "Test" }), /reading_annotation_not_editable/);
+  await assert.rejects(
+    plans.preview("lib", { kind: "edit-annotation-note", paperId: "paper", annotationId: "annotation", note: "Test" }),
+    /reading_annotation_not_editable/,
+  );
   delete (state.snapshot.paper.user_data as Record<string, unknown>).notes;
   const preview = await plans.preview("lib", { kind: "set-record-notes", paperId: "paper", notes: null });
-  assert.deepEqual(preview.originalNotes, { present: false }); assert.equal(preview.noOp, false);
+  assert.deepEqual(preview.originalNotes, { present: false });
+  assert.equal(preview.noOp, false);
   state.generation++;
   await assert.rejects(plans.confirm(preview.planToken, "apply"), /reading_session_changed/);
   assert.equal(state.writes, 0);
 });
 test("unsupported read histories are rejected before dispatch; known no-ops stay safe", async () => {
   for (const field of ["view_count_total", "last_read", "view_count", "missing", "unread"]) {
-    const { plans, state } = fixture("ok"); const user = state.snapshot.paper.user_data as Record<string, unknown>;
+    const { plans, state } = fixture("ok");
+    const user = state.snapshot.paper.user_data as Record<string, unknown>;
     if (field === "missing") delete user.last_read_total;
     else user[field] = field === "unread" ? null : field === "last_read" ? "2020-01-01T00:00:00Z" : 3;
-    await assert.rejects(plans.preview("lib", { kind: "set-read-state", paperId: "paper", unread: false }), /reading_history_not_supported/);
+    await assert.rejects(
+      plans.preview("lib", { kind: "set-read-state", paperId: "paper", unread: false }),
+      /reading_history_not_supported/,
+    );
     assert.equal(state.writes, 0);
   }
-  const { plans, state } = fixture("ok"); (state.snapshot.paper.user_data as Record<string, unknown>).view_count_total = 3;
+  const { plans, state } = fixture("ok");
+  (state.snapshot.paper.user_data as Record<string, unknown>).view_count_total = 3;
   const preview = await plans.preview("lib", { kind: "set-read-state", paperId: "paper", unread: true });
-  assert.equal((await plans.confirm(preview.planToken, "apply")).noOp, true); assert.equal(state.writes, 0);
+  assert.equal((await plans.confirm(preview.planToken, "apply")).noOp, true);
+  assert.equal(state.writes, 0);
 });
 test("unknown create with missing initial readback reconciles exact saved proof in a fresh process without write", async () => {
   const { plans, source, state } = fixture("read-fails");
-  const preview = await plans.preview("lib", { kind: "create-note", paperId: "paper", fileSha256: "a".repeat(64), pageIndex: 0,
-    position: [30, 30], note: "Synthetic", colorId: 1, geometryEvidence: "User point", confirmedPdfSpace: true });
+  const preview = await plans.preview("lib", {
+    kind: "create-note",
+    paperId: "paper",
+    fileSha256: "a".repeat(64),
+    pageIndex: 0,
+    position: [30, 30],
+    note: "Synthetic",
+    colorId: 1,
+    geometryEvidence: "User point",
+    confirmedPdfSpace: true,
+  });
   const receipt = await plans.confirm(preview.planToken, "apply");
-  assert.equal(receipt.status, "outcome-unknown"); assert.equal(receipt.expectedDigest, null); assert.ok(receipt.creationProof);
-  const fresh = new ReadingPlans({ ...source, async getReadingSnapshot() { return structuredClone(state.snapshot); } });
-  assert.equal((await fresh.reconcile(receipt)).status, "verified"); assert.equal(state.writes, 1);
+  assert.equal(receipt.status, "outcome-unknown");
+  assert.equal(receipt.expectedDigest, null);
+  assert.ok(receipt.creationProof);
+  const fresh = new ReadingPlans({
+    ...source,
+    async getReadingSnapshot() {
+      return structuredClone(state.snapshot);
+    },
+  });
+  assert.equal((await fresh.reconcile(receipt)).status, "verified");
+  assert.equal(state.writes, 1);
   state.snapshot.annotations[0]!.unknown = "damaged";
-  assert.equal((await fresh.reconcile(receipt)).status, "requires-investigation"); assert.equal(state.writes, 1);
+  assert.equal((await fresh.reconcile(receipt)).status, "requires-investigation");
+  assert.equal(state.writes, 1);
 });

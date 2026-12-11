@@ -23994,7 +23994,12 @@ var attachmentInputSchema = external_exports.object({
   sourceUrl: external_exports.string().url().nullable(),
   identity: external_exports.union([
     external_exports.object({ doi: external_exports.string().min(1), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict(),
-    external_exports.object({ doi: external_exports.null(), title: external_exports.string().trim().min(1).max(2e3), evidence: external_exports.string().trim().min(1).max(2e3), confirmed: external_exports.literal(true) }).strict()
+    external_exports.object({
+      doi: external_exports.null(),
+      title: external_exports.string().trim().min(1).max(2e3),
+      evidence: external_exports.string().trim().min(1).max(2e3),
+      confirmed: external_exports.literal(true)
+    }).strict()
   ])
 }).strict();
 var pendingAttachmentRecoverySchema = external_exports.object({
@@ -41063,31 +41068,77 @@ var manualRecordSchema = external_exports.object({
     journal: external_exports.string().trim().max(1e3)
   }).strict(),
   custom_metadata: external_exports.object({ date: bibliographicDateSchema }).strict()
-}).strict().refine((value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year, "Date and year must agree");
+}).strict().refine(
+  (value) => value.custom_metadata.date === "" || value.custom_metadata.date.slice(0, 4) === value.article.year,
+  "Date and year must agree"
+);
 
 // src/organization-schema.ts
 var id = external_exports.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 var text = external_exports.string().trim().max(2e3);
 var recordMetadataFieldsSchema = external_exports.object({
-  article: external_exports.object({ year: external_exports.string().regex(/^\d{4}$|^$/).optional(), volume: text.optional(), issue: text.optional(), pagination: text.optional(), abstract: external_exports.string().max(2e4).optional() }).strict().optional(),
-  ext_ids: external_exports.object({ pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(), pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(), arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional() }).strict().optional(),
-  custom_metadata: external_exports.object({ date: bibliographicDateSchema.optional(), url: text.optional(), publisher: text.optional(), title_short: text.optional(), language: text.optional() }).strict().optional()
-}).strict().refine((fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0), "An explicit field repair is required").refine((fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year), "Date must include its matching explicit year");
+  article: external_exports.object({
+    year: external_exports.string().regex(/^\d{4}$|^$/).optional(),
+    volume: text.optional(),
+    issue: text.optional(),
+    pagination: text.optional(),
+    abstract: external_exports.string().max(2e4).optional()
+  }).strict().optional(),
+  ext_ids: external_exports.object({
+    pmid: external_exports.string().regex(/^\d{2,8}$|^$/).optional(),
+    pmcid: external_exports.string().regex(/^PMC\d+$|^$/).optional(),
+    arxiv: external_exports.string().regex(/^(?:\d{4}\.\d{4,6}(?:v\d+)?|[a-z-]+\/\d{7}(?:v\d+)?|)$/).optional()
+  }).strict().optional(),
+  custom_metadata: external_exports.object({
+    date: bibliographicDateSchema.optional(),
+    url: text.optional(),
+    publisher: text.optional(),
+    title_short: text.optional(),
+    language: text.optional()
+  }).strict().optional()
+}).strict().refine(
+  (fields) => Object.values(fields).some((group) => group && Object.keys(group).length > 0),
+  "An explicit field repair is required"
+).refine(
+  (fields) => fields.custom_metadata?.date === void 0 || fields.article?.year !== void 0 && (fields.custom_metadata.date === "" ? fields.article.year === "" : /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(fields.custom_metadata.date) && fields.custom_metadata.date.slice(0, 4) === fields.article.year),
+  "Date must include its matching explicit year"
+);
 var metadataRepairFieldsSchema = external_exports.object({
   title: external_exports.string().trim().min(1).max(2e3).optional(),
   authors: external_exports.array(external_exports.string().trim().min(1).max(500)).min(1).max(100).optional(),
   journal: external_exports.string().trim().min(1).max(1e3).optional()
-}).strict().refine((fields) => Object.values(fields).some((value) => value !== void 0), "An explicit field repair is required");
+}).strict().refine(
+  (fields) => Object.values(fields).some((value) => value !== void 0),
+  "An explicit field repair is required"
+);
 var organizationActionSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({ kind: external_exports.literal("create-list"), name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("rename-list"), listId: id, name: external_exports.string().trim().min(1).max(200) }).strict(),
   external_exports.object({ kind: external_exports.literal("reparent-list"), listId: id, parentId: id.nullable() }).strict(),
   external_exports.object({ kind: external_exports.literal("add-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
   external_exports.object({ kind: external_exports.literal("remove-list-items"), listId: id, paperIds: external_exports.array(id).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("move-list-items"), destinationListId: id, sourceListIds: external_exports.array(id).min(1).max(100), paperIds: external_exports.array(id).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("add-tags"), paperId: id, tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("remove-tags"), paperIds: external_exports.array(id).min(1).max(100), tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100) }).strict(),
-  external_exports.object({ kind: external_exports.literal("rename-tag"), paperIds: external_exports.array(id).min(1).max(100), tag: external_exports.string().trim().min(1).max(200), renameTo: external_exports.string().trim().min(1).max(200) }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("move-list-items"),
+    destinationListId: id,
+    sourceListIds: external_exports.array(id).min(1).max(100),
+    paperIds: external_exports.array(id).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("add-tags"),
+    paperId: id,
+    tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("remove-tags"),
+    paperIds: external_exports.array(id).min(1).max(100),
+    tags: external_exports.array(external_exports.string().trim().min(1).max(200)).min(1).max(100)
+  }).strict(),
+  external_exports.object({
+    kind: external_exports.literal("rename-tag"),
+    paperIds: external_exports.array(id).min(1).max(100),
+    tag: external_exports.string().trim().min(1).max(200),
+    renameTo: external_exports.string().trim().min(1).max(200)
+  }).strict(),
   external_exports.object({ kind: external_exports.literal("set-rating"), paperId: id, rating: external_exports.number().int().min(1).max(5).nullable() }).strict(),
   external_exports.object({
     kind: external_exports.literal("repair-metadata"),
@@ -41234,7 +41285,8 @@ function sourceProvenance(url2) {
       continue;
     }
     seen.add(name);
-    if (url2.hostname === "journals.plos.org" && (name === "id" && /^10\.1371\/journal\.[a-z]+\.\d+(?:\.[a-z]\d+)?$/i.test(value) || name === "type" && ["printable", "supplementary"].includes(value))) safe.searchParams.append(name, value);
+    if (url2.hostname === "journals.plos.org" && (name === "id" && /^10\.1371\/journal\.[a-z]+\.\d+(?:\.[a-z]\d+)?$/i.test(value) || name === "type" && ["printable", "supplementary"].includes(value)))
+      safe.searchParams.append(name, value);
     else redacted = true;
   }
   safe.searchParams.sort();
@@ -41273,29 +41325,37 @@ function checkedZip(data, maxBytes) {
     const extraBytes = data.readUInt16LE(offset + 30);
     const commentBytes = data.readUInt16LE(offset + 32);
     const local = data.readUInt32LE(offset + 42);
-    if (flags & 1 || ![0, 8].includes(method) || data.readUInt16LE(offset + 34) || compressed === 4294967295 || size === 4294967295 || local === 4294967295 || offset + 46 + nameBytes + extraBytes + commentBytes > end || local + 30 > start || data.readUInt32LE(local) !== 67324752) return invalid();
+    if (flags & 1 || ![0, 8].includes(method) || data.readUInt16LE(offset + 34) || compressed === 4294967295 || size === 4294967295 || local === 4294967295 || offset + 46 + nameBytes + extraBytes + commentBytes > end || local + 30 > start || data.readUInt32LE(local) !== 67324752)
+      return invalid();
     const name = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(offset + 46, offset + 46 + nameBytes));
-    if (names.has(name) || name.startsWith("/") || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(name) || name.includes("\0")) return invalid();
+    if (names.has(name) || name.startsWith("/") || /(?:^|[\\/])\.\.(?:[\\/]|$)/.test(name) || name.includes("\0"))
+      return invalid();
     names.add(name);
     const localName = data.readUInt16LE(local + 26);
     const localExtra = data.readUInt16LE(local + 28);
     const bodyStart = local + 30 + localName + localExtra;
     const bodyEnd = bodyStart + compressed;
-    if (data.readUInt16LE(local + 6) !== flags || data.readUInt16LE(local + 8) !== method || !data.subarray(local + 30, local + 30 + localName).equals(data.subarray(offset + 46, offset + 46 + nameBytes)) || bodyEnd > start || extents.some(([a, b]) => local < b && bodyEnd > a)) return invalid();
+    if (data.readUInt16LE(local + 6) !== flags || data.readUInt16LE(local + 8) !== method || !data.subarray(local + 30, local + 30 + localName).equals(data.subarray(offset + 46, offset + 46 + nameBytes)) || bodyEnd > start || extents.some(([a, b]) => local < b && bodyEnd > a))
+      return invalid();
     let extentEnd = bodyEnd;
     if (flags & 8) {
-      if (![0, crc].includes(data.readUInt32LE(local + 14)) || ![0, compressed].includes(data.readUInt32LE(local + 18)) || ![0, size].includes(data.readUInt32LE(local + 22)) || bodyEnd + 12 > start) return invalid();
+      if (![0, crc].includes(data.readUInt32LE(local + 14)) || ![0, compressed].includes(data.readUInt32LE(local + 18)) || ![0, size].includes(data.readUInt32LE(local + 22)) || bodyEnd + 12 > start)
+        return invalid();
       const descriptorStart = data.readUInt32LE(bodyEnd) === 134695760 ? bodyEnd + 4 : bodyEnd;
-      if (descriptorStart + 12 > start || data.readUInt32LE(descriptorStart) !== crc || data.readUInt32LE(descriptorStart + 4) !== compressed || data.readUInt32LE(descriptorStart + 8) !== size) return invalid();
+      if (descriptorStart + 12 > start || data.readUInt32LE(descriptorStart) !== crc || data.readUInt32LE(descriptorStart + 4) !== compressed || data.readUInt32LE(descriptorStart + 8) !== size)
+        return invalid();
       extentEnd = descriptorStart + 12;
-    } else if (data.readUInt32LE(local + 14) !== crc || data.readUInt32LE(local + 18) !== compressed || data.readUInt32LE(local + 22) !== size) return invalid();
+    } else if (data.readUInt32LE(local + 14) !== crc || data.readUInt32LE(local + 18) !== compressed || data.readUInt32LE(local + 22) !== size)
+      return invalid();
     if (extents.some(([a, b]) => local < b && extentEnd > a)) return invalid();
     extents.push([local, extentEnd]);
     expanded += size;
     if (expanded > maxBytes) return invalid();
     let content;
     try {
-      content = method === 0 ? data.subarray(bodyStart, bodyEnd) : inflateRawSync(data.subarray(bodyStart, bodyEnd), { maxOutputLength: Math.max(1, maxBytes - expanded + size) });
+      content = method === 0 ? data.subarray(bodyStart, bodyEnd) : inflateRawSync(data.subarray(bodyStart, bodyEnd), {
+        maxOutputLength: Math.max(1, maxBytes - expanded + size)
+      });
     } catch {
       return invalid();
     }
@@ -41318,7 +41378,8 @@ async function inspectAttachmentFile(input2) {
   });
   try {
     const before = await handle.stat();
-    if (!before.isFile() || before.size < 1 || before.size > input2.maxBytes) throw new ReadCubeError("attachment_source_size_or_type_invalid");
+    if (!before.isFile() || before.size < 1 || before.size > input2.maxBytes)
+      throw new ReadCubeError("attachment_source_size_or_type_invalid");
     const chunks = [];
     let received = 0;
     const buffer = Buffer.alloc(64 * 1024);
@@ -41330,7 +41391,8 @@ async function inspectAttachmentFile(input2) {
       chunks.push(Buffer.from(buffer.subarray(0, read.bytesRead)));
     }
     const after = await handle.stat();
-    if (received !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) throw new ReadCubeError("attachment_source_changed");
+    if (received !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs)
+      throw new ReadCubeError("attachment_source_changed");
     const data = Buffer.concat(chunks);
     let pages = null;
     if (input2.mediaType === "pdf") {
@@ -41344,10 +41406,12 @@ async function inspectAttachmentFile(input2) {
       }
     } else if (input2.mediaType === "xlsx" || input2.mediaType === "zip") {
       const names = checkedZip(data, input2.maxBytes);
-      if (input2.mediaType === "xlsx" && (!names.has("[Content_Types].xml") || !names.has("xl/workbook.xml"))) throw new ReadCubeError("attachment_not_xlsx");
+      if (input2.mediaType === "xlsx" && (!names.has("[Content_Types].xml") || !names.has("xl/workbook.xml")))
+        throw new ReadCubeError("attachment_not_xlsx");
     } else {
       const text2 = new TextDecoder("utf-8", { fatal: true }).decode(data);
-      if (text2.includes("\0") || /^\s*(?:<!doctype\s+html|<html|<form)/i.test(text2)) throw new ReadCubeError("attachment_not_supported_text");
+      if (text2.includes("\0") || /^\s*(?:<!doctype\s+html|<html|<form)/i.test(text2))
+        throw new ReadCubeError("attachment_not_supported_text");
     }
     return { local: { bytes: received, sha256: createHash3("sha256").update(data).digest("hex"), pages }, data };
   } finally {
@@ -41376,7 +41440,13 @@ var acquisitionInputSchema = external_exports.object({
   maxRedirects: external_exports.number().int().min(0).max(8),
   expectedSha256: external_exports.string().regex(/^[a-f0-9]{64}$/i).nullable(),
   expectedBytes: external_exports.number().int().positive().max(512 * 1024 * 1024).nullable(),
-  checkedSources: external_exports.array(external_exports.object({ url: httpsUrl, status: external_exports.enum(["checked", "inaccessible", "failed"]), evidence: external_exports.string().trim().min(1).max(2e3) }).strict()).min(1).max(50),
+  checkedSources: external_exports.array(
+    external_exports.object({
+      url: httpsUrl,
+      status: external_exports.enum(["checked", "inaccessible", "failed"]),
+      evidence: external_exports.string().trim().min(1).max(2e3)
+    }).strict()
+  ).min(1).max(50),
   supplementCoverage: external_exports.enum(["not-checked", "listed-sources-only"])
 }).strict();
 function isPublicAddress(address) {
@@ -41398,7 +41468,8 @@ function checkedUrl(value) {
   } catch {
     throw new ReadCubeError("acquisition_invalid_url");
   }
-  if (url2.protocol !== "https:" || url2.port || url2.username || url2.password || url2.hash || isIP(url2.hostname.replace(/^\[|\]$/g, "")) || !url2.hostname.includes(".") || /\.(?:localhost|local|internal|home|lan|test|invalid|onion)$/i.test(url2.hostname)) throw new ReadCubeError("acquisition_unsafe_url");
+  if (url2.protocol !== "https:" || url2.port || url2.username || url2.password || url2.hash || isIP(url2.hostname.replace(/^\[|\]$/g, "")) || !url2.hostname.includes(".") || /\.(?:localhost|local|internal|home|lan|test|invalid|onion)$/i.test(url2.hostname))
+    throw new ReadCubeError("acquisition_unsafe_url");
   return url2;
 }
 function publicUrl(url2) {
@@ -41406,22 +41477,26 @@ function publicUrl(url2) {
 }
 var failure2 = (error63) => error63 instanceof ReadCubeError ? error63.code : "acquisition_failed";
 var publicHttpsTransport = (url2, pinnedAddress) => new Promise((resolve2, reject) => {
-  const req = httpsRequest(url2, {
-    method: "GET",
-    headers: { Accept: "application/pdf,application/octet-stream,text/plain,text/csv" },
-    lookup: (_host, options, callback) => {
-      if (typeof options === "object" && options.all) callback(null, [pinnedAddress]);
-      else callback(null, pinnedAddress.address, pinnedAddress.family);
-    }
-  }, (response) => resolve2({
-    status: response.statusCode ?? 0,
-    location: response.headers.location ?? null,
-    mediaType: typeof response.headers["content-type"] === "string" ? response.headers["content-type"].split(";")[0].trim().toLowerCase() : null,
-    body: response,
-    cancel: () => {
-      response.destroy();
-    }
-  }));
+  const req = httpsRequest(
+    url2,
+    {
+      method: "GET",
+      headers: { Accept: "application/pdf,application/octet-stream,text/plain,text/csv" },
+      lookup: (_host, options, callback) => {
+        if (typeof options === "object" && options.all) callback(null, [pinnedAddress]);
+        else callback(null, pinnedAddress.address, pinnedAddress.family);
+      }
+    },
+    (response) => resolve2({
+      status: response.statusCode ?? 0,
+      location: response.headers.location ?? null,
+      mediaType: typeof response.headers["content-type"] === "string" ? response.headers["content-type"].split(";")[0].trim().toLowerCase() : null,
+      body: response,
+      cancel: () => {
+        response.destroy();
+      }
+    })
+  );
   req.on("error", () => reject(new ReadCubeError("acquisition_network_error")));
   req.end();
 });
@@ -41439,11 +41514,17 @@ async function syncDirectory(directory) {
 async function publicationIdentity(path) {
   const stat = await lstat2(path, { bigint: true });
   if (!stat.isFile() || stat.isSymbolicLink()) throw new ReadCubeError("acquisition_publication_not_regular");
-  return { dev: stat.dev.toString(), ino: stat.ino.toString(), size: stat.size.toString(), mtimeNs: stat.mtimeNs.toString() };
+  return {
+    dev: stat.dev.toString(),
+    ino: stat.ino.toString(),
+    size: stat.size.toString(),
+    mtimeNs: stat.mtimeNs.toString()
+  };
 }
 async function acquisitionDirectoryIdentity(path) {
   const stat = await lstat2(path, { bigint: true });
-  if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(path) !== path) throw new ReadCubeError("acquisition_directory_not_canonical");
+  if (!stat.isDirectory() || stat.isSymbolicLink() || await realpath(path) !== path)
+    throw new ReadCubeError("acquisition_directory_not_canonical");
   return { dev: stat.dev.toString(), ino: stat.ino.toString() };
 }
 var sameIdentity = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -41462,18 +41543,23 @@ var DocumentAcquisitions = class {
     if (!isAbsolute4(input2.document.path)) throw new ReadCubeError("absolute_destination_required");
     if (input2.document.sourceUrl === null) throw new ReadCubeError("acquisition_source_and_identity_required");
     if (input2.document.identity.doi === null) {
-      if (!("title" in input2.document.identity) || typeof input2.document.identity.title !== "string" || !input2.document.identity.title.trim()) throw new ReadCubeError("acquisition_source_and_identity_required");
+      if (!("title" in input2.document.identity) || typeof input2.document.identity.title !== "string" || !input2.document.identity.title.trim())
+        throw new ReadCubeError("acquisition_source_and_identity_required");
     } else {
       const doi = normalizeDoi(input2.document.identity.doi).normalized;
       if (!doi) throw new ReadCubeError("acquisition_source_and_identity_required");
       input2.document.identity.doi = doi;
     }
     const source = checkedUrl(input2.document.sourceUrl);
-    for (const origin of input2.approvedOrigins) if (checkedUrl(origin).origin !== origin) throw new ReadCubeError("acquisition_exact_origins_required");
+    for (const origin of input2.approvedOrigins)
+      if (checkedUrl(origin).origin !== origin) throw new ReadCubeError("acquisition_exact_origins_required");
     for (const checked of input2.checkedSources) checkedUrl(checked.url);
-    if (!input2.approvedOrigins.includes(source.origin)) throw new ReadCubeError("acquisition_source_origin_not_approved");
-    if (input2.supplementCoverage === "listed-sources-only" && input2.checkedSources.some((row) => row.status !== "checked")) throw new ReadCubeError("acquisition_incomplete_source_coverage");
-    if (input2.expectedBytes !== null && input2.expectedBytes > input2.document.maxBytes) throw new ReadCubeError("acquisition_expected_size_exceeds_limit");
+    if (!input2.approvedOrigins.includes(source.origin))
+      throw new ReadCubeError("acquisition_source_origin_not_approved");
+    if (input2.supplementCoverage === "listed-sources-only" && input2.checkedSources.some((row) => row.status !== "checked"))
+      throw new ReadCubeError("acquisition_incomplete_source_coverage");
+    if (input2.expectedBytes !== null && input2.expectedBytes > input2.document.maxBytes)
+      throw new ReadCubeError("acquisition_expected_size_exceeds_limit");
     try {
       await lstat2(input2.document.path);
       throw new ReadCubeError("destination_exists");
@@ -41533,13 +41619,16 @@ var DocumentAcquisitions = class {
       for (let redirects = 0; redirects <= input2.maxRedirects; redirects++) {
         if (visited.has(url2.toString())) throw new ReadCubeError("acquisition_redirect_loop");
         visited.add(url2.toString());
-        if (!input2.approvedOrigins.includes(url2.origin)) throw new ReadCubeError("acquisition_redirect_origin_not_approved");
+        if (!input2.approvedOrigins.includes(url2.origin))
+          throw new ReadCubeError("acquisition_redirect_origin_not_approved");
         const addresses = await this.resolve(url2.hostname);
-        if (!addresses.length || addresses.some((row) => !isPublicAddress(row.address))) throw new ReadCubeError("acquisition_nonpublic_dns_rejected");
+        if (!addresses.length || addresses.some((row) => !isPublicAddress(row.address)))
+          throw new ReadCubeError("acquisition_nonpublic_dns_rejected");
         response = await this.transport(url2, addresses[0]);
         if (response.status >= 300 && response.status < 400) {
           response.cancel();
-          if (!response.location || redirects === input2.maxRedirects) throw new ReadCubeError("acquisition_redirect_budget_exhausted");
+          if (!response.location || redirects === input2.maxRedirects)
+            throw new ReadCubeError("acquisition_redirect_budget_exhausted");
           url2 = checkedUrl(new URL(response.location, url2).toString());
           response = null;
           continue;
@@ -41548,9 +41637,14 @@ var DocumentAcquisitions = class {
       }
       if (!response) throw new ReadCubeError("acquisition_no_response");
       try {
-        if (response.status !== 200) throw new ReadCubeError(response.status === 401 || response.status === 403 ? "acquisition_access_unavailable" : "acquisition_http_failure");
-        if (response.mediaType === "text/html" || response.mediaType === "application/xhtml+xml") throw new ReadCubeError("acquisition_html_or_login_response");
-        if (input2.document.mediaType === "pdf" && !["application/pdf", "application/octet-stream"].includes(response.mediaType)) throw new ReadCubeError("acquisition_media_type_mismatch");
+        if (response.status !== 200)
+          throw new ReadCubeError(
+            response.status === 401 || response.status === 403 ? "acquisition_access_unavailable" : "acquisition_http_failure"
+          );
+        if (response.mediaType === "text/html" || response.mediaType === "application/xhtml+xml")
+          throw new ReadCubeError("acquisition_html_or_login_response");
+        if (input2.document.mediaType === "pdf" && !["application/pdf", "application/octet-stream"].includes(response.mediaType))
+          throw new ReadCubeError("acquisition_media_type_mismatch");
         const chunks = [];
         let bytes = 0;
         for await (const chunk of response.body) {
@@ -41560,12 +41654,14 @@ var DocumentAcquisitions = class {
         }
         const data = Buffer.concat(chunks);
         const sha256 = createHash4("sha256").update(data).digest("hex");
-        if (bytes === 0 || input2.expectedBytes !== null && bytes !== input2.expectedBytes || input2.expectedSha256 !== null && sha256 !== input2.expectedSha256.toLowerCase()) throw new ReadCubeError("acquisition_source_integrity_mismatch");
+        if (bytes === 0 || input2.expectedBytes !== null && bytes !== input2.expectedBytes || input2.expectedSha256 !== null && sha256 !== input2.expectedSha256.toLowerCase())
+          throw new ReadCubeError("acquisition_source_integrity_mismatch");
         directory = await mkdtemp2(join3(dirname2(input2.document.path), ".readcube-acquisition-"));
         const temporary = join3(directory, "file");
         await writeFile(temporary, data, { flag: "wx", mode: 384 });
         const captured = await inspectAttachmentFile({ ...input2.document, path: temporary });
-        if (captured.local.bytes !== bytes || captured.local.sha256 !== sha256) throw new ReadCubeError("acquisition_validated_bytes_changed");
+        if (captured.local.bytes !== bytes || captured.local.sha256 !== sha256)
+          throw new ReadCubeError("acquisition_validated_bytes_changed");
         if (this.publication === null) {
           await link2(temporary, input2.document.path);
           return finish("verified-local", null, bytes, sha256);
@@ -41595,12 +41691,15 @@ var DocumentAcquisitions = class {
           supplementCoverage: input2.supplementCoverage
         };
         await this.publication.beforePublish(structuredClone(checkpoint));
-        if (!sameIdentity(fileIdentity, await publicationIdentity(temporary)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)) || await realpath(dirname2(input2.document.path)) !== destinationDirectory) throw new ReadCubeError("acquisition_publication_changed");
+        if (!sameIdentity(fileIdentity, await publicationIdentity(temporary)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)) || await realpath(dirname2(input2.document.path)) !== destinationDirectory)
+          throw new ReadCubeError("acquisition_publication_changed");
         await link2(temporary, input2.document.path);
         await syncDirectory(destinationDirectory);
-        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || await realpath(dirname2(input2.document.path)) !== destinationDirectory || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || await realpath(dirname2(input2.document.path)) !== destinationDirectory || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)))
+          throw new ReadCubeError("acquisition_published_identity_changed");
         await this.publication.afterPublish(structuredClone(checkpoint));
-        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory))) throw new ReadCubeError("acquisition_published_identity_changed");
+        if (!sameIdentity(fileIdentity, await publicationIdentity(input2.document.path)) || !sameIdentity(directoryIdentity, await acquisitionDirectoryIdentity(destinationDirectory)))
+          throw new ReadCubeError("acquisition_published_identity_changed");
         return finish("verified-local", null, bytes, sha256);
       } finally {
         response.cancel();
@@ -41742,7 +41841,14 @@ var AcquisitionJournal = class _AcquisitionJournal {
     need(!this.#closed && this.#checkpointHash === null, "journal_checkpoint_already_recorded");
     const checkpoint = publicationSchema.parse(value);
     validateBinding(this.header, checkpoint);
-    const record2 = checkpointSchema.parse({ schema_version: 2, status: "validated-before-publication", attempt_id: this.header.attempt_id, observed_at: (/* @__PURE__ */ new Date()).toISOString(), started_sha256: this.headerHash, checkpoint });
+    const record2 = checkpointSchema.parse({
+      schema_version: 2,
+      status: "validated-before-publication",
+      attempt_id: this.header.attempt_id,
+      observed_at: (/* @__PURE__ */ new Date()).toISOString(),
+      started_sha256: this.headerHash,
+      checkpoint
+    });
     const line = JSON.stringify(record2) + "\n";
     await this.file.writeFile(line);
     await this.file.sync();
@@ -41751,7 +41857,14 @@ var AcquisitionJournal = class _AcquisitionJournal {
   async finish(receipt) {
     need(!this.#closed, "journal_closed");
     const observedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const row = finishedSchema.parse({ schema_version: 2, status: "finished", attempt_id: this.header.attempt_id, observed_at: observedAt, checkpoint_sha256: this.#checkpointHash, receipt });
+    const row = finishedSchema.parse({
+      schema_version: 2,
+      status: "finished",
+      attempt_id: this.header.attempt_id,
+      observed_at: observedAt,
+      checkpoint_sha256: this.#checkpointHash,
+      receipt
+    });
     await this.file.writeFile(JSON.stringify(row) + "\n");
     await this.file.sync();
     return observedAt;
@@ -41768,24 +41881,55 @@ function safeProvenance(value) {
   return url2.protocol === "https:" && !url2.username && !url2.password && !url2.hash && sourceProvenance(url2).url === value;
 }
 function validateBinding(header, checkpoint) {
-  need(header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id, "journal_attempt_mismatch");
+  need(
+    header.attempt_id === header.preview.planToken && checkpoint.planToken === header.attempt_id,
+    "journal_attempt_mismatch"
+  );
   need(isDeepStrictEqual3(header.preview.document, checkpoint.document), "journal_document_mismatch");
   need(isDeepStrictEqual3(header.directory_identity, checkpoint.directoryIdentity), "journal_directory_mismatch");
-  need(header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256, "journal_source_mismatch");
-  need(header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256, "journal_expected_integrity_mismatch");
-  need(isDeepStrictEqual3(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage, "journal_coverage_mismatch");
-  need(checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size, "journal_size_mismatch");
-  need(checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes, "journal_source_integrity_mismatch");
-  need(checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(), "journal_source_integrity_mismatch");
-  need(checkpoint.document.sourceUrl !== null && safeProvenance(checkpoint.document.sourceUrl) && checkpoint.checkedSources.every((row) => safeProvenance(row.url)), "journal_unsafe_source_provenance");
-  need(checkpoint.document.role === "primary" ? checkpoint.document.mediaType === "pdf" && checkpoint.document.version !== "supplement" : checkpoint.document.version === "supplement", "journal_role_version_mismatch");
+  need(
+    header.sourceKind === checkpoint.sourceKind && header.sourceUrlSha256 === checkpoint.sourceUrlSha256,
+    "journal_source_mismatch"
+  );
+  need(
+    header.preview.expectedBytes === checkpoint.expectedBytes && header.preview.expectedSha256 === checkpoint.expectedSha256,
+    "journal_expected_integrity_mismatch"
+  );
+  need(
+    isDeepStrictEqual3(header.preview.checkedSources, checkpoint.checkedSources) && header.preview.supplementCoverage === checkpoint.supplementCoverage,
+    "journal_coverage_mismatch"
+  );
+  need(
+    checkpoint.bytes <= checkpoint.document.maxBytes && String(checkpoint.bytes) === checkpoint.fileIdentity.size,
+    "journal_size_mismatch"
+  );
+  need(
+    checkpoint.expectedBytes === null || checkpoint.bytes === checkpoint.expectedBytes,
+    "journal_source_integrity_mismatch"
+  );
+  need(
+    checkpoint.expectedSha256 === null || checkpoint.sha256 === checkpoint.expectedSha256.toLowerCase(),
+    "journal_source_integrity_mismatch"
+  );
+  need(
+    checkpoint.document.sourceUrl !== null && safeProvenance(checkpoint.document.sourceUrl) && checkpoint.checkedSources.every((row) => safeProvenance(row.url)),
+    "journal_unsafe_source_provenance"
+  );
+  need(
+    checkpoint.document.role === "primary" ? checkpoint.document.mediaType === "pdf" && checkpoint.document.version !== "supplement" : checkpoint.document.version === "supplement",
+    "journal_role_version_mismatch"
+  );
 }
 var journalLimit = 1024 * 1024;
 
 // src/acquisition-runner.ts
 async function runStandaloneAcquisition(request, outputRoot2, dependencies) {
-  if (typeof request !== "object" || request === null || !("paper_title" in request) || typeof request.paper_title !== "string" || !request.paper_title.trim() || !("acquisition" in request) || typeof request.acquisition !== "object" || request.acquisition === null || !("document" in request.acquisition) || typeof request.acquisition.document !== "object" || request.acquisition.document === null) throw new Error("verified_paper_title_and_acquisition_required");
-  const input2 = acquisitionInputSchema.parse({ ...request.acquisition, document: { ...request.acquisition.document, path: outputRoot2 } });
+  if (typeof request !== "object" || request === null || !("paper_title" in request) || typeof request.paper_title !== "string" || !request.paper_title.trim() || !("acquisition" in request) || typeof request.acquisition !== "object" || request.acquisition === null || !("document" in request.acquisition) || typeof request.acquisition.document !== "object" || request.acquisition.document === null)
+    throw new Error("verified_paper_title_and_acquisition_required");
+  const input2 = acquisitionInputSchema.parse({
+    ...request.acquisition,
+    document: { ...request.acquisition.document, path: outputRoot2 }
+  });
   if (input2.document.fileName === "acquisition.jsonl") throw new Error("reserved_receipt_filename");
   const directory = await allocateDownloadDirectory(outputRoot2, input2.document.identity);
   input2.document.path = join5(directory, input2.document.fileName);
@@ -41804,7 +41948,14 @@ async function runStandaloneAcquisition(request, outputRoot2, dependencies) {
   try {
     const receipt = await acquisition.confirm(preview.planToken, "download");
     const observedAt = await journal.finish(receipt);
-    return { status: receipt.status, reason: receipt.reason, path: receipt.path, observed_at: observedAt, directory, receipt };
+    return {
+      status: receipt.status,
+      reason: receipt.reason,
+      path: receipt.path,
+      observed_at: observedAt,
+      directory,
+      receipt
+    };
   } finally {
     await journal.close();
   }
@@ -41814,14 +41965,27 @@ async function runStandaloneAcquisition(request, outputRoot2, dependencies) {
 var [requestPath, outputRoot, ...extra] = process.argv.slice(2);
 var usage = "Usage: node dist/acquire-document.js REQUEST_JSON EXISTING_PRIVATE_OUTPUT_DIRECTORY";
 if (requestPath === "--help" && !outputRoot && !extra.length) {
-  console.log(`${usage}
+  console.log(
+    `${usage}
 
-REQUEST_JSON contains paper_title and an acquisition object. The output directory must already exist.`);
+REQUEST_JSON contains paper_title and an acquisition object. The output directory must already exist.`
+  );
 } else if (!requestPath || !outputRoot || extra.length) throw new Error(usage);
 else {
   const request = JSON.parse(await readFile(requestPath, "utf8"));
-  const result = await runStandaloneAcquisition(request, outputRoot, { resolve: publicDnsResolver, transport: publicHttpsTransport, afterPublish: null });
-  console.log(JSON.stringify({ status: result.status, reason: result.reason, path: result.path, observed_at: result.observed_at }));
+  const result = await runStandaloneAcquisition(request, outputRoot, {
+    resolve: publicDnsResolver,
+    transport: publicHttpsTransport,
+    afterPublish: null
+  });
+  console.log(
+    JSON.stringify({
+      status: result.status,
+      reason: result.reason,
+      path: result.path,
+      observed_at: result.observed_at
+    })
+  );
   if (result.status !== "verified-local") process.exitCode = 1;
 }
 /*! Bundled license information:
