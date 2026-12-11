@@ -39789,8 +39789,7 @@ var EMPTY_COMPLETION_RESULT = {
 
 // src/index.ts
 import { mkdir as mkdir5 } from "fs/promises";
-import { homedir as homedir2 } from "os";
-import { basename as basename4, dirname as dirname6, join as join11, resolve } from "path";
+import { basename as basename4, dirname as dirname6, resolve } from "path";
 
 // src/doi.ts
 var DOI_PATTERN = /^10\.\d+(?:\.\d+)*\/[^\s\p{C}]+$/u;
@@ -65777,7 +65776,7 @@ ${doiLine}`;
 }
 
 // src/index.ts
-function createServer(fetcher, credentials) {
+function createServer(fetcher, credentials, managementJournalDirectory) {
   const server = new McpServer({ name: "readcube", version: "0.16.0" });
   const readcube = new ReadCubeClient(fetcher, credentials);
   const doiImporter = new DoiImporter(readcube);
@@ -65788,7 +65787,6 @@ function createServer(fetcher, credentials) {
   const manualRecords = new ManualRecordPlans(readcube);
   const readingPlans = new ReadingPlans(readcube);
   const smartPlans = new SmartListPlans(readcube);
-  const managementJournalDirectory = join11(homedir2(), ".local", "state", "readcube-management-journals");
   async function prepareManagementJournal() {
     await mkdir5(managementJournalDirectory, { recursive: true, mode: 448 });
     return managementJournalDirectory;
@@ -66645,7 +66643,9 @@ function makeCredentialProvider(runner, environment, platform) {
 var credentialsFromOnePassword = makeCredentialProvider(run, process.env, process.platform);
 
 // src/main.ts
-await createServer(fetch, credentialsFromOnePassword).connect(new StdioServerTransport());
+import { homedir as homedir2 } from "os";
+import { join as join11 } from "path";
+await createServer(fetch, credentialsFromOnePassword, join11(homedir2(), ".local", "state", "readcube-management-journals")).connect(new StdioServerTransport());
 /*! Bundled license information:
 
 tough-cookie/dist/index.js:
