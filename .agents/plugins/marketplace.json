@@ -1,0 +1,20 @@
+{
+  "name": "readcube-mcp",
+  "interface": {
+    "displayName": "ReadCube MCP"
+  },
+  "plugins": [
+    {
+      "name": "readcube",
+      "source": {
+        "source": "local",
+        "path": "./plugins/readcube"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

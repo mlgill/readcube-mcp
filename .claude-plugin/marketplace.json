@@ -1,0 +1,16 @@
+{
+  "name": "readcube-mcp",
+  "description": "Unofficial MCP server and skills for the Papers by ReadCube reference manager.",
+  "owner": {
+    "name": "Michelle Gill",
+    "url": "https://github.com/mlgill"
+  },
+  "plugins": [
+    {
+      "name": "readcube",
+      "source": "./plugins/readcube",
+      "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
+      "category": "research"
+    }
+  ]
+}
