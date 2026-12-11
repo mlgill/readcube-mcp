@@ -65811,7 +65811,7 @@ function createServer(fetcher, credentials, managementJournalDirectory) {
       } catch (error62) {
         return { isError: true, content: [{ type: "text", text: JSON.stringify({
           error: error62 instanceof ReadCubeError ? error62.code : "readcube_operation_failed",
-          retryAfterSeconds: error62 instanceof ReadCubeError ? error62.retryAfterSeconds : null,
+          retryAfterSeconds: error62 instanceof ReadCubeError ? error62.retryAfterSeconds : void 0,
           fields: error62 instanceof ReadCubeError ? error62.fields : void 0
         }) }] };
       }

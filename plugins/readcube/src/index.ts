@@ -76,7 +76,7 @@ function withSession(operation: () => Promise<unknown> | unknown) {
     } catch (error) {
       return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({
         error: error instanceof ReadCubeError ? error.code : "readcube_operation_failed",
-        retryAfterSeconds: error instanceof ReadCubeError ? error.retryAfterSeconds : null,
+        retryAfterSeconds: error instanceof ReadCubeError ? error.retryAfterSeconds : undefined,
         fields: error instanceof ReadCubeError ? error.fields : undefined,
       }) }] };
     }
