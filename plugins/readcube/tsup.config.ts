@@ -4,7 +4,7 @@ import { defineConfig } from "tsup";
 // Bundle each entry independently so either dist file runs without node_modules.
 export default defineConfig({
   entry: {
-    index: "src/index.ts",
+    index: "src/main.ts",
     "acquire-document": "scripts/acquire-document.ts",
     "reconcile-acquisition": "scripts/reconcile-acquisition.ts",
     "nitro-ocr": "scripts/nitro-ocr.ts",

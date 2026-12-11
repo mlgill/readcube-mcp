@@ -1,6 +1,4 @@
-#!/usr/bin/env node
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -9,7 +7,7 @@ import { normalizeDois } from "./doi.js";
 import { inspectEnvironment } from "./environment.js";
 import { verifyDownload } from "./documents.js";
 import { ReadCubeClient, ReadCubeError } from "./readcube.js";
-import { credentialsFromOnePassword } from "./credentials.js";
+import type { CredentialProvider } from "./credentials.js";
 import { exportPaperBundle } from "./export.js";
 import { RENDER_STYLE } from "./render.js";
 import { DoiImporter } from "./import.js";
@@ -39,8 +37,11 @@ import { browserSelectionCaptureExpression, getSelectedPapers, selectionSnapshot
 import { resolveSelectedPapers, resolveSelectionSchema } from "./selection-resolution.js";
 import { formatPaperLinks, formatPaperLinksSchema } from "./paper-formatting.js";
 
+// Outside dependencies are arguments so a test can run the whole server against fakes.
+// The stdio entry point (src/main.ts) passes the real network client and credential reader.
+export function createServer(fetcher: typeof fetch, credentials: CredentialProvider) {
 const server = new McpServer({ name: "readcube", version: "0.16.0" });
-const readcube = new ReadCubeClient(fetch, credentialsFromOnePassword);
+const readcube = new ReadCubeClient(fetcher, credentials);
 const doiImporter = new DoiImporter(readcube);
 const organization = new OrganizationPlans(readcube);
 const attachments = new AttachmentPlans(readcube);
@@ -607,5 +608,5 @@ server.registerTool("export_paper_bundle", {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
 }, async input => withSession(() => exportPaperBundle(readcube, input)));
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+return server;
+}
