@@ -28,7 +28,7 @@ The rules for each family of changes are in the contract documents: [organizatio
 
 | Requirement | Used for |
 | --- | --- |
-| Node.js 22 or later | Runs the server from the committed bundle in `plugins/readcube/dist`. No `npm install` is needed to use it. |
+| Node.js 22.7 or later | Runs the server from the committed bundle in `plugins/readcube/dist`. No `npm install` is needed to use it. |
 | [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) on `PATH` | Reads your ReadCube login. The server has no other way to obtain credentials. |
 | macOS, or another platform with `op` | On macOS, `connect_readcube` reads a Keychain entry you name (below). On other platforms the Keychain is not used and `op` runs directly; no test covers that path. |
 | Poppler (`pdftotext`, `pdftoppm`) | Optional. Only the PDF text, region and index tools need them; you pass the executable path explicitly. |
@@ -103,9 +103,9 @@ npm test
 
 The tests replace the network, 1Password and the Keychain with fakes and need no credentials.
 
-`dist/` is committed because the plugin runs from it: both hosts start `node dist/index.js`, and an installed plugin has no `node_modules`. The build bundles every dependency into each file. Any change to `src/`, to a script listed in `tsup.config.ts`, or to `package.json` or `package-lock.json` must be followed by `npm run build`, with the rebuilt `dist/` committed in the same change; after a build, `git status` must show nothing further.
+`dist/` is committed because the plugin runs from it: both hosts start `node dist/index.js`, and the build bundles every dependency into each file, so the server does not need `node_modules` (Codex installs the plugin without one). Any change to `src/`, to a script listed in `tsup.config.ts`, or to `package.json` or `package-lock.json` must be followed by `npm run build`, with the rebuilt `dist/` committed in the same change; after a build, `git status` must show nothing further.
 
-`plugins/readcube/scripts/` holds manual live checks that start the built server and call it against a real account: `live-smoke.mjs`, `live-documents-smoke.mjs`, `live-export-smoke.mjs` and `verify-management-readonly.mjs` make no library changes; `live-smart-lists.mjs` creates smart lists in its `apply` mode. Each takes a 1Password item and vault ID and needs real credentials. `live-acquisition-smoke.mjs` downloads public files without signing in. Each script prints its usage when run without arguments. None runs in `npm test`.
+`plugins/readcube/scripts/` holds manual live checks that start the built server and call it against a real account: `live-smoke.mjs`, `live-documents-smoke.mjs`, `live-export-smoke.mjs` and `verify-management-readonly.mjs` make no library changes; `live-smart-lists.mjs` creates smart lists in its `apply` mode. Each takes a 1Password item ID, vault ID and Keychain service name, and needs real credentials. `live-acquisition-smoke.mjs` downloads public files without signing in. Each script prints its usage when run without arguments. None runs in `npm test`.
 
 ## License
 
