@@ -45,6 +45,18 @@ If the entry exists, `op` runs with that token, placed only in `op`'s environmen
 
 The server depends on no other repository. `literature-scout` is an optional companion plugin whose literature-discovery skills call these tools.
 
+## macOS and Linux
+
+Two tools and one helper script call macOS programs. Everything else in `plugins/readcube/src` calls no macOS program and does not check the platform.
+
+| Part | On macOS | On Linux |
+| --- | --- | --- |
+| `connect_readcube` | Reads the Keychain entry named by `keychainServiceName` with `/usr/bin/security`, then runs `op` (see Credentials above). | Ignores `keychainServiceName`, skips the Keychain and runs `op` directly. No test covers this path. |
+| `inspect_local_environment` | Reports whether `/Applications/ReadCube.app` exists, its version (read with `/usr/bin/plutil`), and the legacy databases and configured library paths in `~/Library/Application Support/ReadCube`. | Looks only in those macOS locations, so it reports the app and the folder as absent. |
+| OCR helper `plugins/readcube/dist/nitro-ocr.js` (a command-line script, not an MCP tool) | `ocr` drives Nitro PDF Pro through `/usr/bin/osascript` and reads its bundle with `/usr/libexec/PlistBuddy`. `inspect` needs only `pdftotext`. | `ocr` stops with `ocr_macos_required` before running any program. `inspect` runs as on macOS. |
+
+CI runs the full test suite on Ubuntu with Node.js 22.7.0 and the current long-term-support release. The suite also runs on macOS with the same commands (see Development). Outside the test suite, no tool has been run on Linux against a real ReadCube account.
+
 ## Install
 
 Claude Code, from your shell:
