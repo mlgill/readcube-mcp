@@ -56,7 +56,7 @@ A supported local authentication design remains unresolved. Candidate approaches
 
 The current authenticated desktop interface supported a scoped title search, record selection, Files panel, and More > Download for an original open-access PDF. The save action used a signed cloud download URL, not the public `source_url` recorded in August. Its signing/query values are not retained here. The resulting local file parsed as PDF, matched the record title and displayed page count, and rendered correctly on page one.
 
-This establishes a UI-assisted original-download workflow, not a reusable service endpoint or authentication mechanism. Native UI observations did not establish current pagination, complete structured item schemas, or access to annotated/supplemental files. See [the plan](readcube-plan.md) for remaining gates.
+This establishes a UI-assisted original-download workflow, not a reusable service endpoint or authentication mechanism. Native UI observations did not establish current pagination, complete structured item schemas, or access to annotated/supplemental files.
 
 ## Direct-service observations, 2026-10-03
 
