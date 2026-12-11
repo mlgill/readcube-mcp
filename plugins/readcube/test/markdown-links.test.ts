@@ -12,7 +12,7 @@ async function markdownFiles(directory: string): Promise<string[]> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...await markdownFiles(path));
+    if (entry.isDirectory()) files.push(...(await markdownFiles(path)));
     else if (entry.name.endsWith(".md")) files.push(path);
   }
   return files;
@@ -20,13 +20,20 @@ async function markdownFiles(directory: string): Promise<string[]> {
 
 test("relative Markdown links in the plugin and docs resolve to files inside the repository", async () => {
   const broken: string[] = [];
-  for (const file of [...await markdownFiles(join(root, "plugins", "readcube")), ...await markdownFiles(join(root, "docs"))]) {
+  for (const file of [
+    ...(await markdownFiles(join(root, "plugins", "readcube"))),
+    ...(await markdownFiles(join(root, "docs"))),
+  ]) {
     const text = (await readFile(file, "utf8")).replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
-    const targets = [...text.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g), ...text.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].flatMap(match => match[1] ? [match[1]] : []);
+    const targets = [
+      ...text.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g),
+      ...text.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm),
+    ].flatMap((match) => (match[1] ? [match[1]] : []));
     for (const target of targets) {
       if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#")) continue;
       const path = resolve(dirname(file), decodeURIComponent(target.replace(/#.*/, "")));
-      if (!(path === root || path.startsWith(root + sep)) || !existsSync(path)) broken.push(`${relative(root, file)} -> ${target}`);
+      if (!(path === root || path.startsWith(root + sep)) || !existsSync(path))
+        broken.push(`${relative(root, file)} -> ${target}`);
     }
   }
   assert.deepEqual(broken, []);

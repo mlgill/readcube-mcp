@@ -16,9 +16,14 @@ async function exists(target: string): Promise<boolean> {
 }
 
 async function readAppVersion(infoPlist: string): Promise<string | null> {
-  if (!await exists(infoPlist)) return null;
+  if (!(await exists(infoPlist))) return null;
   try {
-    const { stdout } = await execFileAsync("/usr/bin/plutil", ["-extract", "CFBundleShortVersionString", "raw", infoPlist]);
+    const { stdout } = await execFileAsync("/usr/bin/plutil", [
+      "-extract",
+      "CFBundleShortVersionString",
+      "raw",
+      infoPlist,
+    ]);
     return stdout.trim() || null;
   } catch {
     return null;
@@ -41,13 +46,15 @@ export async function inspectEnvironment(): Promise<ReadCubeEnvironment> {
   const supportExists = await exists(applicationSupportPath);
   const entries = supportExists ? await readdir(applicationSupportPath, { withFileTypes: true }) : [];
 
-  const legacyDatabases = await Promise.all(entries
-    .filter((entry) => entry.isFile() && /^[0-9a-f-]+\.db$/i.test(entry.name))
-    .map(async (entry) => {
-      const databasePath = path.join(applicationSupportPath, entry.name);
-      const details = await stat(databasePath);
-      return { path: databasePath, modifiedAt: details.mtime.toISOString(), sizeBytes: details.size };
-    }));
+  const legacyDatabases = await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && /^[0-9a-f-]+\.db$/i.test(entry.name))
+      .map(async (entry) => {
+        const databasePath = path.join(applicationSupportPath, entry.name);
+        const details = await stat(databasePath);
+        return { path: databasePath, modifiedAt: details.mtime.toISOString(), sizeBytes: details.size };
+      }),
+  );
 
   const configFiles = entries
     .filter((entry) => entry.isFile() && /^config_[0-9a-f-]+\.json$/i.test(entry.name))
@@ -69,8 +76,9 @@ export async function inspectEnvironment(): Promise<ReadCubeEnvironment> {
     applicationSupport: { exists: supportExists, path: applicationSupportPath },
     configuredLibraryPaths,
     legacyDatabases,
-    warning: legacyDatabases.length > 0
-      ? "Legacy SQLite databases were found. They are reported for diagnostics only and must not be treated as current library state."
-      : null,
+    warning:
+      legacyDatabases.length > 0
+        ? "Legacy SQLite databases were found. They are reported for diagnostics only and must not be treated as current library state."
+        : null,
   };
 }

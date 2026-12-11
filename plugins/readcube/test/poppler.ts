@@ -6,7 +6,12 @@ export function popplerTool(name: string): string {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
     if (!dir) continue;
     const candidate = join(dir, name);
-    try { accessSync(candidate, constants.X_OK); return candidate; } catch { /* try the next PATH entry */ }
+    try {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      /* try the next PATH entry */
+    }
   }
   throw new Error(`${name} not found on PATH; install Poppler (Homebrew: poppler, apt: poppler-utils)`);
 }

@@ -40,16 +40,24 @@ export async function verifyDownload(input: DownloadCheck) {
     const sha256 = hash.digest("hex");
     const checks = {
       nonempty: bytes > 0,
-      stableDuringRead: before.size === after.size && bytes === after.size && before.mtimeMs === after.mtimeMs && before.ctimeMs === after.ctimeMs,
+      stableDuringRead:
+        before.size === after.size &&
+        bytes === after.size &&
+        before.mtimeMs === after.mtimeMs &&
+        before.ctimeMs === after.ctimeMs,
       pdfHeader: input.expectedType === "pdf" ? header.toString("ascii") === "%PDF-" : null,
       expectedBytes: input.expectedBytes === null ? null : bytes === input.expectedBytes,
       expectedSha256: input.expectedSha256 === null ? null : sha256 === input.expectedSha256.toLowerCase(),
     };
     return {
-      path: input.path, bytes, sha256, checks,
+      path: input.path,
+      bytes,
+      sha256,
+      checks,
       passedAvailableChecks: Object.values(checks).every((check) => check !== false),
       sourceIntegrityVerified: checks.stableDuringRead && checks.expectedSha256 === true,
-      contentValidation: "not performed; a PDF header alone does not prove a readable, complete, or correctly identified document",
+      contentValidation:
+        "not performed; a PDF header alone does not prove a readable, complete, or correctly identified document",
     };
   } finally {
     await file.close();

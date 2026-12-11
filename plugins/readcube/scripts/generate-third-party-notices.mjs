@@ -11,24 +11,36 @@ const distDir = join(root, "dist");
 const marker = /^\/\/ (\S*node_modules\/(?:@[^/]+\/)?[^/]+)\//;
 
 const packageDirs = new Set();
-for (const file of readdirSync(distDir).filter(name => name.endsWith(".js"))) {
+for (const file of readdirSync(distDir).filter((name) => name.endsWith(".js"))) {
   for (const line of readFileSync(join(distDir, file), "utf8").split("\n")) {
     const match = marker.exec(line);
     if (match) packageDirs.add(resolve(root, match[1]));
   }
 }
-if (packageDirs.size === 0) throw new Error(`No bundled node_modules paths found in ${distDir}; run npm run build first`);
+if (packageDirs.size === 0)
+  throw new Error(`No bundled node_modules paths found in ${distDir}; run npm run build first`);
 
-const packages = [...packageDirs].map(dir => {
-  const manifestPath = join(dir, "package.json");
-  if (!existsSync(manifestPath)) throw new Error(`Missing ${manifestPath}; run npm ci first`);
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  for (const key of ["name", "version", "license"]) if (!manifest[key]) throw new Error(`${manifestPath} has no "${key}"`);
-  const licenseFiles = readdirSync(dir).filter(name => /^(licen[sc]e|copying)(\.|$)/i.test(name)).sort();
-  if (licenseFiles.length === 0) throw new Error(`${manifest.name}@${manifest.version} ships no license file`);
-  const text = licenseFiles.map(name => readFileSync(join(dir, name), "utf8").trim()).join("\n\n");
-  return { name: manifest.name, version: manifest.version, license: manifest.license, homepage: manifest.homepage, text };
-}).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+const packages = [...packageDirs]
+  .map((dir) => {
+    const manifestPath = join(dir, "package.json");
+    if (!existsSync(manifestPath)) throw new Error(`Missing ${manifestPath}; run npm ci first`);
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    for (const key of ["name", "version", "license"])
+      if (!manifest[key]) throw new Error(`${manifestPath} has no "${key}"`);
+    const licenseFiles = readdirSync(dir)
+      .filter((name) => /^(licen[sc]e|copying)(\.|$)/i.test(name))
+      .sort();
+    if (licenseFiles.length === 0) throw new Error(`${manifest.name}@${manifest.version} ships no license file`);
+    const text = licenseFiles.map((name) => readFileSync(join(dir, name), "utf8").trim()).join("\n\n");
+    return {
+      name: manifest.name,
+      version: manifest.version,
+      license: manifest.license,
+      homepage: manifest.homepage,
+      text,
+    };
+  })
+  .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 
 const out = [
   "# Third-Party Notices",
@@ -41,11 +53,21 @@ const out = [
   "",
   "| Package | Version | License |",
   "| --- | --- | --- |",
-  ...packages.map(p => `| ${p.name} | ${p.version} | ${p.license} |`),
+  ...packages.map((p) => `| ${p.name} | ${p.version} | ${p.license} |`),
   "",
 ];
 for (const p of packages) {
-  out.push(`## ${p.name} ${p.version}`, "", `License: ${p.license}`, ...(p.homepage ? [`Homepage: ${p.homepage}`] : []), "", "````text", p.text, "````", "");
+  out.push(
+    `## ${p.name} ${p.version}`,
+    "",
+    `License: ${p.license}`,
+    ...(p.homepage ? [`Homepage: ${p.homepage}`] : []),
+    "",
+    "````text",
+    p.text,
+    "````",
+    "",
+  );
 }
 writeFileSync(join(root, "THIRD_PARTY_NOTICES.md"), out.join("\n"));
 console.log(`Wrote THIRD_PARTY_NOTICES.md for ${packages.length} packages`);

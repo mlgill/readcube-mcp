@@ -45,6 +45,10 @@ jobs:
       - run: npm ci
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
+      # Formatting does not depend on the runner or the Node version, so one job checks it.
+      - name: Check formatting
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 'lts/*'
+        run: npm run format:check
       - run: npm run check
       - run: npm run build
       - name: Fail if the committed bundle is stale

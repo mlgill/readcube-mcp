@@ -17,7 +17,13 @@ export default defineConfig({
   clean: true,
   noExternal: [/.*/],
   onSuccess: async () => {
-    for (const path of ["dist/index.js", "dist/acquire-document.js", "dist/reconcile-acquisition.js", "dist/nitro-ocr.js", "dist/extract-figure.js"]) {
+    for (const path of [
+      "dist/index.js",
+      "dist/acquire-document.js",
+      "dist/reconcile-acquisition.js",
+      "dist/nitro-ocr.js",
+      "dist/extract-figure.js",
+    ]) {
       const bundle = await readFile(path, "utf8");
       await writeFile(path, bundle.replace(/[ \t]+$/gm, ""));
     }

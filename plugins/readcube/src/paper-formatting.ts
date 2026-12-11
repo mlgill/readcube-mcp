@@ -5,23 +5,36 @@ import { decodePaperTitleEntities } from "./paper-text.js";
 export { decodePaperTitleEntities } from "./paper-text.js";
 
 const identity = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
-export const formatPaperLinksSchema = z.object({
-  records: z.array(z.object({
-    libraryId: identity, paperId: identity,
-    title: z.string().nullable(), doi: z.string().nullable(),
-  }).strict()),
-}).strict().superRefine((input, context) => {
-  const seen = new Set<string>();
-  input.records.forEach((record, index) => {
-    const key = JSON.stringify([record.libraryId, record.paperId]);
-    if (seen.has(key)) context.addIssue({ code: "custom", path: ["records", index], message: "Duplicate library/paper identity" });
-    seen.add(key);
+export const formatPaperLinksSchema = z
+  .object({
+    records: z.array(
+      z
+        .object({
+          libraryId: identity,
+          paperId: identity,
+          title: z.string().nullable(),
+          doi: z.string().nullable(),
+        })
+        .strict(),
+    ),
+  })
+  .strict()
+  .superRefine((input, context) => {
+    const seen = new Set<string>();
+    input.records.forEach((record, index) => {
+      const key = JSON.stringify([record.libraryId, record.paperId]);
+      if (seen.has(key))
+        context.addIssue({ code: "custom", path: ["records", index], message: "Duplicate library/paper identity" });
+      seen.add(key);
+    });
   });
-});
 export type FormatPaperLinksInput = z.infer<typeof formatPaperLinksSchema>;
 export type PaperLinkProblem = {
-  libraryId: string; paperId: string; field: "title" | "doi";
-  severity: "warning" | "error"; reason: string;
+  libraryId: string;
+  paperId: string;
+  field: "title" | "doi";
+  severity: "warning" | "error";
+  reason: string;
 };
 
 /** Keep DOI punctuation as identifier data, never URL query/fragment/path syntax. */
@@ -30,7 +43,10 @@ export function paperDoiUrl(doi: string): string {
   // WHATWG URLs normalize even percent-encoded dot-only segments. Encode the
   // separator too in this edge case so the segment retains its DOI prefix.
   if (/^\.{1,2}$/.test(doi.slice(separator + 1))) return `https://doi.org/${encodeURIComponent(doi)}`;
-  const suffix = encodeURIComponent(doi.slice(separator + 1)).replace(/[!'()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  const suffix = encodeURIComponent(doi.slice(separator + 1)).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
   return `https://doi.org/${doi.slice(0, separator)}/${suffix}`;
 }
 
@@ -40,7 +56,7 @@ export function formatPaperLinks(rawInput: FormatPaperLinksInput) {
   if (!parsed.success) throw new ReadCubeError("invalid_paper_links_input");
   const input = parsed.data;
   const problems: PaperLinkProblem[] = [];
-  const records = input.records.map(record => {
+  const records = input.records.map((record) => {
     const issue = (field: PaperLinkProblem["field"], severity: PaperLinkProblem["severity"], reason: string) => {
       problems.push({ libraryId: record.libraryId, paperId: record.paperId, field, severity, reason });
     };
@@ -66,9 +82,12 @@ export function formatPaperLinks(rawInput: FormatPaperLinksInput) {
     return { ...record, renderedTitle, normalizedDoi: doi, doiUrl, content };
   });
   return {
-    content: records.map(record => record.content).join("\n\n"),
-    complete: !problems.some(problem => problem.severity === "error"), problems, records,
+    content: records.map((record) => record.content).join("\n\n"),
+    complete: !problems.some((problem) => problem.severity === "error"),
+    problems,
+    records,
     provenance: { source: "explicit-input-records" as const, metadataVerified: false, doiResolutionVerified: false },
-    interpretation: "Plain-text formatting only. Complete means every supplied record has a title and syntactically valid DOI; it does not verify metadata, DOI resolution, selection completeness, or delivery. Consumers must escape this plain text for their own output context.",
+    interpretation:
+      "Plain-text formatting only. Complete means every supplied record has a title and syntactically valid DOI; it does not verify metadata, DOI resolution, selection completeness, or delivery. Consumers must escape this plain text for their own output context.",
   };
 }
