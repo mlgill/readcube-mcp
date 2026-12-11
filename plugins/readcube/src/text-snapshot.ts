@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { textSnapshotSchema, buildTextIndexSchema, buildTextIndex, searchTextIndexSchema, searchTextIndex,
   conceptTextIndexSchema, searchConceptTextIndex } from "./text-index.js";
+import { ReadCubeError } from "./readcube.js";
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 export const currentTextSnapshotSchema = z.object({
@@ -23,7 +24,7 @@ export async function currentTextSnapshot(source: Source, request: z.infer<typeo
   const bindings = new Map<string, string>();
   for (const file of input.localFiles) {
     const key = `${file.paperId}:${file.sha256.toLowerCase()}`;
-    if (!input.paperIds.includes(file.paperId) || bindings.has(key)) throw new Error("invalid_local_file_binding");
+    if (!input.paperIds.includes(file.paperId) || bindings.has(key)) throw new ReadCubeError("invalid_local_file_binding");
     bindings.set(key, file.path);
   }
   const generation = source.sessionGeneration;
@@ -33,7 +34,7 @@ export async function currentTextSnapshot(source: Source, request: z.infer<typeo
     const found = new Set<string>();
     for (const paperId of input.paperIds) {
       const paper = await source.getPaper(input.libraryId, paperId);
-      if (paper.id !== paperId || paper.collection_id !== input.libraryId) throw new Error("snapshot_record_identity_mismatch");
+      if (paper.id !== paperId || paper.collection_id !== input.libraryId) throw new ReadCubeError("snapshot_record_identity_mismatch");
       if (paper.deleted) { problems.push({ recordId: paperId, reason: "record_deleted" }); continue; }
       if (paper.user_data.notes === undefined) problems.push({ recordId: paperId, reason: "record_notes_projection_unknown" });
       if (paper.files.some(file => file.file_type == null)) problems.push({ recordId: paperId, reason: "file_type_projection_unknown" });
@@ -43,12 +44,12 @@ export async function currentTextSnapshot(source: Source, request: z.infer<typeo
       }).sort((a, b) => a.sha256.localeCompare(b.sha256));
       records.push({ id: paperId, title: paper.article.title ?? null, notes: paper.user_data.notes ?? null, files });
     }
-    for (const [key] of bindings) if (!found.has(key)) throw new Error("local_binding_not_current_attached_pdf");
+    for (const [key] of bindings) if (!found.has(key)) throw new ReadCubeError("local_binding_not_current_attached_pdf");
     return { records, problems };
   }
   const first = await read(), second = await read();
-  if (generation !== source.sessionGeneration) throw new Error("snapshot_session_changed");
-  if (!isDeepStrictEqual(first, second)) throw new Error("snapshot_source_changed");
+  if (generation !== source.sessionGeneration) throw new ReadCubeError("snapshot_session_changed");
+  if (!isDeepStrictEqual(first, second)) throw new ReadCubeError("snapshot_source_changed");
   return { snapshot: textSnapshotSchema.parse({ libraryId: input.libraryId, observedAt: new Date().toISOString(),
     complete: second.problems.length === 0, records: second.records }), problems: second.problems,
     verification: "two current service reads of explicit selected records; local bytes are verified separately by index build/search",
