@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { DocumentSourceInspector, discloseSourceUrl, inspectSourceHtml } from "../src/source-inspection.js";
+import { popplerTool } from "./poppler.js";
 import type { PublicTransport } from "../src/acquisition.js";
 
 const source = "https://journals.plos.org/plosbiology/article?id=10.1371/journal.pbio.3002238";
@@ -68,7 +69,7 @@ test("inaccessible/challenge/non-HTML/budget failures preserve incomplete covera
 });
 
 test("local PDF inspection captures immutable bytes, keeps references separate and reports page limits", async t => {
-  const binary = "/opt/homebrew/bin/pdftotext"; try { await access(binary); } catch { t.skip("Explicit installed pdftotext unavailable; no installation attempted"); return; }
+  const binary = popplerTool("pdftotext");
   const directory = await mkdtemp(join(tmpdir(), "readcube-source-test-"));
   try {
     const pdf = await PDFDocument.create(); const font = await pdf.embedFont(StandardFonts.Helvetica); pdf.setTitle("Inspected document");

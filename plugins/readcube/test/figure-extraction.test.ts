@@ -1,23 +1,20 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { access, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { inflateSync } from "node:zlib";
 import { test, type TestContext } from "node:test";
 import { PDFDocument, degrees, rgb } from "pdf-lib";
+import { popplerTool } from "./poppler.js";
 import { extractFigure, sha256, type FigureExtractionRequest } from "../src/figure-extraction.js";
 
 const execute = promisify(execFile);
-const ppm = "/opt/homebrew/bin/pdftoppm", cairo = "/opt/homebrew/bin/pdftocairo";
+const ppm = popplerTool("pdftoppm"), cairo = popplerTool("pdftocairo");
 async function directory(t: TestContext) {
   const path = await mkdtemp(join(tmpdir(), "readcube-figure-test-"));
   t.after(() => rm(path, { recursive: true, force: true })); return path;
-}
-async function poppler(t: TestContext) {
-  try { await access(ppm); await access(cairo); return true; }
-  catch { t.skip("Explicit local Poppler paths absent; no install attempted"); return false; }
 }
 async function fixture(t: TestContext, angle = 0) {
   const dir = await directory(t), pdf = await PDFDocument.create();
@@ -72,7 +69,6 @@ function pngPixels(bytes: Buffer) {
 }
 
 test("actual PNG pixels and native SVG preserve cropped content at all rotations and offset boxes", async t => {
-  if (!await poppler(t)) return;
   for (const angle of [0, 90, 180, 270]) {
     const { request, bytes } = await fixture(t, angle), originalStat = await lstat(request.localPdf);
     const manifest = await extractFigure(request);
@@ -95,7 +91,6 @@ test("actual PNG pixels and native SVG preserve cropped content at all rotations
 });
 
 test("existing directory, file, symlink, source and concurrent destination reservations cannot be clobbered", async t => {
-  if (!await poppler(t)) return;
   const { dir, request } = await fixture(t);
   await mkdir(request.destination); await writeFile(join(request.destination, "sentinel"), "keep");
   await assert.rejects(extractFigure(request), /destination_must_be_new/);
@@ -113,7 +108,6 @@ test("CLI help is offline; valid extraction succeeds and failed requests exit no
   const cli = join(import.meta.dirname, "../scripts/extract-figure.ts");
   assert.match((await execute(process.execPath, ["--import", "tsx", cli, "--help"])).stdout, /one-based physical page/);
   await assert.rejects(execute(process.execPath, ["--import", "tsx", cli]));
-  if (!await poppler(t)) return;
   const { dir, request } = await fixture(t), requestPath = join(dir, "request.json");
   await writeFile(requestPath, JSON.stringify(request));
   assert.equal(JSON.parse((await execute(process.execPath, ["--import", "tsx", cli, requestPath])).stdout).status, "complete");
