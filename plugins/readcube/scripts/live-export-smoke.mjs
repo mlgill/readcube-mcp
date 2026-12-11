@@ -6,11 +6,11 @@ import { isAbsolute, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 const args = process.argv.slice(2);
-if (args.length !== 9) {
-  console.error("Usage: node scripts/live-export-smoke.mjs <absolute-server> <item-id> <vault-id> <library-id> <paper-id> <new-absolute-directory> <max-file-bytes> <max-total-download-bytes> <max-annotations>");
+if (args.length !== 10) {
+  console.error("Usage: node scripts/live-export-smoke.mjs <absolute-server> <item-id> <vault-id> <keychain-service-name> <library-id> <paper-id> <new-absolute-directory> <max-file-bytes> <max-total-download-bytes> <max-annotations>");
   process.exit(2);
 }
-const [server, onePasswordItemId, onePasswordVaultId, libraryId, paperId, destination, perFile, total, annotationLimit] = args;
+const [server, onePasswordItemId, onePasswordVaultId, keychainServiceName, libraryId, paperId, destination, perFile, total, annotationLimit] = args;
 if (!isAbsolute(server) || !isAbsolute(destination)) process.exit(2);
 const client = new Client({ name: "readcube-export-smoke", version: "1.0.0" });
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -26,7 +26,7 @@ async function call(name, parameters) {
 try {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [server] }));
   const status = await call("get_status", {});
-  await call("connect_readcube", { onePasswordItemId, onePasswordVaultId });
+  await call("connect_readcube", { onePasswordItemId, onePasswordVaultId, keychainServiceName });
   const result = await call("export_paper_bundle", { libraryId, paperId, destination,
     maxFileBytes: Number(perFile), maxTotalDownloadBytes: Number(total), maxAnnotations: Number(annotationLimit),
     includeAnnotatedPdfs: true, renderStyle: "normalized-yellow-highlights-red-ink" });

@@ -5,11 +5,11 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const args = process.argv.slice(2);
-if (args.length !== 9) {
-  console.error("Usage: node scripts/live-documents-smoke.mjs <absolute-server> <item-id> <vault-id> <library-id> <annotated-paper-id> <freehand-paper-id> <supplement-sha256> <absolute-destination> <max-bytes>");
+if (args.length !== 10) {
+  console.error("Usage: node scripts/live-documents-smoke.mjs <absolute-server> <item-id> <vault-id> <keychain-service-name> <library-id> <annotated-paper-id> <freehand-paper-id> <supplement-sha256> <absolute-destination> <max-bytes>");
   process.exit(2);
 }
-const [server, onePasswordItemId, onePasswordVaultId, libraryId, paperId, freehandPaperId, fileSha256, destination, limit] = args;
+const [server, onePasswordItemId, onePasswordVaultId, keychainServiceName, libraryId, paperId, freehandPaperId, fileSha256, destination, limit] = args;
 const maxBytes = Number(limit);
 if (!isAbsolute(server) || !isAbsolute(destination) || !Number.isSafeInteger(maxBytes) || maxBytes < 1) process.exit(2);
 const client = new Client({ name: "readcube-documents-smoke", version: "1.0.0" });
@@ -25,7 +25,7 @@ async function call(name, parameters) {
 try {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [server] }));
   const status = await call("get_status", {});
-  await call("connect_readcube", { onePasswordItemId, onePasswordVaultId });
+  await call("connect_readcube", { onePasswordItemId, onePasswordVaultId, keychainServiceName });
   const documents = await call("list_documents", { libraryId, paperId });
   assert.equal(documents.documents.find(file => file.sha256 === fileSha256)?.role, "supplement");
   const annotations = await call("get_annotations", { libraryId, paperId, fileSha256: null, maxAnnotations: 5000 });

@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 export type Credentials = { email: string; password: string };
-export type CredentialProvider = (itemId: string, vaultId: string) => Promise<Credentials>;
+export type CredentialProvider = (itemId: string, vaultId: string, keychainServiceName?: string) => Promise<Credentials>;
 
 type Runner = (command: string, args: string[], options: { maxBuffer: number; env: NodeJS.ProcessEnv }) => Promise<{ stdout: string }>;
 const forwarded = ["HOME", "LOGNAME", "PATH", "SHELL", "USER", "LANG", "LC_ALL", "TERM", "TMPDIR", "TZ", "__CF_USER_TEXT_ENCODING"];
@@ -18,13 +18,14 @@ export function decodeServiceToken(value: string): string {
   throw new Error("credential_access_failed");
 }
 
-// Prefer the user's existing ReadCube vault reader. Only op's
+// Prefer the user's named Keychain service-token entry. Only op's
 // child environment receives its service token; never mutate process.env.
 // A missing Keychain entry permits desktop approval. Denied access, malformed
 // tokens and vault/item failures fail closed, without escalating vault access.
 export function makeCredentialProvider(runner: Runner, environment: NodeJS.ProcessEnv, platform: string): CredentialProvider {
- return async (itemId, vaultId) => {
+ return async (itemId, vaultId, keychainServiceName) => {
   if (![itemId, vaultId].every(value => /^[a-z0-9]{26}$/.test(value))) throw new Error("credential_reference_invalid");
+  if (platform === "darwin" && !keychainServiceName) throw Object.assign(new Error("credential_setting_missing"), { setting: "keychainServiceName" });
   try {
     const env: NodeJS.ProcessEnv = {};
     for (const key of forwarded) if (Object.hasOwn(environment, key)) env[key] = environment[key];
@@ -32,7 +33,7 @@ export function makeCredentialProvider(runner: Runner, environment: NodeJS.Proce
       if (!environment.USER) throw new Error();
       try {
         const result = await runner("/usr/bin/security", ["find-generic-password", "-a", environment.USER,
-          "-s", "readcube-vault-reader", "-w"], { maxBuffer: 1024 * 1024, env });
+          "-s", keychainServiceName!, "-w"], { maxBuffer: 1024 * 1024, env });
         env.OP_SERVICE_ACCOUNT_TOKEN = decodeServiceToken(result.stdout);
       } catch (error) {
         // security's documented errSecItemNotFound exit status, not unlock denial.
