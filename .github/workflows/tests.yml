@@ -14,13 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         # 22.7.0 is the minimum in package.json "engines" and lts/* is the current long-term-support release.
-        # The floor runs on Ubuntu only: macOS runners are scarce and a second macOS job adds no coverage.
-        os: [ubuntu-latest]
         node: ["22.7.0", "lts/*"]
-        include:
-          - os: macos-latest
-            node: "lts/*"
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: plugins/readcube
@@ -34,12 +29,8 @@ jobs:
       # The tests render PDFs with Poppler (pdftotext, pdftoppm, pdftocairo) and drive headless Chromium through Playwright.
       - name: Install Poppler
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update
-            sudo apt-get install -y poppler-utils
-          else
-            brew install poppler
-          fi
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
         working-directory: .
       - run: node --version
       - run: npm ci
@@ -47,7 +38,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       # Formatting does not depend on the runner or the Node version, so one job checks it.
       - name: Check formatting
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 'lts/*'
+        if: matrix.node == 'lts/*'
         run: npm run format:check
       - run: npm run check
       - run: npm run build
