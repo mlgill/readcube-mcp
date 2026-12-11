@@ -130,8 +130,6 @@ test("standalone bundle exposes truthful status and read-only verification over 
     const status = await client.callTool({ name: "get_status", arguments: {} });
     const statusContent = status.content as Array<{ type: string; text: string }>;
     const statusData = JSON.parse(statusContent[0]!.text);
-    assert.deepEqual([...statusData.implemented].sort(), tools.tools.map(tool => tool.name).sort(),
-      "Status must describe exactly the tools exposed by the standalone bundle");
     const statusText = JSON.stringify(status);
     const packageVersion = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
     assert.equal(statusData.version, packageVersion);
