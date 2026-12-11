@@ -43239,13 +43239,14 @@ var ReadCubeClient = class {
     }
     return response;
   }
-  async connect(onePasswordItemId, onePasswordVaultId) {
+  async connect(onePasswordItemId, onePasswordVaultId, keychainServiceName) {
     this.disconnect();
     try {
       let credentials;
       try {
-        credentials = await this.credentials(onePasswordItemId, onePasswordVaultId);
-      } catch {
+        credentials = await this.credentials(onePasswordItemId, onePasswordVaultId, keychainServiceName);
+      } catch (error62) {
+        if (error62 instanceof Error && error62.message === "credential_setting_missing") throw Object.assign(new ReadCubeError("credential_setting_missing"), { fields: [String(error62.setting)] });
         throw new ReadCubeError("credential_access_failed");
       }
       const body = new URLSearchParams({ client: "webapp", api: "", client_version: "", ...credentials });
@@ -44191,8 +44192,9 @@ function decodeServiceToken(value) {
   throw new Error("credential_access_failed");
 }
 function makeCredentialProvider(runner, environment, platform) {
-  return async (itemId, vaultId) => {
+  return async (itemId, vaultId, keychainServiceName) => {
     if (![itemId, vaultId].every((value) => /^[a-z0-9]{26}$/.test(value))) throw new Error("credential_reference_invalid");
+    if (platform === "darwin" && !keychainServiceName) throw Object.assign(new Error("credential_setting_missing"), { setting: "keychainServiceName" });
     try {
       const env = {};
       for (const key3 of forwarded) if (Object.hasOwn(environment, key3)) env[key3] = environment[key3];
@@ -44204,7 +44206,7 @@ function makeCredentialProvider(runner, environment, platform) {
             "-a",
             environment.USER,
             "-s",
-            "readcube-vault-reader",
+            keychainServiceName,
             "-w"
           ], { maxBuffer: 1024 * 1024, env });
           env.OP_SERVICE_ACCOUNT_TOKEN = decodeServiceToken(result.stdout);
@@ -66358,10 +66360,10 @@ server.registerTool("reconcile_reading_receipt", {
   annotations: readAnnotations
 }, async ({ receipt }) => withSession(() => readingPlans.reconcile(receipt)));
 server.registerTool("connect_readcube", {
-  description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). Prefers the existing Keychain-backed ReadCube vault reader. Desktop approval is used only when that Keychain entry is absent. Session stays in memory. Does not alter library records.",
-  inputSchema: { onePasswordItemId: external_exports.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: external_exports.string().regex(/^[a-z0-9]{26}$/) },
+  description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). On macOS, keychainServiceName is required and names the Keychain entry holding a 1Password service-account token; desktop approval is used only when that entry is absent. Session stays in memory. Does not alter library records.",
+  inputSchema: { onePasswordItemId: external_exports.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: external_exports.string().regex(/^[a-z0-9]{26}$/), keychainServiceName: external_exports.string().min(1).optional() },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
-}, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => {
+}, async ({ onePasswordItemId, onePasswordVaultId, keychainServiceName }) => withSession(() => {
   doiImporter.clearPlans();
   organization.clear();
   attachments.clear();
@@ -66375,7 +66377,7 @@ server.registerTool("connect_readcube", {
   paperManagement.clear();
   libraryManagement.clear();
   crossLibraryCopies.clear();
-  return readcube.connect(onePasswordItemId, onePasswordVaultId);
+  return readcube.connect(onePasswordItemId, onePasswordVaultId, keychainServiceName);
 }));
 server.registerTool("preview_doi_import", {
   description: "Preview exact normalized DOI imports after a complete scan of the selected library. No writes. Fails when the explicit scan budget cannot cover the whole library. DOI syntax does not prove resolution. Approval is required before confirming the returned process-local token.",
