@@ -40315,7 +40315,6 @@ var ReadCubeError = class extends Error {
     super(code);
     this.code = code;
   }
-  code;
   retryAfterSeconds;
   fields;
 };

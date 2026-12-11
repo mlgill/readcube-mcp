@@ -40365,7 +40365,6 @@ var ReadCubeError = class extends Error {
     super(code);
     this.code = code;
   }
-  code;
   retryAfterSeconds;
   fields;
 };
@@ -40603,9 +40602,6 @@ var DocumentAcquisitions = class {
     this.transport = transport;
     this.publication = publication;
   }
-  resolve;
-  transport;
-  publication;
   #plans = /* @__PURE__ */ new Map();
   #receipts = /* @__PURE__ */ new Map();
   async preview(value) {
@@ -40861,9 +40857,6 @@ var AcquisitionJournal = class _AcquisitionJournal {
     this.header = header;
     this.headerHash = headerHash;
   }
-  file;
-  header;
-  headerHash;
   #checkpointHash = null;
   #closed = false;
   static async create(directory, title, preview, input2) {
