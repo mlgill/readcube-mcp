@@ -4,9 +4,9 @@ import { writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
 // Every identifier and output is explicit; this script contains no mutations.
-const [entrypoint,itemId,vaultId,libraryId,sharedLibraryId,output] = process.argv.slice(2);
-if (!entrypoint || !itemId || !vaultId || !libraryId || !sharedLibraryId || !output || !isAbsolute(entrypoint) || !isAbsolute(output)) {
-  throw new Error('Usage: verify-management-readonly.mjs ABS_ENTRYPOINT ITEM_REF VAULT_REF PERSONAL_LIBRARY SHARED_LIBRARY ABS_NEW_REPORT');
+const [entrypoint,itemId,vaultId,keychainServiceName,libraryId,sharedLibraryId,output] = process.argv.slice(2);
+if (!entrypoint || !itemId || !vaultId || !keychainServiceName || !libraryId || !sharedLibraryId || !output || !isAbsolute(entrypoint) || !isAbsolute(output)) {
+  throw new Error('Usage: verify-management-readonly.mjs ABS_ENTRYPOINT ITEM_REF VAULT_REF KEYCHAIN_SERVICE_NAME PERSONAL_LIBRARY SHARED_LIBRARY ABS_NEW_REPORT');
 }
 const client = new Client({name:'readcube-management-readonly-verifier',version:'1.0.0'});
 const report = { readOnly:true, checks:[], libraryId, sharedLibraryId };
@@ -19,7 +19,7 @@ async function call(name,args) {
 try {
   await client.connect(new StdioClientTransport({command:process.execPath,args:[entrypoint]}));
   const status=await call('get_status',{});report.version=status.version;
-  await call('connect_readcube',{onePasswordItemId:itemId,onePasswordVaultId:vaultId});
+  await call('connect_readcube',{onePasswordItemId:itemId,onePasswordVaultId:vaultId,keychainServiceName});
   const access=await call('inspect_paper_management',{libraryId});
   report.checks.push({name:'paper-capability-inspection',result:access});
   const inventory=await call('inventory_tags',{libraryId,pageSize:100,maxPages:50});

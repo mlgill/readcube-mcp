@@ -348,10 +348,10 @@ server.registerTool("reconcile_reading_receipt", {
 }, async ({ receipt }) => withSession(() => readingPlans.reconcile(receipt)));
 
 server.registerTool("connect_readcube", {
-  description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). Prefers the existing Keychain-backed ReadCube vault reader. Desktop approval is used only when that Keychain entry is absent. Session stays in memory. Does not alter library records.",
-  inputSchema: { onePasswordItemId: z.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: z.string().regex(/^[a-z0-9]{26}$/) },
+  description: "Sign in to ReadCube's unofficial web service using an explicitly selected 1Password login item and vault (26-character IDs, never secrets). On macOS, keychainServiceName is required and names the Keychain entry holding a 1Password service-account token; desktop approval is used only when that entry is absent. Session stays in memory. Does not alter library records.",
+  inputSchema: { onePasswordItemId: z.string().regex(/^[a-z0-9]{26}$/), onePasswordVaultId: z.string().regex(/^[a-z0-9]{26}$/), keychainServiceName: z.string().min(1).optional() },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-}, async ({ onePasswordItemId, onePasswordVaultId }) => withSession(() => {
+}, async ({ onePasswordItemId, onePasswordVaultId, keychainServiceName }) => withSession(() => {
   doiImporter.clearPlans();
   organization.clear();
   attachments.clear();
@@ -360,7 +360,7 @@ server.registerTool("connect_readcube", {
   readingPlans.clear();
   smartPlans.clear();
   tagManagement.clear(); listManagement.clear(); smartManagement.clear(); paperManagement.clear(); libraryManagement.clear(); crossLibraryCopies.clear();
-  return readcube.connect(onePasswordItemId, onePasswordVaultId);
+  return readcube.connect(onePasswordItemId, onePasswordVaultId, keychainServiceName);
 }));
 
 server.registerTool("preview_doi_import", {
