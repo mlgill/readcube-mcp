@@ -1,6 +1,6 @@
 {
   "name": "readcube",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "license": "CC-BY-NC-SA-4.0",
   "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
   "author": {

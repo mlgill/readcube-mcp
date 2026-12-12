@@ -74,7 +74,7 @@ export function createServer(
   credentials: CredentialProvider,
   managementJournalDirectory: string,
 ) {
-  const server = new McpServer({ name: "readcube", version: "0.16.0" });
+  const server = new McpServer({ name: "readcube", version: "0.16.1" });
   const readcube = new ReadCubeClient(fetcher, credentials);
   const doiImporter = new DoiImporter(readcube);
   const organization = new OrganizationPlans(readcube);
@@ -144,7 +144,7 @@ export function createServer(
         {
           type: "text",
           text: JSON.stringify({
-            version: "0.16.0",
+            version: "0.16.1",
             mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
             connected: readcube.connected,
             implemented: [
