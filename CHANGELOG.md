@@ -2,6 +2,10 @@
 
 Newest first. Versions before 0.16.0 were released from the private repository this code was split from and are not listed here.
 
+## Unreleased
+
+- Documentation: the README Install section says that Claude Code prints `SSH clone failed, retrying with HTTPS` when the user has no SSH key registered with GitHub, and that the install continues over HTTPS.
+
 ## 0.16.1
 
 - Documentation-only release with no change to the server's behavior. The version number changes so that existing installs pick up the updated documentation.

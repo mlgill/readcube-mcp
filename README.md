@@ -75,7 +75,7 @@ codex plugin marketplace add mlgill/readcube-mcp
 codex plugin add readcube@readcube-mcp
 ```
 
-The first command of each pair adds the marketplace `readcube-mcp` defined in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) or [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json); the second installs the plugin `readcube` from it. Start a new session afterward. Installing does not sign in or contact ReadCube.
+The first command of each pair adds the marketplace `readcube-mcp` defined in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) or [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json); the second installs the plugin `readcube` from it. Start a new session afterward. Installing does not sign in or contact ReadCube. Without an SSH key registered with GitHub, Claude Code prints `SSH clone failed, retrying with HTTPS` when it adds a marketplace; this is expected, and the install continues over HTTPS.
 
 ## First use
 
