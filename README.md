@@ -43,7 +43,7 @@ security add-generic-password -a "$USER" -s <name> -w
 
 If the entry exists, `op` runs with that token, placed only in `op`'s environment. If no entry with that name exists, `op` falls back to 1Password's desktop approval prompt; to use desktop approval only, pass a name for which you created no entry. Any other Keychain failure, including a denied prompt, stops the sign-in. On other platforms `keychainServiceName` is not read. Whichever way `op` runs, it receives only an allowlist of environment variables (`HOME`, `PATH`, `USER` and a few locale variables), so tokens in your shell environment are not passed to it.
 
-The server depends on no other repository. `literature-scout` is an optional companion plugin whose literature-discovery skills call these tools.
+The server depends on no other repository. [`literature-scout`](https://github.com/mlgill/literature-scout) is an optional companion plugin whose literature-discovery skills call these tools.
 
 ## macOS and Linux
 
@@ -81,6 +81,8 @@ The first command of each pair adds the marketplace `readcube-mcp` defined in [`
 
 Ask the agent to run these in order, or call the tools yourself. Library, paper and item IDs below are placeholders.
 
+Without any credential setup, the server starts and `get_status` works, but tools that read or change a library return `authentication_required` until you connect. Connecting to a library requires the 1Password CLI and, on macOS, a Keychain entry name; both are described under [Requirements](#requirements).
+
 1. `get_status` with `{}`. Reports the version, `connected: false`, and the list of implemented tools. It needs no credentials.
 2. `connect_readcube` with `{"onePasswordItemId": "<26 characters>", "onePasswordVaultId": "<26 characters>", "keychainServiceName": "<name>"}` (the last is required on macOS). Returns the libraries you can access. Pick one explicitly; the server never picks the first.
 3. `search_papers` with `{"libraryId": "<library>", "query": "ribosome", "field": "title", "cursor": null, "pageSize": 50, "maxPages": 2}`. Returns matching papers and `complete`. If `complete` is false the scan stopped at the page budget; continue with the returned `nextCursor`. A partial scan cannot show that a paper is absent.
@@ -111,16 +113,17 @@ Write-ups of how the read-side tools behave, with their limits, are in [`docs/`]
 cd plugins/readcube
 npm ci
 npm run check   # type check
-npm run format  # applies Prettier (line width 120); `npm run format:check` only reports
+npm run format:check  # checks Prettier formatting (line width 120) and changes nothing
+npm run format        # rewrites files in place to match Prettier; run it only to fix what format:check reports
 npm run build   # writes dist/
 npm test
 ```
 
-`npm run format` rewrites `src/`, `test/`, `scripts/` and the configuration files; it leaves Markdown, the HTML test fixture, `dist/` and `package-lock.json` alone (see `.prettierignore`). CI runs `npm run format:check` on one Ubuntu job. The commit that first applied Prettier is listed in `.git-blame-ignore-revs`; to hide it from `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once in your clone (GitHub's blame view reads the file without configuration).
+`npm run format` is the command that modifies files: it rewrites `src/`, `test/`, `scripts/` and the configuration files; it leaves Markdown, the HTML test fixture, `dist/` and `package-lock.json` alone (see `.prettierignore`). CI runs `npm run format:check` on one Ubuntu job. The commit that first applied Prettier is listed in `.git-blame-ignore-revs`; to hide it from `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once in your clone (GitHub's blame view reads the file without configuration).
 
 The tests replace the network, 1Password and the Keychain with fakes and need no credentials.
 
-They do need two tools on the machine: Poppler (`pdftotext`, `pdftoppm`, `pdftocairo`) on `PATH` (`brew install poppler`, or `apt-get install poppler-utils`) and Playwright's Chromium (`npx playwright install chromium`). A missing tool fails the tests; they do not skip.
+They do need two tools on the machine: Poppler (`pdftotext`, `pdftoppm`, `pdftocairo`) on `PATH` (`brew install poppler`, or `apt-get install poppler-utils`) and Playwright's Chromium (`npx playwright install chromium`). A missing tool fails the tests; they do not skip. Recent npm versions print `install-scripts` warnings during `npm ci` (for `esbuild` and `fsevents`); they do not affect the build or the tests.
 
 `dist/` is committed because the plugin runs from it: both hosts start `node dist/index.js`, and the build bundles every dependency into each file, so the server does not need `node_modules` (Codex installs the plugin without one). Any change to `src/`, to a script listed in `tsup.config.ts`, or to `package.json` or `package-lock.json` must be followed by `npm run build`, with the rebuilt `dist/` committed in the same change; after a build, `git status` must show nothing further.
 
