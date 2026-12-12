@@ -1,3 +1,5 @@
+<img align="right" src="docs/assets/mascot.png" width="144" alt="A teal cube librarian holding a bookmarked paper">
+
 # readcube-mcp
 
 [![Node.js 22.7+](https://img.shields.io/badge/Node.js-22.7%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
