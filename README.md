@@ -1,6 +1,6 @@
-<img align="right" src="docs/assets/mascot.png" width="144" alt="A teal cube librarian holding a bookmarked paper">
-
 # readcube-mcp
+
+<img align="right" src="docs/assets/mascot.png" width="144" alt="A teal cube librarian holding a bookmarked paper">
 
 [![Node.js 22.7+](https://img.shields.io/badge/Node.js-22.7%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![MCP stdio](https://img.shields.io/badge/MCP-stdio%20%7C%2085%20tools-0A66C2)](#what-the-tools-cover)
