@@ -69089,7 +69089,7 @@ ${doiLine}`;
 
 // src/index.ts
 function createServer(fetcher, credentials, managementJournalDirectory) {
-  const server = new McpServer({ name: "readcube", version: "0.16.0" });
+  const server = new McpServer({ name: "readcube", version: "0.16.1" });
   const readcube = new ReadCubeClient(fetcher, credentials);
   const doiImporter = new DoiImporter(readcube);
   const organization = new OrganizationPlans(readcube);
@@ -69152,7 +69152,7 @@ function createServer(fetcher, credentials, managementJournalDirectory) {
         {
           type: "text",
           text: JSON.stringify({
-            version: "0.16.0",
+            version: "0.16.1",
             mode: "experimental ReadCube reads, guarded writes, recommendation previews and verified exports",
             connected: readcube.connected,
             implemented: [
