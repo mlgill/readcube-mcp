@@ -1,0 +1,14 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "readcube",
+  "displayName": "ReadCube",
+  "version": "0.16.1",
+  "license": "CC-BY-NC-SA-4.0",
+  "description": "Read-only-first ReadCube library and document tools with DOI-centered research workflows.",
+  "author": {
+    "name": "Michelle Gill",
+    "url": "https://github.com/mlgill"
+  },
+  "repository": "https://github.com/mlgill/readcube-mcp",
+  "keywords": ["readcube", "papers", "doi", "research", "pdf"]
+}

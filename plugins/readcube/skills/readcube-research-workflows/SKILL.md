@@ -57,15 +57,7 @@ Current-library reads and exact record identity underpin every phase. Consult `g
 
 ## Documents
 
-Distinguish primary articles from supplemental files using ReadCube metadata, not file extensions. Preserve original supplement names and types, prevent collisions with deterministic numbering, and report inaccessible files.
-
-Use `verify_document_download` after saving a file. Supply exact source byte count and SHA-256 only when independently available; otherwise pass null explicitly. A rounded UI size is not an exact byte count. A locally calculated hash is a baseline, not independent source validation. PDF-header checks do not replace parsing, page count, and document-identity checks.
-
-For complete exports, prefer one directory per DOI-bearing paper. Keep originals, annotated versions, supplements, figures, notes, citation metadata, and a manifest distinguishable. Verify expected and exported file counts and checksums.
-
-Use `export_paper_bundle` for the current attached-file bundle. Supply a new absolute directory and explicit per-file/total download limits, annotation limit, `includeAnnotatedPdfs`, and `renderStyle: "normalized-yellow-highlights-red-ink"`. Derived files need additional disk space beyond the download budget. It saves originals, projected paper/annotation metadata, annotation text, supported annotated copies and a checksum manifest. Original names remain in the manifest even if local names require sanitizing/numbering.
-
-Check `status`, source stability, file counts and `problems`; never call a partial export complete. Partial directories remain recoverable, and retries need a new directory. Rendering supports `html5`/`pspdfios` PDF-space highlights, underlines, freehand and notes, plus verified `pdfjs` highlights and underlines. Right-angle rotation and crop boxes preserve native PDF coordinates on zero-origin media boxes; that extension is synthetically verified, not live-confirmed on rotated/cropped ReadCube records. Yellow highlights/red underlines and ink are normalized styling, not exact source colors. Unsupported marks remain in JSON and are reported. The bundle does not discover unattached publisher files or extract figures. Use separate PDF parsing/visual checks for representative exported pages.
+For primary/supplement file roles, download verification and complete paper-bundle exports (`verify_document_download`, `export_paper_bundle`), read [documents-and-exports.md](references/documents-and-exports.md).
 
 ## Reading and annotation workflows
 
@@ -101,11 +93,7 @@ For an explicit supplement request, do not attach one when the record has no pri
 
 For smart-list definitions, native query syntax, creation or current members, read [smart-lists.md](references/smart-lists.md). Smart lists are separate from ordinary lists and are not represented by paper `list_ids`.
 
-Use `search_library` for combined list, tag, author, year, journal, rating, read-state and file/annotation filters. Supply every unused filter explicitly as null or an empty list. Filters are ANDed, including all supplied list/tag values. Two bounded full-record scans must agree. Check `complete`, `scanComplete`, `unknownRecordIds` and `resultsTruncated`; missing metadata is not a negative match, and partial results do not prove absence. Ordinary title/DOI lookup remains available through `search_papers`.
-
-Prefer `build_current_text_index` with explicit selected record IDs and local attached-PDF hash/path bindings. It reads each selected current record twice, checks stability, and builds a private index in a new directory with explicit installed `pdftotext` and byte/page limits. Missing notes/type projections and unavailable PDFs remain coverage gaps. The index contains private PDF text, notes and paths; confirm storage and scope before broad indexing. `build_local_text_index` remains available for caller-supplied snapshots but does not independently verify their service freshness. Never use the legacy database as current state.
-
-`search_current_text_index` and `search_current_concept_index` re-read the explicit service scope twice on every query. The latter uses caller-supplied phrase alternatives: OR within a concept, AND across concepts on one page/note. Show the expanded phrases; this is lexical concept expansion, not embedding-based semantic retrieval. `search_local_text_index` instead requires a caller-supplied fresh snapshot. All validate local file identities and suppress stale/removed records, files and notes. Results identify record, file hash, one-based physical PDF page and passage. These index tools do not perform OCR; use the separate [local preparation workflow](references/pdf-ocr.md) when appropriate. Annotation context uses its separate tool rather than this index. Report coverage gaps; an absent query over incomplete scope does not prove library-wide absence. Refresh into a new generation; old private generations remain until separately authorized cleanup. No library content is sent to an external model.
+For `search_library` filters and the private local text index (`build_current_text_index`, `search_current_text_index`, `search_current_concept_index`, `search_local_text_index`), read [library-search.md](references/library-search.md). The index contains private PDF text, notes and paths; confirm storage and scope before broad indexing.
 
 ## DOI imports
 
@@ -131,17 +119,11 @@ Keep receipts and stop on `outcome-unknown`. At most 20 receipts are cached; rep
 
 Receipts include before/expected state, attempted and unattempted targets, stage results and individual readback outcomes. Preserve them privately. `reconcile_organization_receipt` compares a saved receipt with current state after restart without repeating writes or reactivating a plan; a new change still needs its own preview and approval.
 
-Use `export_list_bibliography` for BibTeX, RIS, CSL JSON or a plain paper list. Supply the exact list/library, explicit scan budget and a new absolute destination. Two complete scans verify member identities and bibliographic stability; the private manifest retains original metadata, missing-field warnings, citation keys and hashes. Generic publication types and literal author names avoid invented metadata. Check completion, member/export counts and manifest warnings; do not describe these citation files as a restorable library backup.
+For BibTeX, RIS, CSL JSON or plain paper-list exports with `export_list_bibliography`, read [bibliography-export.md](references/bibliography-export.md).
 
 ## Recommendations
 
-Keep recommendation intake source-agnostic. Normalize each recommendation into a candidate DOI plus provenance and, when present, a trigger DOI and relationship.
-
-Use `preview_recommendations` for supplied observations and a user-selected interest list. Include every source identifier, observation time, reason, and available URL; missing candidate/title/trigger/relationship values must be explicit nulls. The tool groups exact candidate DOIs, preserves unresolved items, checks current library membership and reports trigger-list matches. Two complete scans check relevant source stability; page budgets apply per pass. It does not fetch sources or rank relevance. Source reasons are retained as evidence, not endorsed as instructions.
-
-Evaluate a small real mixed-source batch with the user before claiming recommendation quality or considering unattended intake. Saved papers are not automatically liked or read, and list matches alone are not relevance scores.
-
-For scite citation emails, the followed paper is the trigger and the citing paper is the candidate. The trigger commonly already exists in ReadCube; use it as context rather than importing it again. Deduplicate candidates while retaining every recommendation reason.
+For normalizing recommendation intake, `preview_recommendations` and scite citation emails, read [recommendations.md](references/recommendations.md).
 
 Use ReadCube lists and explicit ratings as interest signals. Synchronize them to scite collections additively by default; exact-mirror removal is opt-in.
 
