@@ -4,6 +4,8 @@ Newest first. Versions before 0.16.0 were released from the private repository t
 
 ## Unreleased
 
+## 0.16.2
+
 - Documentation: the README's Claude Code install instructions add the marketplace by its HTTPS address, `https://github.com/mlgill/readcube-mcp.git`, so the clone does not try SSH first.
 - Antigravity support: the plugin carries `.antigravity-plugin/plugin.json` and `mcp_config.json`, so `agy plugin install` on a checkout of `plugins/readcube` loads the skill and the server without conversion. `mcp_config.json` lists the same server as `.mcp.json` with `${PLUGIN_ROOT}` in place of `${CLAUDE_PLUGIN_ROOT}`. A test requires the Antigravity manifest's name and version to match the Claude Code manifest.
 - The `readcube-research-workflows` skill body is under 24,000 bytes, the most Antigravity loads from a skill file; before, its last 4,700 bytes were cut off there. Four blocks moved unchanged into `references/` (`documents-and-exports.md`, `library-search.md`, `bibliography-export.md`, `recommendations.md`), each replaced by a one-line pointer. Every host now reads those blocks through the pointer.
