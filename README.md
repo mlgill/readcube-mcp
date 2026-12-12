@@ -1,16 +1,78 @@
 # readcube-mcp
 
-An MCP server that lets an agent in Claude Code or Codex search, read, organize, annotate and export a Papers by ReadCube reference library. It is packaged as a plugin named `readcube` that also contains one skill, `readcube-research-workflows`, which tells the agent which tools to use for a task and in what order. The server is TypeScript, runs locally over stdio, and talks to the same ReadCube web services that the ReadCube web app uses.
+[![Node.js 22.7+](https://img.shields.io/badge/Node.js-22.7%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![MCP stdio](https://img.shields.io/badge/MCP-stdio%20%7C%2085%20tools-0A66C2)](#what-the-tools-cover)
+[![Hosts](https://img.shields.io/badge/hosts-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity-6E56CF)](#install)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555555)](#macos-and-linux)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-lightgrey)](./LICENSE)
 
-## Status and affiliation
+A local TypeScript [Model Context Protocol](https://modelcontextprotocol.io/) server and workflow skill (`readcube-research-workflows`) that let an agent in **Claude Code**, **Codex**, or **Antigravity** search, read, organize, annotate, and export a Papers by ReadCube reference library over `stdio`.
 
-This is an unofficial project. It is not affiliated with, endorsed by or supported by ReadCube or Digital Science. The server signs in with your own ReadCube account and calls the web interface that your browser uses (`services.readcube.com` and `sync.readcube.com`). That interface is not a published API and can change without notice; when it does, tools will fail until the code is updated. The request shapes the server relies on, and where each was observed, are recorded in [`docs/readcube-network-observations.md`](docs/readcube-network-observations.md) and the contract documents linked below. You are responsible for checking that your use complies with ReadCube's terms of service.
+- **Zero-install runtime bundle:** Runs directly from the committed bundle in `plugins/readcube/dist` on Node.js 22.7+ with no `npm install` step required.
+- **Guarded library mutations:** Of 85 registered tools, 59 are strictly read-only (`readOnlyHint: true`), 11 handle authentication or local disk outputs, and all 15 library-modifying tools enforce a stateful **`Preview` → `Confirm` → `Reconcile`** lifecycle with precondition re-reads and durable journals. No tool deletes, trashes, or merges papers.
+- **Memory-only credentials:** Reads your login from 1Password CLI (`op`)—paired with a user-named Keychain entry on macOS—and never writes credentials or session cookies to disk, logs, or command-line arguments.
+
+**Companion projects:** **[literature-scout](https://github.com/mlgill/literature-scout)** builds automated paper discovery, metadata repair, and printable evidence briefs on top of `readcube-mcp`. **[lab-meeting](https://github.com/mlgill/lab-meeting)** provides multi-persona code review and bounded repair cycles for agent repositories.
+
+> [!NOTE]
+> **Unofficial project.** Not affiliated with, endorsed by, or supported by ReadCube or Digital Science. The server authenticates with your own ReadCube account and calls the web endpoints used by the ReadCube web client (`services.readcube.com` and `sync.readcube.com`), documented in [`docs/readcube-network-observations.md`](./docs/readcube-network-observations.md). Those endpoints are unpublished and can change without notice; you are responsible for ensuring your use complies with ReadCube's terms of service.
+
+## Install
+
+Installing registers the `readcube` plugin and `readcube-research-workflows` skill without signing in or contacting ReadCube. Start a new host session afterward.
+
+**Claude Code:**
+
+```bash
+claude plugin marketplace add https://github.com/mlgill/readcube-mcp.git
+claude plugin install readcube@readcube-mcp
+```
+
+**Codex:**
+
+```bash
+codex plugin marketplace add mlgill/readcube-mcp
+codex plugin add readcube@readcube-mcp
+```
+
+**Antigravity** (from a local checkout):
+
+```bash
+agy plugin install ./plugins/readcube
+```
+
+## Example interaction
+
+Once connected via `connect_readcube` (see [Requirements](#requirements) and [First use](#first-use)), ask your agent in plain language:
+
+```text
+You:   Find papers in my Main library with "ribosome" in the title and tag paper <id> with "to-read".
+
+Agent: 1. Calls search_papers (read-only, paginated; checks complete: true).
+       2. Calls preview_organization_change -> returns planToken, before tags, and expected tags.
+       3. Pauses for your approval, then calls confirm_organization_change(planToken, "apply")
+          -> re-reads the paper, applies "to-read" once, and verifies the post-write state.
+```
 
 ## How it protects the library
 
 The server registers 85 tools. 59 of them are annotated `readOnlyHint: true` and only read: none of them calls a ReadCube write request. 15 can change the library: every `confirm_*` tool except `confirm_document_acquisition` (which only downloads a file to your disk), plus `resume_document_attachment` and `resume_paper_save`. The remaining tools sign in and out or write files only on your machine (downloads, exports, local text indexes).
 
 Every library change goes through three steps:
+
+```mermaid
+flowchart TD
+    A["Agent calls preview_* with proposed change"] --> B["Server reads current target state"]
+    B --> C["Stores immutable plan in memory under UUID planToken and returns before/expected diff"]
+    C --> D["User approves change; agent calls confirm_* with planToken + fixed token"]
+    D --> E{"Server consumes planToken and re-reads targets"}
+    E -->|"Target changed since preview"| F["Refuse write (*_precondition_changed) — requires new preview_*"]
+    E -->|"State matches preview"| G["Write journal entry (management tools) and send single write"]
+    G --> H{"Re-read targets after write"}
+    H -->|"Matches expected state"| I["Return receipt: verified"]
+    H -->|"Response lost or state uncertain"| J["Return receipt: outcome-unknown and block target from new previews"]
+    J --> K["reconcile_* compares saved receipt or journal against live library (read-only)"]
+```
 
 1. **Preview.** A `preview_*` tool reads the current state of every record or list the change would touch and returns a plan: a `planToken` (a random UUID), the `before` state it read, the `expected` state after the change, and a `scope` statement of what the change will and will not do. Nothing is written.
 2. **Confirm.** A `confirm_*` tool takes only the `planToken` and a fixed confirmation value (for example `confirmation: "apply"`). The change itself is stored inside the server process, so the agent cannot alter it between preview and confirmation. The server consumes the token, re-reads the targets, and refuses to write if they differ from what the preview read. It then sends the write once and reads the targets back. The receipt says `verified` only when the read-back matches `expected`; otherwise it says `outcome-unknown`, and the affected targets are blocked from new previews for the life of the server process.
@@ -59,24 +121,6 @@ Two tools and one helper script call macOS programs. Everything else in `plugins
 
 CI runs the suite with Node.js 22.7.0 and the current long-term-support release. On macOS the same commands run it (see Development).
 
-## Install
-
-Claude Code, from your shell:
-
-```sh
-claude plugin marketplace add https://github.com/mlgill/readcube-mcp.git
-claude plugin install readcube@readcube-mcp
-```
-
-Codex:
-
-```sh
-codex plugin marketplace add mlgill/readcube-mcp
-codex plugin add readcube@readcube-mcp
-```
-
-The first command of each pair adds the marketplace `readcube-mcp` defined in [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) or [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json); the second installs the plugin `readcube` from it. Start a new session afterward. Installing does not sign in or contact ReadCube.
-
 ## First use
 
 Ask the agent to run these in order, or call the tools yourself. Library, paper and item IDs below are placeholders.
@@ -88,11 +132,25 @@ Without any credential setup, the server starts and `get_status` works, but tool
 3. `search_papers` with `{"libraryId": "<library>", "query": "ribosome", "field": "title", "cursor": null, "pageSize": 50, "maxPages": 2}`. Returns matching papers and `complete`. If `complete` is false the scan stopped at the page budget; continue with the returned `nextCursor`. A partial scan cannot show that a paper is absent.
 4. `preview_organization_change` with `{"libraryId": "<library>", "action": {"kind": "add-tags", "paperId": "<paper>", "tags": ["to-read"]}}`. Returns a `planToken` with the `before` and `expected` tags. Do not call `confirm_organization_change`; the plan is discarded when you disconnect.
 
-Step 1 was run against the built server for this README. Steps 2 to 4 need ReadCube credentials and were not run; without a session, steps 3 and 4 return `authentication_required`.
+Step 1 runs offline without an account; steps 2 to 4 require an active ReadCube session and otherwise return `authentication_required`.
 
 ## What the tools cover
 
 The table lists all 85 registered tools. The skill's [`SKILL.md`](plugins/readcube/skills/readcube-research-workflows/SKILL.md) and its `references/` say when to use each one.
+
+| Category | Primary entry points |
+| :--- | :--- |
+| Session and setup (4) | `get_status`, `connect_readcube`, `disconnect_readcube`, `inspect_local_environment` |
+| Search and read (18) | `list_libraries`, `search_papers`, `query_library`, `get_paper`, `build_local_text_index` |
+| Documents and attachments (12) | `list_documents`, `download_document`, `preview_document_acquisition`, `preview_document_attachment` |
+| Organization (16) | `preview_organization_change`, `confirm_organization_change`, `preview_smart_list`, `inventory_tags` |
+| Reading state and annotations (6) | `get_annotations`, `read_reading_evidence`, `preview_reading_change` |
+| Import (10) | `preview_doi_import`, `confirm_doi_import`, `preview_paper_save`, `preview_recommendations` |
+| Export (5) | `export_paper_bundle`, `export_list_bibliography`, `export_reading_packet` |
+| Maintenance (14) | `inspect_paper_management`, `find_duplicate_candidates`, `preview_paper_management`, `preview_cross_library_copy` |
+
+<details>
+<summary><strong>Full list of all 85 registered tools</strong></summary>
 
 | Task | Tools |
 | --- | --- |
@@ -104,6 +162,8 @@ The table lists all 85 registered tools. The skill's [`SKILL.md`](plugins/readcu
 | Import (10) | `normalize_dois`, `preview_doi_import`, `confirm_doi_import`, `preview_manual_record`, `confirm_manual_record`, `reconcile_manual_record_receipt`, `preview_paper_save`, `confirm_paper_save`, `resume_paper_save`, `preview_recommendations` |
 | Export (5) | `export_paper_bundle`, `export_list_bibliography`, `export_reading_packet`, `export_reading_region`, `export_bulk_review` |
 | Maintenance: metadata, duplicates, shared libraries, copies (14) | `inspect_paper_management`, `find_duplicate_candidates`, `inspect_paper_operation_readiness`, `preview_paper_management`, `confirm_paper_management`, `reconcile_paper_management`, `inspect_shared_library`, `inspect_library_operation_readiness`, `preview_library_settings`, `confirm_library_settings`, `reconcile_library_settings`, `preview_cross_library_copy`, `confirm_cross_library_copy`, `reconcile_cross_library_copy` |
+
+</details>
 
 Write-ups of how the read-side tools behave, with their limits, are in [`docs/`](docs/): [library search and local text indexes](docs/readcube-library-search.md), [reading evidence](docs/readcube-reading-evidence.md), [annotation context](docs/readcube-annotation-context.md), [PDF rendering](docs/readcube-rendering.md), [source inspection](docs/readcube-source-inspection.md) and [recommendation previews](docs/readcube-recommendation-preview.md).
 
