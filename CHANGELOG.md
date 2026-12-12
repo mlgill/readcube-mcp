@@ -4,7 +4,7 @@ Newest first. Versions before 0.16.0 were released from the private repository t
 
 ## Unreleased
 
-- Documentation: the README Install section says that Claude Code prints `SSH clone failed, retrying with HTTPS` when the user has no SSH key registered with GitHub, and that the install continues over HTTPS.
+- Documentation: the README's Claude Code install instructions add the marketplace by its HTTPS address, `https://github.com/mlgill/readcube-mcp.git`, so the clone does not try SSH first.
 
 ## 0.16.1
 
